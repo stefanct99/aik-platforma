@@ -20,7 +20,7 @@ export default async function PorezPage() {
         naslov="Porez i rokovi"
         opis="Rešenje Poreske uprave, mesečne uplate i rokovi na jednom mestu."
       />
-      <PorezPregled pregled={pregled} />
+      <PorezPregled pregled={pregled} danas={danas} />
     </>
   );
 }

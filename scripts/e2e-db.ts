@@ -424,6 +424,33 @@ async function main() {
       console.log(JSON.stringify({ id: resenje.id }));
       break;
     }
+    case "mark-tax-month-paid": {
+      // Korak 10b-3 (e2e/porez-pregled.spec.ts) - forsira da "sledeća uplata" preskoči TEKUĆI mesec
+      // (sledeciMeseciZaPlacanje ide SAMO unapred, nikad unazad) da bi test za "Treba platiti" (rok u
+      // budućnosti) bio pouzdan bez obzira kog dana se paket pokreće - markira sva 4 TaxObligation reda
+      // "E2E Probna Firma" kao plaćena za dati mesec/godinu.
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const obligacije = await prisma.taxObligation.findMany({
+        where: { decision: { businessId: biznis.id, year: argumenti.godina as number } },
+      });
+      for (const o of obligacije) {
+        await prisma.taxPayment.create({
+          data: {
+            businessId: biznis.id,
+            obligationId: o.id,
+            year: argumenti.godina as number,
+            month: argumenti.mesec as number,
+            status: "placeno",
+            paidDate: new Date(),
+            method: "rucno",
+          },
+        });
+      }
+      console.log(JSON.stringify({ placeno: obligacije.length }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

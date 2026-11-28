@@ -10,6 +10,7 @@ import {
   jeVikend,
   nazivMesecaUsluge,
   pravoslavniUskrs,
+  jeRokProsao,
   rokPoreza,
   sledeciMeseciZaPlacanje,
   sledeciRadniDan,
@@ -198,5 +199,41 @@ describe("tekstKasnjenjaRoka", () => {
     const rok = rokPoreza("2026-08");
     expect(rok.getDate()).toBe(17);
     expect(tekstKasnjenjaRoka(rok)).toBe("Rok je 17. avgust, jer 15. pada u subotu.");
+  });
+});
+
+describe("jeRokProsao", () => {
+  it("dan PRE roka: nije prošao", () => {
+    expect(jeRokProsao(new Date(2026, 11, 14), new Date(2026, 11, 15))).toBe(false);
+  });
+
+  it("SAM dan roka: nije prošao (zadatak: 'uključujući sam dan roka' ostaje 'Treba platiti')", () => {
+    expect(jeRokProsao(new Date(2026, 11, 15), new Date(2026, 11, 15))).toBe(false);
+  });
+
+  it("dan POSLE roka: prošao je", () => {
+    expect(jeRokProsao(new Date(2026, 11, 16), new Date(2026, 11, 15))).toBe(true);
+  });
+
+  it("rok pomeren zbog vikenda (15.11.2026 nedelja -> rok 16.11.) - 15. i 16. nisu kasni, 17. jeste", () => {
+    const rok = rokPoreza("2026-11");
+    expect(rok.getDate()).toBe(16);
+    expect(jeRokProsao(new Date(2026, 10, 15), rok)).toBe(false); // nedelja, sam 15. - rok je tek 16.
+    expect(jeRokProsao(new Date(2026, 10, 16), rok)).toBe(false); // sam dan (pomerenog) roka
+    expect(jeRokProsao(new Date(2026, 10, 17), rok)).toBe(true);
+  });
+
+  it("rok pomeren zbog praznika (Sretenje, 15/16.2.2027 - oba praznik) - rok je 17., 16. nije kasni", () => {
+    const rok = rokPoreza("2027-02");
+    expect(rok.getDate()).toBe(17);
+    expect(jeRokProsao(new Date(2027, 1, 16), rok)).toBe(false); // praznik, pre pomerenog roka
+    expect(jeRokProsao(new Date(2027, 1, 17), rok)).toBe(false); // sam dan (pomerenog) roka
+    expect(jeRokProsao(new Date(2027, 1, 18), rok)).toBe(true);
+  });
+
+  it("poredi se kalendarski dan, ne tačan trenutak (23:59 na dan roka i dalje 'nije prošao')", () => {
+    const rok = new Date(2026, 11, 15, 0, 0);
+    expect(jeRokProsao(new Date(2026, 11, 15, 23, 59), rok)).toBe(false);
+    expect(jeRokProsao(new Date(2026, 11, 16, 0, 1), rok)).toBe(true);
   });
 });

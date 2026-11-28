@@ -8,10 +8,11 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import dugmeStyles from "@/components/ui/Button.module.css";
+import { StatusZnacka } from "@/components/fakture/StatusZnacka";
 import { IkonaFajl, IkonaUpload } from "@/components/ui/icons";
 import { formatDatumDugiGenitiv } from "@/lib/datum";
 import { formatNovacPuno } from "@/lib/money";
-import { MESECI_SR, tekstKasnjenjaRoka } from "@/lib/porez-rokovi";
+import { jeRokProsao, MESECI_SR, tekstKasnjenjaRoka } from "@/lib/porez-rokovi";
 import type { PoreskiPregled } from "@/lib/porez-pregled-db";
 import styles from "./PorezPregled.module.css";
 
@@ -31,7 +32,7 @@ function DatumPlocica({ datum, dospeva }: { datum: Date; dospeva?: boolean }) {
   );
 }
 
-export function PorezPregled({ pregled }: { pregled: PoreskiPregled }) {
+export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; danas: Date }) {
   if (!pregled) {
     return (
       <div className={styles.praznoKartica}>
@@ -55,6 +56,10 @@ export function PorezPregled({ pregled }: { pregled: PoreskiPregled }) {
   const [sledeca, ...rokoviOstalo] = pregled.sledeceUplate;
   const rokoviLista = [sledeca, ...rokoviOstalo];
   const napomenaRoka = tekstKasnjenjaRoka(sledeca.rok);
+  // Korak 10b-3: pilula se menja u "Kasni" (isti stil kao lista faktura, StatusZnacka) kad rok prođe - do
+  // sâmog dana roka (uključujući ga) ostaje "Treba platiti". Pozadina/obrub kartice, napomena o roku i
+  // dugme "Plati" (onemogućeno) se NE menjaju - samo pilula.
+  const kasni = jeRokProsao(danas, sledeca.rok);
 
   return (
     <div className={styles.sadrzaj}>
@@ -78,7 +83,11 @@ export function PorezPregled({ pregled }: { pregled: PoreskiPregled }) {
                 <span className={styles.dospeceNaziv}>Akontacija za {sledeca.nazivMesecaUsluge}</span>
                 <span className={styles.dospeceIznosRed}>
                   {formatNovacPuno(sledeca.ukupno, "RSD")}
-                  <span className={styles.pilulaTrebaPlatiti}>Treba platiti</span>
+                  {kasni ? (
+                    <StatusZnacka status="kasni" tekst="Kasni" />
+                  ) : (
+                    <span className={styles.pilulaTrebaPlatiti}>Treba platiti</span>
+                  )}
                 </span>
               </div>
             </div>

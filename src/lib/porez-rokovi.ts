@@ -203,3 +203,14 @@ export function tekstKasnjenjaRoka(rok: Date): string | null {
   const petnaesti = new Date(rok.getFullYear(), rok.getMonth(), 15);
   return `Rok je ${rok.getDate()}. ${MESECI_SR[rok.getMonth()]}, jer 15. pada u ${DANI_SR_AKUZATIV[petnaesti.getDay()]}.`;
 }
+
+// Korak 10b-3 (pilula "Kasni" na kartici "Sledeća uplata", /porez): da li je rok VEĆ prošao - "danas" i
+// "rok" se porede po KALENDARSKOM danu (lokalno vreme, isti obrazac kao ostatak ove datoteke - ne UTC
+// ponoć kao Fakture), ne po tačnom trenutku, jer bi inače rok PADAO U "kasni" već ujutru istog dana
+// (danas.getTime() uvek > ponoć rok.getTime() čim prođe ponoć) - zadatak eksplicitno traži da sam dan
+// roka i dalje bude "Treba platiti". Strogo "posle" (>), ne ">=": dan roka se NE računa kao kašnjenje.
+export function jeRokProsao(danas: Date, rok: Date): boolean {
+  const danasPocetak = new Date(danas.getFullYear(), danas.getMonth(), danas.getDate()).getTime();
+  const rokPocetak = new Date(rok.getFullYear(), rok.getMonth(), rok.getDate()).getTime();
+  return danasPocetak > rokPocetak;
+}

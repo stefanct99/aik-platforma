@@ -8,6 +8,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
 import {
+  jeRokProsao,
   nazivMesecaUsluge,
   rokPoreza,
   sledeciMeseciZaPlacanje,
@@ -74,7 +75,9 @@ test.describe("sa rešenjem (E2E Probna Firma, tekuća godina)", () => {
     const sledeca = karticaSledecaUplata(page);
     await expect(sledeca.getByText(`Akontacija za ${naziv1}`)).toBeVisible();
     await expect(sledeca.getByText(UKUPNO_TEKST)).toBeVisible();
-    await expect(sledeca.getByText("Treba platiti")).toBeVisible();
+    // Pilula zavisi od STVARNOG "danas" (Korak 10b-3) - "Kasni"/"Treba platiti" se posebno i determinističi
+    // proveravaju ispod (testovi "pilula..."); ovde samo potvrda da je TAČNO JEDNA od te dve prisutna.
+    await expect(sledeca.getByText(jeRokProsao(danas, rok1) ? "Kasni" : "Treba platiti")).toBeVisible();
     const napomena = tekstKasnjenjaRoka(rok1);
     if (napomena) {
       await expect(page.getByText(napomena)).toBeVisible();
@@ -130,6 +133,41 @@ test.describe("sa rešenjem (E2E Probna Firma, tekuća godina)", () => {
     await expect(page.getByRole("button", { name: "Trajni nalozi" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Pogledaj" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Pogledaj" })).toHaveCount(0);
+  });
+
+  test("pilula 'Kasni' kad je rok sledeće uplate već prošao (isti stil kao lista faktura)", async ({
+    page,
+  }) => {
+    // Oslanja se na to da je "danas" (stvarno, server-sko) VEĆ prošlo rok tekućeg meseca - isti obrazac
+    // kao postojeći e2e/obrisi-prihod.spec.ts (datum "2026-11-05" tamo), ne postoji mehanizam u ovoj
+    // aplikaciji za zadavanje lažnog "danas" u testovima. Ako se paket pokrene PRE roka tekućeg meseca,
+    // ovaj test treba ažurirati (ili sačekati "mark-tax-month-paid" ispod, koji NE zavisi od toga).
+    const danas = new Date();
+    const [kljuc1] = sledeciMeseciZaPlacanje(danas, () => false, 1);
+    const rok1 = rokPoreza(kljuc1);
+    test.skip(!jeRokProsao(danas, rok1), "rok tekućeg meseca još nije prošao (proveri 'Treba platiti' test ispod)");
+
+    await page.goto("/porez");
+    const sledeca = karticaSledecaUplata(page);
+    await expect(sledeca.getByText("Kasni", { exact: true })).toBeVisible();
+    await expect(sledeca.getByText("Treba platiti")).toHaveCount(0);
+    // Pozadina/obrub kartice i dugme "Plati" se NE menjaju (zadatak) - i dalje žućkasta "due" kartica.
+    await expect(page.getByRole("button", { name: "Plati" })).toBeDisabled();
+  });
+
+  test("pilula 'Treba platiti' kad je rok sledeće uplate u budućnosti (tekući mesec markiran plaćenim)", async ({
+    page,
+  }) => {
+    // Determinističko (ne zavisi od toga kog dana se paket pokreće): markira SVE obaveze tekućeg meseca
+    // kao plaćene, pa sledeciMeseciZaPlacanje preskače na SLEDEĆI mesec - njegov rok (sredina narednog
+    // meseca) je UVEK u budućnosti u odnosu na "danas" unutar tekućeg meseca.
+    const danas = new Date();
+    e2eDb("mark-tax-month-paid", { godina: GODINA, mesec: danas.getMonth() + 1 });
+
+    await page.goto("/porez");
+    const sledeca = karticaSledecaUplata(page);
+    await expect(sledeca.getByText("Treba platiti")).toBeVisible();
+    await expect(sledeca.getByText("Kasni", { exact: true })).toHaveCount(0);
   });
 
   for (const tema of ["light", "dark"] as const) {

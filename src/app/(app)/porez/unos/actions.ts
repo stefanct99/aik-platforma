@@ -5,7 +5,17 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { parsirajIznosRucnogUnosa, STAVKE_RESENJA } from "@/lib/porez-resenje";
-import { sacuvajRucniUnosPoreza, type IznosiPoVrsti } from "@/lib/porez-resenje-db";
+import { sacuvajRucniUnosPoreza, type IznosiPoVrsti, type KontaktPoVrsti } from "@/lib/porez-resenje-db";
+import { validirajPozivNaBroj, validirajRacunPrimaoca } from "@/lib/racun-primaoca";
+
+// Korak 10c-1: nazivi polja u formi za račun primaoca/poziv na broj - "<vrsta>_racun"/"<vrsta>_poziv",
+// pored postojećeg "<vrsta>" za iznos.
+function imePoljaRacuna(vrsta: string) {
+  return `${vrsta}_racun`;
+}
+function imePoljaPoziva(vrsta: string) {
+  return `${vrsta}_poziv`;
+}
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -29,6 +39,7 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
   const values: Record<string, string> = {};
   const greske: Record<string, string> = {};
   const iznosi = {} as IznosiPoVrsti;
+  const kontakt = {} as KontaktPoVrsti;
 
   for (const stavka of STAVKE_RESENJA) {
     const sirovo = String(formData.get(stavka.vrsta) ?? "");
@@ -39,6 +50,25 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
     } else {
       iznosi[stavka.vrsta] = rezultat.iznosPara;
     }
+
+    const sirovRacun = String(formData.get(imePoljaRacuna(stavka.vrsta)) ?? "");
+    values[imePoljaRacuna(stavka.vrsta)] = sirovRacun;
+    const racunRezultat = validirajRacunPrimaoca(sirovRacun);
+    if (!racunRezultat.ok) {
+      greske[imePoljaRacuna(stavka.vrsta)] = racunRezultat.greska;
+    }
+
+    const sirovPoziv = String(formData.get(imePoljaPoziva(stavka.vrsta)) ?? "");
+    values[imePoljaPoziva(stavka.vrsta)] = sirovPoziv;
+    const pozivRezultat = validirajPozivNaBroj(sirovPoziv);
+    if (!pozivRezultat.ok) {
+      greske[imePoljaPoziva(stavka.vrsta)] = pozivRezultat.greska;
+    }
+
+    kontakt[stavka.vrsta] = {
+      racun: racunRezultat.ok ? racunRezultat.cifre || null : null,
+      poziv: pozivRezultat.ok ? pozivRezultat.vrednost || null : null,
+    };
   }
 
   if (Object.keys(greske).length > 0) {
@@ -46,7 +76,7 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
   }
 
   const godina = new Date().getFullYear();
-  const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, godina, iznosi);
+  const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, godina, iznosi, kontakt);
   if (!rezultat.ok) {
     return { greske: { _opste: rezultat.razlog }, values };
   }

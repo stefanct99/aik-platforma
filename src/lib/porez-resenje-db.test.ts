@@ -125,7 +125,46 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
     const { korisnik } = await napraviKorisnikaSaFirmom("Porez Test Firma 4");
     await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
     const rezultat = await getTrenutnoResenje(korisnik.id, 2026);
-    expect(rezultat).toEqual({ godina: 2026, iznosi: IZNOSI });
+    // "kontakt" (Korak 10c-1) je null za svaku stavku - ovaj poziv (kao i svi iznad) namerno ne prosleđuje
+    // taj novi, opcioni parametar, isto kao pre Koraka 10c-1.
+    expect(rezultat).toEqual({
+      godina: 2026,
+      iznosi: IZNOSI,
+      kontakt: {
+        porez: { racun: null, poziv: null },
+        pio: { racun: null, poziv: null },
+        zdravstveno: { racun: null, poziv: null },
+        nezaposlenost: { racun: null, poziv: null },
+      },
+    });
+  });
+
+  it("čuva i čita račun primaoca i poziv na broj po stavci (Korak 10c-1)", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Porez Test Firma 5");
+    const kontakt = {
+      porez: { racun: "84071112284347", poziv: "97 11-2026-0481" },
+      pio: { racun: null, poziv: null },
+      zdravstveno: { racun: "84072131184319", poziv: null },
+      nezaposlenost: { racun: null, poziv: "97 14-2026-0481" },
+    };
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI, kontakt);
+    const rezultat = await getTrenutnoResenje(korisnik.id, 2026);
+    expect(rezultat?.kontakt).toEqual(kontakt);
+  });
+
+  it("prazan string za račun/poziv se čuva kao null (zadatak: prazno polje je null)", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Porez Test Firma 6");
+    const prazanKontakt = {
+      porez: { racun: "", poziv: "" },
+      pio: { racun: "", poziv: "" },
+      zdravstveno: { racun: "", poziv: "" },
+      nezaposlenost: { racun: "", poziv: "" },
+    };
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI, prazanKontakt);
+    const rezultat = await getTrenutnoResenje(korisnik.id, 2026);
+    for (const stavka of ["porez", "pio", "zdravstveno", "nezaposlenost"] as const) {
+      expect(rezultat?.kontakt[stavka]).toEqual({ racun: null, poziv: null });
+    }
   });
 
   it("nepostojeća firma (korisnik bez završenog onboardinga) vraća grešku", async () => {

@@ -1,16 +1,17 @@
-// Ručni unos rešenja Poreske uprave (Korak 10b-1, frejm Rez6b, desktop). Ista komponenta se koristi za
-// PRVI unos (initial.vrednosti sve prazne) i za IZMENU postojećeg rešenja za tekuću godinu (initial.
-// vrednosti popunjene) - zadatak, pripremljeno i za buduću ispravku iz Rez4c (čitanje fajla, Korak 10e),
-// koja će proslediti pročitane vrednosti kao initial na isti način.
+// Ručni unos rešenja Poreske uprave (Korak 10b-1, frejm Rez6b, desktop; Korak 10c-1 dodaje polja "Račun
+// primaoca"/"Poziv na broj"). Ista komponenta se koristi za PRVI unos (initial.vrednosti sve prazne) i za
+// IZMENU postojećeg rešenja za tekuću godinu (initial.vrednosti popunjene) - zadatak, pripremljeno i za
+// buduću ispravku iz Rez4c (čitanje fajla, Korak 10e), koja će proslediti pročitane vrednosti kao initial
+// na isti način.
 //
-// Tri rečenice u "Šta se dešava kad sačuvaš" obećavaju nešto što aplikacija JOŠ NE RADI (zadatak: ne
-// menjaj tekst, javi tačno koje) - prenete DOSLOVNO iz okvira/prototipa:
-// - Korak 2 ("Pripremam četiri uplate"): "Za svaku sastavim nalog sa računom primaoca i pozivom na
-//   broj." - ova dva polja OSTAJU PRAZNA posle ovog koraka (zadatak: ne izmišljaju se).
+// Dve preostale rečenice u "Šta se dešava kad sačuvaš" i dalje obećavaju nešto što aplikacija JOŠ NE RADI
+// (zadatak: ne menjaj tekst, javi tačno koje) - prenete DOSLOVNO iz okvira/prototipa:
 // - Korak 3 ("Podsećam te na rok"): "Uplate se pojavljuju na početnoj i u kalendaru, a pre roka dobiješ
 //   podsetnik. Plaćaš QR kodom ili trajnim nalogom." - Početna/Kalendar/QR/trajni nalog ne postoje još.
 // - Korak 4 ("Proveravam sa rešenjem"): "Čim dodaš rešenje, uporedim iznose i javim ako se ne
 //   poklapaju." - poređenje sa novim rešenjem (PorNov) ne postoji još.
+// Korak 2 ("Pripremam četiri uplate") je OVIM korakom usklađen sa stvarnim stanjem (korisnik SADA MOŽE da
+// unese račun/poziv na broj - videti izveštaj Koraka 10c-1 za tačan stari/novi tekst).
 "use client";
 
 import { useActionState, useState, type JSX } from "react";
@@ -32,6 +33,13 @@ import { ukupnoMesecno } from "@/lib/porez-rokovi";
 import { sacuvajRucniUnosPoreskogResenjaAction, type UnosIznosaStanje } from "./actions";
 import styles from "./UnosIznosaForma.module.css";
 
+function imePoljaRacuna(vrsta: VrstaStavke) {
+  return `${vrsta}_racun`;
+}
+function imePoljaPoziva(vrsta: VrstaStavke) {
+  return `${vrsta}_poziv`;
+}
+
 const IKONICE: Record<VrstaStavke, (props: { size?: number }) => JSX.Element> = {
   porez: IkonaNovcic,
   pio: IkonaSat,
@@ -46,7 +54,7 @@ const KORACI = [
   },
   {
     naslov: "Pripremam četiri uplate",
-    opis: "Za svaku sastavim nalog sa računom primaoca i pozivom na broj. Njih ne unosiš ti.",
+    opis: "Za svaku uplatu pripremam nalog. Račun primaoca i poziv na broj prepisuješ sa rešenja.",
   },
   {
     naslov: "Podsećam te na rok",
@@ -73,14 +81,27 @@ function brojUzLenjijuProveru(tekst: string | undefined): number {
 export function UnosIznosaForma({
   initial,
 }: {
-  initial: { vrednosti: Record<VrstaStavke, string> };
+  initial: {
+    vrednosti: Record<VrstaStavke, string>;
+    racuni: Record<VrstaStavke, string>;
+    pozivi: Record<VrstaStavke, string>;
+  };
 }) {
   const router = useRouter();
   const [stanje, formAction, uToku] = useActionState<UnosIznosaStanje, FormData>(
     sacuvajRucniUnosPoreskogResenjaAction,
     POCETNO_STANJE,
   );
-  const [vals, setVals] = useState<Record<VrstaStavke, string>>(initial.vrednosti);
+  // "vals" nosi i iznos (ključ = vrsta) i račun/poziv na broj (ključevi = imePoljaRacuna/imePoljaPoziva) -
+  // isti državni objekat i isti onChange/greška obrazac za sva tri polja po stavci (Korak 10c-1).
+  const [vals, setVals] = useState<Record<string, string>>(() => {
+    const spojeno: Record<string, string> = { ...initial.vrednosti };
+    for (const stavka of STAVKE_RESENJA) {
+      spojeno[imePoljaRacuna(stavka.vrsta)] = initial.racuni[stavka.vrsta];
+      spojeno[imePoljaPoziva(stavka.vrsta)] = initial.pozivi[stavka.vrsta];
+    }
+    return spojeno;
+  });
   const [greske, setGreske] = useState<Partial<Record<string, string>>>({});
 
   // Isti obrazac kao DodajPrihodPanel.tsx (Korak 9d-2): sinhronizuje server-ske greške u lokalno stanje
@@ -105,7 +126,7 @@ export function UnosIznosaForma({
       <Mrvice stavke={[{ naziv: "Porez i rokovi", href: "/porez" }, { naziv: "Unesi ručno" }]} />
       <PageHeader
         naslov="Unesi iznose ručno"
-        opis="Prepiši mesečne iznose sa rešenja, jedan po jedan. Račun primaoca i poziv na broj ne unosiš."
+        opis="Prepiši mesečne iznose sa rešenja, jedan po jedan. Račun primaoca i poziv na broj možeš da dodaš odmah ili kasnije."
       />
       <form action={formAction} className={styles.red}>
         {/* leviStub/desniStub su "display:contents" na telefonu (CSS) - redosled kartica ispod tamo
@@ -120,31 +141,67 @@ export function UnosIznosaForma({
                 const Ikona = IKONICE[stavka.vrsta];
                 return (
                   <div key={stavka.vrsta} className={styles.redStavke}>
-                    <div className={styles.redStavkeGornje}>
-                      <span className={styles.ikonaKrug}>
-                        <Ikona size={22} />
-                      </span>
-                      <div className={styles.labelaBlok}>
-                        <span>{stavka.naziv}</span>
-                        <span className={styles.pomocniTekst}>{stavka.pomoc}</span>
+                    <div className={styles.redStavkeGlavni}>
+                      <div className={styles.redStavkeGornje}>
+                        <span className={styles.ikonaKrug}>
+                          <Ikona size={22} />
+                        </span>
+                        <div className={styles.labelaBlok}>
+                          <span>{stavka.naziv}</span>
+                          <span className={styles.pomocniTekst}>{stavka.pomoc}</span>
+                        </div>
                       </div>
+                      <Polje
+                        label={stavka.naziv}
+                        name={stavka.vrsta}
+                        inputMode="decimal"
+                        autoComplete="off"
+                        className={styles.unosOmot}
+                        value={vals[stavka.vrsta]}
+                        error={greske[stavka.vrsta]}
+                        disabled={uToku}
+                        desno={<span className={styles.pomocniTekst}>din</span>}
+                        onChange={(e) => {
+                          const vrednost = e.target.value;
+                          setVals((v) => ({ ...v, [stavka.vrsta]: vrednost }));
+                          setGreske((g) => ({ ...g, [stavka.vrsta]: undefined }));
+                        }}
+                      />
                     </div>
-                    <Polje
-                      label={stavka.naziv}
-                      name={stavka.vrsta}
-                      inputMode="decimal"
-                      autoComplete="off"
-                      className={styles.unosOmot}
-                      value={vals[stavka.vrsta]}
-                      error={greske[stavka.vrsta]}
-                      disabled={uToku}
-                      desno={<span className={styles.pomocniTekst}>din</span>}
-                      onChange={(e) => {
-                        const vrednost = e.target.value;
-                        setVals((v) => ({ ...v, [stavka.vrsta]: vrednost }));
-                        setGreske((g) => ({ ...g, [stavka.vrsta]: undefined }));
-                      }}
-                    />
+                    {/* Korak 10c-1: oba polja opciona, isti stil (visina/obrub/tipografija) kao polje za
+                        iznos iznad - jedan pored drugog na desktopu, jedno ispod drugog do 767px (CSS). */}
+                    <div className={styles.redDodatnaPolja}>
+                      <Polje
+                        label="Račun primaoca"
+                        name={imePoljaRacuna(stavka.vrsta)}
+                        autoComplete="off"
+                        className={styles.unosOmotDodatno}
+                        value={vals[imePoljaRacuna(stavka.vrsta)]}
+                        error={greske[imePoljaRacuna(stavka.vrsta)]}
+                        disabled={uToku}
+                        onChange={(e) => {
+                          const vrednost = e.target.value;
+                          const kljuc = imePoljaRacuna(stavka.vrsta);
+                          setVals((v) => ({ ...v, [kljuc]: vrednost }));
+                          setGreske((g) => ({ ...g, [kljuc]: undefined }));
+                        }}
+                      />
+                      <Polje
+                        label="Poziv na broj"
+                        name={imePoljaPoziva(stavka.vrsta)}
+                        autoComplete="off"
+                        className={styles.unosOmotDodatno}
+                        value={vals[imePoljaPoziva(stavka.vrsta)]}
+                        error={greske[imePoljaPoziva(stavka.vrsta)]}
+                        disabled={uToku}
+                        onChange={(e) => {
+                          const vrednost = e.target.value;
+                          const kljuc = imePoljaPoziva(stavka.vrsta);
+                          setVals((v) => ({ ...v, [kljuc]: vrednost }));
+                          setGreske((g) => ({ ...g, [kljuc]: undefined }));
+                        }}
+                      />
+                    </div>
                   </div>
                 );
               })}

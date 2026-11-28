@@ -17,6 +17,15 @@ function polje(page: Page, naziv: string) {
   return page.getByRole("textbox", { name: naziv });
 }
 
+// Korak 10c-1: "Račun primaoca"/"Poziv na broj" se ponavljaju 4 puta (ista labela po stavci) - indeks
+// prati redosled STAVKE_RESENJA (0=porez, 1=pio, 2=zdravstveno, 3=nezaposlenost).
+function poljeRacuna(page: Page, indeks: number) {
+  return page.getByRole("textbox", { name: "Račun primaoca" }).nth(indeks);
+}
+function poljePoziva(page: Page, indeks: number) {
+  return page.getByRole("textbox", { name: "Poziv na broj" }).nth(indeks);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto("/porez/unos");
 });
@@ -123,3 +132,123 @@ test("izolacija: rešenje druge firme se ne vidi na ekranu probne firme", async 
     e2eDb("delete-other-business", { userId: tudjaFirma.userId });
   }
 });
+
+// ===== Korak 10c-1: Račun primaoca / Poziv na broj =====
+
+test("čuvanje SA računom primaoca i pozivom na broj - u bazi normalizovano, ponovno otvaranje popunjeno i formatirano", async ({
+  page,
+}) => {
+  await polje(page, "Porez na prihod od samostalne delatnosti").fill("4950,00");
+  await polje(page, "PIO za radni staž").fill("12311,28");
+  await polje(page, "Zdravstveno osiguranje").fill("5283,59");
+  await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
+
+  // Porez: i račun i poziv na broj, račun unet SA crticama (NBS primer).
+  await poljeRacuna(page, 0).fill("310-1234567891211-86");
+  await poljePoziva(page, 0).fill("97 11-2026-0481");
+  // PIO: samo račun (bez crtica, NBS primer kraćeg broja računa), poziv na broj ostaje prazan (opciono).
+  await poljeRacuna(page, 1).fill("1655574");
+  // Zdravstveno i Nezaposlenost: oba polja prazna (opciona, zadatak - "iznosi se i dalje mogu sačuvati
+  // bez njih").
+
+  await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
+  await expect(page).toHaveURL(/\/porez$/);
+
+  const godina = new Date().getFullYear();
+  const resenje = e2eDb("get-tax-decision", { godina });
+  const poVrsti = Object.fromEntries(
+    (
+      resenje.obligations as {
+        kind: string;
+        recipientAccount: string | null;
+        referenceNumber: string | null;
+      }[]
+    ).map((o) => [o.kind, o]),
+  );
+  // Normalizovano (samo cifre), BEZ dopunjavanja na 18 cifara (to je samo za QR, kasniji korak).
+  expect(poVrsti.porez.recipientAccount).toBe("310123456789121186");
+  expect(poVrsti.porez.referenceNumber).toBe("97 11-2026-0481");
+  expect(poVrsti.pio.recipientAccount).toBe("1655574");
+  expect(poVrsti.pio.referenceNumber).toBeNull();
+  expect(poVrsti.zdravstveno.recipientAccount).toBeNull();
+  expect(poVrsti.zdravstveno.referenceNumber).toBeNull();
+  expect(poVrsti.nezaposlenost.recipientAccount).toBeNull();
+  expect(poVrsti.nezaposlenost.referenceNumber).toBeNull();
+
+  // Ponovno otvaranje: račun prikazan sa crticama (3-13-2 gde je moguće), poziv na broj tačno kako je
+  // sačuvan, prazna polja ostaju prazna.
+  await page.goto("/porez/unos");
+  await expect(poljeRacuna(page, 0)).toHaveValue("310-1234567891211-86");
+  await expect(poljePoziva(page, 0)).toHaveValue("97 11-2026-0481");
+  await expect(poljeRacuna(page, 1)).toHaveValue("165-55-74");
+  await expect(poljePoziva(page, 1)).toHaveValue("");
+  await expect(poljeRacuna(page, 2)).toHaveValue("");
+  await expect(poljeRacuna(page, 3)).toHaveValue("");
+
+  e2eDb("delete-tax-decisions");
+});
+
+test("greška: kontrolni broj računa nije ispravan, nestaje čim se polje promeni", async ({ page }) => {
+  await polje(page, "Porez na prihod od samostalne delatnosti").fill("4950,00");
+  await polje(page, "PIO za radni staž").fill("12311,28");
+  await polje(page, "Zdravstveno osiguranje").fill("5283,59");
+  await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
+  // Poslednja cifra promenjena (86 -> 87) - kontrolni broj više ne odgovara.
+  await poljeRacuna(page, 0).fill("310-1234567891211-87");
+
+  await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
+  await expect(
+    page.getByText("Kontrolni broj računa nije ispravan. Proveri broj računa."),
+  ).toBeVisible();
+
+  await poljeRacuna(page, 0).fill("310-1234567891211-86");
+  await expect(
+    page.getByText("Kontrolni broj računa nije ispravan. Proveri broj računa."),
+  ).toHaveCount(0);
+});
+
+test("greška: poziv na broj sa slovima, nestaje čim se polje promeni", async ({ page }) => {
+  await polje(page, "Porez na prihod od samostalne delatnosti").fill("4950,00");
+  await polje(page, "PIO za radni staž").fill("12311,28");
+  await polje(page, "Zdravstveno osiguranje").fill("5283,59");
+  await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
+  await poljePoziva(page, 0).fill("97 AB-2026");
+
+  await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
+  await expect(
+    page.getByText("Poziv na broj može sadržati samo cifre, crtice i razmake."),
+  ).toBeVisible();
+
+  await poljePoziva(page, 0).fill("97 11-2026-0481");
+  await expect(
+    page.getByText("Poziv na broj može sadržati samo cifre, crtice i razmake."),
+  ).toHaveCount(0);
+});
+
+test("greška: poziv na broj predugačak", async ({ page }) => {
+  await polje(page, "Porez na prihod od samostalne delatnosti").fill("4950,00");
+  await polje(page, "PIO za radni staž").fill("12311,28");
+  await polje(page, "Zdravstveno osiguranje").fill("5283,59");
+  await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
+  await poljePoziva(page, 0).fill("1".repeat(31));
+
+  await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
+  await expect(page.getByText("Poziv na broj može imati najviše 30 karaktera.")).toBeVisible();
+});
+
+for (const tema of ["light", "dark"] as const) {
+  test(`${tema}/375px: Račun primaoca/Poziv na broj bez horizontalnog skrola stranice`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: tema });
+    await page.setViewportSize({ width: 375, height: 1200 });
+    await page.goto("/porez/unos");
+    await poljeRacuna(page, 0).fill("310-1234567891211-86");
+    await poljePoziva(page, 0).fill("97 11-2026-0481");
+    const { skrol, klijent } = await page.evaluate(() => ({
+      skrol: document.documentElement.scrollWidth,
+      klijent: document.documentElement.clientWidth,
+    }));
+    expect(skrol).toBeLessThanOrEqual(klijent + 1);
+  });
+}

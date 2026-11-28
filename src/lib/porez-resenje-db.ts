@@ -6,7 +6,17 @@ import { STAVKE_RESENJA, type VrstaStavke } from "./porez-resenje";
 
 export type IznosiPoVrsti = Record<VrstaStavke, number>; // para (najmanja jedinica)
 
-export type TrenutnoResenje = { godina: number; iznosi: IznosiPoVrsti } | null;
+// Korak 10c-1: račun primaoca/poziv na broj po stavci - DODATNO polje ("kontakt"), ne menja postojeći
+// oblik "iznosi" (koji ostali pozivaoci/testovi iz Koraka 10b-1 i dalje koriste nepromenjen). null kad
+// polje nije popunjeno (opciono, zadatak).
+export type KontaktPodaciStavke = { racun: string | null; poziv: string | null };
+export type KontaktPoVrsti = Record<VrstaStavke, KontaktPodaciStavke>;
+
+export type TrenutnoResenje = {
+  godina: number;
+  iznosi: IznosiPoVrsti;
+  kontakt: KontaktPoVrsti;
+} | null;
 
 // Čita POSTOJEĆE rešenje za tekuću godinu (za predpopunjavanje forme pri izmeni) - null ako ne postoji
 // ili neka stavka nedostaje (ne bi trebalo da se desi preko ove akcije, ali odbrambeno: vraća null ako
@@ -25,12 +35,17 @@ export async function getTrenutnoResenje(
   if (!resenje) return null;
 
   const iznosi = {} as IznosiPoVrsti;
+  const kontakt = {} as KontaktPoVrsti;
   for (const stavka of STAVKE_RESENJA) {
     const obligation = resenje.obligations.find((o) => o.kind === stavka.vrsta);
     if (!obligation) return null;
     iznosi[stavka.vrsta] = obligation.monthlyAmount;
+    kontakt[stavka.vrsta] = {
+      racun: obligation.recipientAccount,
+      poziv: obligation.referenceNumber,
+    };
   }
-  return { godina, iznosi };
+  return { godina, iznosi, kontakt };
 }
 
 export type SacuvajRucniUnosRezultat = { ok: true } | { ok: false; razlog: string };
@@ -40,10 +55,15 @@ export type SacuvajRucniUnosRezultat = { ok: true } | { ok: false; razlog: strin
 // pib/fileName ostaju null, source je uvek "rucno" (zadatak) - OVO VAŽI DOK NE POSTOJI ČITANJE FAJLA
 // (Korak 10e); kad ta funkcija stigne, ne sme slepo da zove OVU (prepisala bi pib/fileName pravog
 // rešenja na null) - navedeno i u izveštaju.
+// "kontakt" (Korak 10c-1) je DODATAN, opcioni parametar - izostavljen (stari pozivi iz Koraka 10b-1,
+// uključujući postojeće testove) čuva null za račun/poziv na broj svake stavke, isto kao i pre ovog
+// koraka. Prazno polje u formi (racun:"" / poziv:"") se ovde pretvara u null (zadatak: "prazno polje
+// čuva se kao null"), ne u prazan string.
 export async function sacuvajRucniUnosPoreza(
   userId: string,
   godina: number,
   iznosi: IznosiPoVrsti,
+  kontakt?: KontaktPoVrsti,
 ): Promise<SacuvajRucniUnosRezultat> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
@@ -56,14 +76,18 @@ export async function sacuvajRucniUnosPoreza(
     });
 
     for (const stavka of STAVKE_RESENJA) {
+      const racun = kontakt?.[stavka.vrsta]?.racun || null;
+      const poziv = kontakt?.[stavka.vrsta]?.poziv || null;
       await tx.taxObligation.upsert({
         where: { decisionId_kind: { decisionId: resenje.id, kind: stavka.vrsta } },
         create: {
           decisionId: resenje.id,
           kind: stavka.vrsta,
           monthlyAmount: iznosi[stavka.vrsta],
+          recipientAccount: racun,
+          referenceNumber: poziv,
         },
-        update: { monthlyAmount: iznosi[stavka.vrsta] },
+        update: { monthlyAmount: iznosi[stavka.vrsta], recipientAccount: racun, referenceNumber: poziv },
       });
     }
   });

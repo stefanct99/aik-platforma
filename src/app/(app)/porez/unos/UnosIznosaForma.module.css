@@ -54,12 +54,19 @@
   letter-spacing: -0.01em;
 }
 
+/* Korak 10c-1: red stavke je sada DVA reda u koloni - .redStavkeGlavni (ikona+naziv+polje za iznos, isti
+   raspored kao pre ovog koraka) i .redDodatnaPolja (Račun primaoca/Poziv na broj, ispod). */
 .redStavke {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 0;
+  border-top: 1px solid var(--color-border);
+}
+.redStavkeGlavni {
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 18px 0;
-  border-top: 1px solid var(--color-border);
 }
 .ikonaKrug {
   flex: none;
@@ -114,6 +121,18 @@
   border: 0;
   padding: 0;
   margin: -1px;
+}
+
+/* Korak 10c-1: Račun primaoca / Poziv na broj - jedno pored drugog na desktopu/tabletu (dele širinu reda
+   ravnomerno), jedno ispod drugog na telefonu (media query ispod). Labele OVDE ostaju vidljive (za
+   razliku od .unosOmot iznad) - nema susednog ikona+naziva koji bi ih učinio suvišnim. */
+.redDodatnaPolja {
+  display: flex;
+  gap: 16px;
+}
+.unosOmotDodatno {
+  flex: 1;
+  min-width: 0;
 }
 
 .dugmad {
@@ -276,6 +295,9 @@
   /* Red stavke: ikona+naziv/opis u gornjem redu (redStavkeGornje postaje PRAVI red, ne "contents"),
      polje za iznos ide ispod u punoj širini (zadatak). */
   .redStavke {
+    gap: 10px;
+  }
+  .redStavkeGlavni {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
@@ -284,6 +306,10 @@
     display: flex;
     align-items: center;
     gap: 16px;
+  }
+  /* Korak 10c-1: Račun primaoca/Poziv na broj jedno ispod drugog, puna širina (zadatak: telefon/tablet). */
+  .redDodatnaPolja {
+    flex-direction: column;
   }
   .unosOmot {
     width: 100%;

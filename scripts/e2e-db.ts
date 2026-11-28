@@ -399,6 +399,31 @@ async function main() {
       console.log(JSON.stringify({ id: resenje.id }));
       break;
     }
+    case "create-tax-decision": {
+      // Glavni ekran /porez (Korak 10b-2, e2e/porez-pregled.spec.ts) - rešenje za "E2E Probna Firma" sa
+      // istim iznosima kao porez-unos.spec.ts ("uspešno čuvanje") - ukupno 22.929,60 din, isti broj kao
+      // primer u samom frejmu PorH/PhPorH, lak za proveru u testu.
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const resenje = await prisma.taxDecision.create({
+        data: {
+          businessId: biznis.id,
+          year: argumenti.godina as number,
+          source: "rucno",
+          obligations: {
+            create: [
+              { kind: "porez", monthlyAmount: 495_000 },
+              { kind: "pio", monthlyAmount: 1_231_128 },
+              { kind: "zdravstveno", monthlyAmount: 528_359 },
+              { kind: "nezaposlenost", monthlyAmount: 38_473 },
+            ],
+          },
+        },
+      });
+      console.log(JSON.stringify({ id: resenje.id }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

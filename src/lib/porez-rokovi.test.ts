@@ -13,6 +13,7 @@ import {
   rokPoreza,
   sledeciMeseciZaPlacanje,
   sledeciRadniDan,
+  tekstKasnjenjaRoka,
   ukupnoMesecno,
 } from "./porez-rokovi";
 
@@ -175,5 +176,27 @@ describe("sledeciMeseciZaPlacanje (upcomingTaxMonths)", () => {
     const danas = new Date(2026, 11, 5); // 5. decembar 2026
     const rezultat = sledeciMeseciZaPlacanje(danas, () => false, 2);
     expect(rezultat).toEqual(["2026-12", "2027-01"]);
+  });
+});
+
+describe("tekstKasnjenjaRoka", () => {
+  it("rok pomeren sa 15. (nedelja) na 16. novembar - frejm PorH/PhPorH, tačan tekst", () => {
+    const rok = rokPoreza("2026-11");
+    expect(rok.getDate()).toBe(16); // 15.11.2026 je nedelja
+    expect(tekstKasnjenjaRoka(rok)).toBe("Rok je 16. novembar, jer 15. pada u nedelju.");
+  });
+
+  it("null kad rok pada tačno na 15. (nema pomeranja)", () => {
+    // Decembar 2026: 15.12.2026 je utorak (radni dan, bez praznika) - rok ostaje 15.
+    const rok = rokPoreza("2026-12");
+    expect(rok.getDate()).toBe(15);
+    expect(tekstKasnjenjaRoka(rok)).toBeNull();
+  });
+
+  it("rok pomeren sa 15. (subota) na ponedeljak", () => {
+    // Avgust 2026: 15.8.2026 je subota -> sledeći radni dan je ponedeljak 17.8. (nema praznika između).
+    const rok = rokPoreza("2026-08");
+    expect(rok.getDate()).toBe(17);
+    expect(tekstKasnjenjaRoka(rok)).toBe("Rok je 17. avgust, jer 15. pada u subotu.");
   });
 });

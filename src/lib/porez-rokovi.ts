@@ -121,7 +121,7 @@ export function rokPoreza(kljucMeseca: string): Date {
 // store state-a. "Logika se ne menja" i ovde važi (isti obrazac kao filtrirajZaIzvoz/izvoz-prihoda-
 // db.ts): čiste funkcije koje baza/sesija samo POZIVA sa stvarnim podacima, ne čitaju ih same.
 
-const MESECI_SR = [
+export const MESECI_SR = [
   "januar",
   "februar",
   "mart",
@@ -135,6 +135,10 @@ const MESECI_SR = [
   "novembar",
   "decembar",
 ];
+
+// DAYS_SR_ACC (referenca/prototip/js/utils.js) - akuzativ za "pada u ___" (nedelja/sreda/subota su
+// ženskog roda, zato ne sme prosto "DAN"+"u"). Indeks = Date.getDay() (0=nedelja).
+const DANI_SR_AKUZATIV = ["nedelju", "ponedeljak", "utorak", "sredu", "četvrtak", "petak", "subotu"];
 
 // taxServiceMonthName - "mesec usluge" je PRETHODNI mesec u odnosu na kljucMeseca (akontacija za oktobar
 // dospeva u mesecu "2026-11").
@@ -187,4 +191,15 @@ export function sledeciMeseciZaPlacanje(
     sledeci();
   }
   return rezultat;
+}
+
+// Korak 10b-2 (glavni ekran /porez, frejm PorH/PhPorH): objašnjenje kad rok NIJE 15. u mesecu (pomeren
+// jer 15. pada u neradni dan) - "Rok je 16. novembar, jer 15. pada u nedelju." Prepisano iz
+// referenca/prototip/js/porez.js (reasonLate, inline u SledecaUplataCard) u ovu datoteku da ostane uz
+// ostale "rokovi" pomoćne funkcije i da dobije sopstveni unit test; null kad rok PADA tačno na 15. (nema
+// šta da se objašnjava).
+export function tekstKasnjenjaRoka(rok: Date): string | null {
+  if (rok.getDate() === 15) return null;
+  const petnaesti = new Date(rok.getFullYear(), rok.getMonth(), 15);
+  return `Rok je ${rok.getDate()}. ${MESECI_SR[rok.getMonth()]}, jer 15. pada u ${DANI_SR_AKUZATIV[petnaesti.getDay()]}.`;
 }

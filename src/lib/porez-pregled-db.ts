@@ -1,0 +1,91 @@
+// Glavni ekran "Porez i rokovi" (Korak 10b-2, frejm PorH/PhPorH) - čita rešenje + obaveze + uplate iz
+// baze i sastavlja sve što ekranu treba (stavke, ukupno mesečno, sledeće uplate sa rokovima). Logika
+// rokova/plaćanja OSTAJE u porez-rokovi.ts (rokPoreza, sledeciMeseciZaPlacanje, jeMesecPlacen,
+// brojPlacenih, ukupnoMesecno) - ova datoteka samo čita bazu i poziva te funkcije, isti obrazac kao
+// porez-resenje-db.ts prema porez-resenje.ts.
+import { getBusinessForUser } from "./business";
+import { prisma } from "./prisma";
+import { STAVKE_RESENJA, type VrstaStavke } from "./porez-resenje";
+import { rokPoreza, sledeciMeseciZaPlacanje, nazivMesecaUsluge, ukupnoMesecno } from "./porez-rokovi";
+
+export type StavkaPregleda = { vrsta: VrstaStavke; naziv: string; iznosMesecno: number };
+
+export type SledecaUplata = {
+  kljucMeseca: string; // "YYYY-MM"
+  nazivMesecaUsluge: string;
+  rok: Date;
+  ukupno: number;
+};
+
+export type PoreskiPregled = {
+  godina: number;
+  fileName: string | null;
+  dodatoDatum: Date;
+  stavke: StavkaPregleda[];
+  ukupnoMesecno: number;
+  sledeceUplate: SledecaUplata[]; // prvi element = "Sledeća uplata" kartica; sve = "Rokovi" kartica
+} | null;
+
+// Da li su SVE obaveze (sva 4 TaxObligation reda) plaćene za dati "YYYY-MM" - gradi se JEDNOM (iz svih
+// "placeno" TaxPayment redova ove firme), pa se poziva kao sinhrona zatvaranja funkcija unutar
+// sledeciMeseciZaPlacanje (koja sama po sebi ne čita bazu, čista funkcija iz porez-rokovi.ts).
+async function napraviProveruPlacenosti(
+  businessId: string,
+  obligationIds: string[],
+): Promise<(kljucMeseca: string) => boolean> {
+  const placeno = await prisma.taxPayment.findMany({
+    where: { businessId, status: "placeno" },
+    select: { obligationId: true, year: true, month: true },
+  });
+  const poMesecu = new Map<string, Set<string>>();
+  for (const p of placeno) {
+    const kljuc = `${p.year}-${String(p.month).padStart(2, "0")}`;
+    if (!poMesecu.has(kljuc)) poMesecu.set(kljuc, new Set());
+    poMesecu.get(kljuc)!.add(p.obligationId);
+  }
+  return (kljucMeseca: string) => (poMesecu.get(kljucMeseca)?.size ?? 0) >= obligationIds.length;
+}
+
+export async function getPoreskiPregled(
+  userId: string,
+  godina: number,
+  danas: Date,
+): Promise<PoreskiPregled> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+
+  const resenje = await prisma.taxDecision.findUnique({
+    where: { businessId_year: { businessId: biznis.id, year: godina } },
+    include: { obligations: true },
+  });
+  if (!resenje) return null;
+
+  const stavke: StavkaPregleda[] = [];
+  for (const s of STAVKE_RESENJA) {
+    const obligation = resenje.obligations.find((o) => o.kind === s.vrsta);
+    if (!obligation) return null; // isto odbrambeno pravilo kao getTrenutnoResenje
+    stavke.push({ vrsta: s.vrsta, naziv: s.naziv, iznosMesecno: obligation.monthlyAmount });
+  }
+  const ukupno = ukupnoMesecno(stavke.map((s) => ({ monthlyAmount: s.iznosMesecno })));
+
+  const jePotpunoPlacen = await napraviProveruPlacenosti(
+    biznis.id,
+    resenje.obligations.map((o) => o.id),
+  );
+  const kljuceviMeseci = sledeciMeseciZaPlacanje(danas, jePotpunoPlacen, 3);
+  const sledeceUplate: SledecaUplata[] = kljuceviMeseci.map((kljucMeseca) => ({
+    kljucMeseca,
+    nazivMesecaUsluge: nazivMesecaUsluge(kljucMeseca),
+    rok: rokPoreza(kljucMeseca),
+    ukupno,
+  }));
+
+  return {
+    godina,
+    fileName: resenje.fileName,
+    dodatoDatum: resenje.createdAt,
+    stavke,
+    ukupnoMesecno: ukupno,
+    sledeceUplate,
+  };
+}

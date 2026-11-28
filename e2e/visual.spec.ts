@@ -90,6 +90,11 @@ const STRANICE: { naziv: string; putanja: string; blokovi?: string }[] = [
   // Ručni unos rešenja (Korak 10b-1) - porez-unos.spec.ts (abecedno pre ovog fajla) čisti za sobom, pa je
   // ovde UVEK prazno stanje (sva četiri polja prazna) - dovoljno za proveru rasporeda/preklapanja.
   { naziv: "porez-unos", putanja: "/porez/unos" },
+  // Glavni ekran "Porez i rokovi" (Korak 10b-2) - i porez-pregled.spec.ts i porez-unos.spec.ts (oba
+  // abecedno pre ovog fajla) čiste rešenje "E2E Probna Firma" za sobom, pa je ovde UVEK prazno stanje -
+  // dovoljno za proveru rasporeda/preklapanja (stanje SA rešenjem je ručno provereno uživo u browseru i
+  // pokriveno funkcionalnim testovima u porez-pregled.spec.ts).
+  { naziv: "porez-pregled", putanja: "/porez" },
 ];
 
 test.describe.configure({ mode: "serial" });

@@ -1,0 +1,560 @@
+/* Glavni ekran "Porez i rokovi" (Korak 10b-2, frejm PorH desktop / PhPorH telefon) - boje potvrđene
+   direktno iz oba frejma (svetla i tamna tema, raw HTML). Literalni heksovi su korišćeni svuda gde
+   postojeći token NE pogađa frejm tačno (potvrđeno poređenjem), uz :global() pravilo za tamnu temu - isti
+   obrazac kao ostatak aplikacije (UnosIznosaForma.module.css itd). */
+
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ---------- Prazno stanje (nema rešenja za tekuću godinu) ---------- */
+.praznoKartica {
+  box-sizing: border-box;
+  padding: 24px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: #fffbf0;
+  border: 1px solid #f3e2b3;
+}
+:global(.appShell[data-theme="tamni"]) .praznoKartica {
+  background: rgba(255, 190, 70, 0.07);
+  border-color: rgba(242, 196, 107, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .praznoKartica {
+    background: rgba(255, 190, 70, 0.07);
+    border-color: rgba(242, 196, 107, 0.3);
+  }
+}
+.praznoRed {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.praznoIkona {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #fff1d0;
+  color: #8a5a00;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:global(.appShell[data-theme="tamni"]) .praznoIkona {
+  background: rgba(255, 190, 70, 0.16);
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .praznoIkona {
+    background: rgba(255, 190, 70, 0.16);
+    color: #f2c46b;
+  }
+}
+.praznoTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.praznoNaslov {
+  font-size: 1.25rem;
+}
+.praznoOpis {
+  color: var(--color-text-muted);
+}
+
+/* ---------- Raspored sa rešenjem - dva reda, svaki sa dve kartice (frejm PorH) ---------- */
+.red1,
+.red2 {
+  display: flex;
+  gap: 24px;
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+
+.kartica {
+  box-sizing: border-box;
+  padding: 28px;
+  background: var(--color-surface);
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.sledecaUplata {
+  flex: 3 1 0;
+}
+.resenje {
+  flex: 2 1 0;
+}
+.mesecneObaveze {
+  flex: 3 1 0;
+}
+.rokovi {
+  flex: 2 1 0;
+}
+
+.karticaZaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.karticaNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+/* Boja linka ("Trajni nalozi"/"Kalendar") - frejm PorH raw HTML: #0F2A22 svetla tema, ALI #F1F3EF tamna
+   tema (obična boja teksta, ne akcent) - --color-mark-bg ne pogađa tamnu temu ovde (ta ima sopstvenu,
+   zelenkastu #1D4C3C vrednost u theme.css), zato eksplicitan :global() par kao drugde u aplikaciji. */
+.link {
+  font-size: 0.875rem;
+  color: var(--color-forest-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+:global(.appShell[data-theme="tamni"]) .link {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .link {
+    color: var(--color-text);
+  }
+}
+
+/* -- Sledeća uplata -- */
+.dospece {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px;
+  border-radius: 12px;
+  background: #fffbf0;
+  border: 1px solid #f3e2b3;
+}
+:global(.appShell[data-theme="tamni"]) .dospece {
+  background: rgba(255, 190, 70, 0.07);
+  border-color: rgba(242, 196, 107, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .dospece {
+    background: rgba(255, 190, 70, 0.07);
+    border-color: rgba(242, 196, 107, 0.3);
+  }
+}
+/* Na desktopu je ovo "display:contents" (deca - pločica datuma i sredina - su direktni flex članovi
+   .dospece, u istom redu sa dugmetom "Plati"); na telefonu postaje PRAVI red (CSS ispod), a dugme ide
+   ISPOD u posebnom redu (zadatak/frejm PhPorH). */
+.dospeceGornjiRed {
+  display: contents;
+}
+.dospeceSredina {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dospeceNaziv {
+  font-size: 1.25rem;
+}
+.dospeceIznosRed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 1rem;
+  color: var(--color-pill-text);
+}
+.pilulaTrebaPlatiti {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: var(--color-badge-warning-bg);
+  color: #8a5a00;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+:global(.appShell[data-theme="tamni"]) .pilulaTrebaPlatiti {
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .pilulaTrebaPlatiti {
+    color: #f2c46b;
+  }
+}
+.napomenaRoka {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* -- Pločica datuma (deljena: Sledeća uplata + Rokovi) -- */
+.datumPlocica {
+  flex: none;
+  width: 48px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(22, 26, 23, 0.1);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+}
+:global(.appShell[data-theme="tamni"]) .datumPlocica {
+  border-color: rgba(255, 255, 255, 0.125);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .datumPlocica {
+    border-color: rgba(255, 255, 255, 0.125);
+  }
+}
+.datumMesec {
+  height: 18px;
+  line-height: 18px;
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  background: #e9e7e2;
+  color: #4a524c;
+}
+:global(.appShell[data-theme="tamni"]) .datumMesec {
+  background: #262c28;
+  color: #c4cac5;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .datumMesec {
+    background: #262c28;
+    color: #c4cac5;
+  }
+}
+.datumMesecDospeva {
+  background: var(--color-forest-900);
+  color: var(--color-lime-400);
+}
+:global(.appShell[data-theme="tamni"]) .datumMesecDospeva {
+  background: var(--color-forest-900);
+  color: var(--color-lime-400);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .datumMesecDospeva {
+    background: var(--color-forest-900);
+    color: var(--color-lime-400);
+  }
+}
+.datumDan {
+  font-size: 1rem;
+  line-height: 36px;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+/* -- Rešenje -- */
+.fajlRed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-bg);
+}
+.fajlIkona {
+  display: flex;
+  flex: none;
+  color: var(--color-mark-bg);
+}
+:global(.appShell[data-theme="tamni"]) .fajlIkona {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .fajlIkona {
+    color: var(--color-text);
+  }
+}
+.fajlTekst {
+  display: flex;
+  flex-direction: column;
+}
+.fajlPomoc {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.dugmad {
+  display: flex;
+  gap: 10px;
+}
+/* Button.module.css klase primenjene na next/link <a> (ne pravo dugme) - pregledač inače podvlači
+   linkove po podrazumevanom ponašanju. */
+.dugmeLink {
+  text-decoration: none;
+}
+/* Desktop: pun tekst "Dodaj novo rešenje". Telefon (ispod): kraći "Dodaj novo" (frejm PhPorH). */
+.dodajNovoPuniTekst {
+  display: inline;
+}
+.dodajNovoKratakTekst {
+  display: none;
+}
+
+/* -- Mesečne obaveze -- */
+.godinaPilula {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--color-bg);
+  color: var(--color-pill-text);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.obavezaRed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 1rem;
+}
+.obavezaRed > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.obavezaRed > span:last-child {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Ukupno mesečno - gradijent kao UnosIznosaForma.module.css .karticaUkupno (isti recept, ista razlika
+   jedne nijanse zelene između tema) - DESKTOP I TAMNI TELEFON. Svetli telefon je PUNA boja bez gradijenta
+   (frejm PhPorH raw HTML to tako pokazuje, nije moja pojednostavljena odluka). */
+.ukupnoKartica {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-radius: 12px;
+  color: #fff;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #163d31 0%, #0f2a22 80%);
+}
+:global(.appShell[data-theme="tamni"]) .ukupnoKartica {
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ukupnoKartica {
+    background:
+      linear-gradient(
+        115deg,
+        transparent 0 46%,
+        rgba(255, 255, 255, 0.05) 46% 49%,
+        transparent 49% 55%,
+        rgba(255, 255, 255, 0.04) 55% 57%,
+        transparent 57% 63%,
+        rgba(255, 255, 255, 0.035) 63% 64%,
+        transparent 64%
+      ),
+      radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+      linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+  }
+}
+.ukupnoLabela {
+  color: #c9d6cf;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+.ukupnoIznos {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* -- Rokovi -- */
+.rokRed {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+.rokSredina {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rokNaziv {
+  font-size: 1rem;
+}
+.rokIznos {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* ========================================================================
+   Tablet (do 1023px, zadatak eksplicitno traži test na 768px) - NEMA sopstveni frejm (ni spec ni dizajn
+   kanvas ne pominju "PorT"), zato najjednostavnije: iste 4 kartice kao desktop (28px padding, pun
+   gradijent, vidljiv link "Trajni nalozi", dugme "Dodaj novo rešenje" i dalje "tiho"), samo složene u
+   JEDNU kolonu umesto 2x2 mreže (koju bi prirodni flex-wrap napravio - svaki red (.red1/.red2) sam za
+   sebe nosi tačno 2 kartice, pa flex-wrap na uskoj širini reflow-uje SVAKI red posebno u 2 kartice jednu
+   ispod druge, ne sve 4 u jednoj koloni). Redosled je isti kao na telefonu ispod (Sledeća uplata, Mesečne
+   obaveze, Rešenje, Rokovi) - jedini razuman izbor bez posebnog frejma koji bi rekao drugačije. */
+@media (max-width: 1023px) {
+  .red1,
+  .red2 {
+    display: contents;
+  }
+  .sledecaUplata {
+    order: 1;
+  }
+  .mesecneObaveze {
+    order: 2;
+  }
+  .resenje {
+    order: 3;
+  }
+  .rokovi {
+    order: 4;
+  }
+}
+
+/* ========================================================================
+   Telefon (širina do 767px, Korak 10b-2) - frejm PhPorH, raw HTML. Desktop i tablet (blok iznad) OSTAJU
+   NEPROMENJENI osim redosleda (koji telefon nasleđuje odatle). Ispod su SAMO detalji specifični za frejm
+   PhPorH (manji padding, pun gradijent -> pojednostavljen, dugmad druge veličine/stila itd). */
+@media (max-width: 767px) {
+  .sadrzaj {
+    gap: 16px;
+  }
+  .kartica {
+    padding: 16px;
+    flex: none;
+  }
+  .sledecaUplata {
+    gap: 12px;
+  }
+  .mesecneObaveze {
+    gap: 12px;
+  }
+  .resenje {
+    gap: 12px;
+  }
+  .rokovi {
+    gap: 4px;
+  }
+
+  /* Sledeća uplata: dugme "Plati" ide ISPOD u punoj širini (ne desno od teksta), "Trajni nalozi" link
+     se uopšte ne prikazuje na telefonu (frejm PhPorH nema taj link - vidi i.tsx). */
+  .dospece {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px;
+  }
+  .dospeceGornjiRed {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .dospeceIznosRed {
+    font-size: 0.875rem;
+  }
+  .dugmePlati {
+    width: 100%;
+    font-size: 1rem;
+  }
+
+  /* Trajni nalozi (zaglavlje "Sledeća uplata") - frejm PhPorH nema ovaj link uopšte na telefonu. */
+  .trajniNalozi {
+    display: none;
+  }
+
+  /* Rešenje: "Pogledaj"/"Dodaj novo" su ISTE (sekundarne) varijante dugmeta, svaka flex:1 - frejm PhPorH
+     raw HTML pokazuje OBA dugmeta sa istim stilom (obrnuto od desktopa, gde je "Dodaj novo rešenje" tiho/
+     providno dugme bez ivice). */
+  .dugmad {
+    gap: 8px;
+  }
+  .dugmad > * {
+    flex: 1;
+  }
+  /* Selektor sa oznakom (a.dugmeDodajNovo), ne gola klasa - specifičnost mora pouzdano da pobedi
+     Button.module.css ".tiho" (dugme ostaje "tiho" na desktopu, zadatak/frejm traži da na telefonu
+     izgleda kao "sekundarno" - vidi komentar iznad), bez obzira na redosled uvoza CSS modula. */
+  a.dugmeDodajNovo {
+    background: var(--color-surface);
+    box-shadow: inset 0 0 0 1px var(--color-border-input);
+  }
+  .dodajNovoKratakTekst {
+    display: inline;
+  }
+  .dodajNovoPuniTekst {
+    display: none;
+  }
+
+  /* Mesečne obaveze: "Iz rešenja za 2026." pilula ide u SOPSTVENI red (ne u istom redu sa naslovom). */
+  .karticaZaglavljeMobilno {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .godinaPilula {
+    align-self: flex-start;
+  }
+
+  /* Ukupno mesečno (telefon): svetla tema je PUNA boja #0F2A22 (bez gradijenta), tamna je prost
+     dvo-tonski gradijent (bez dekorativnih slojeva) - frejm PhPorH raw HTML, ne moje pojednostavljenje. */
+  .ukupnoKartica {
+    padding: 16px;
+    background: var(--color-forest-900);
+  }
+  :global(.appShell[data-theme="tamni"]) .ukupnoKartica {
+    background: linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ukupnoKartica {
+      background: linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+    }
+  }
+  .ukupnoIznos {
+    font-size: 1.25rem;
+  }
+}

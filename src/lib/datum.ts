@@ -47,6 +47,28 @@ export function pocetakDanaUtc(datum: Date = new Date()): Date {
   return d;
 }
 
+// Korak 10b-2 (frejm PorH/PhPorH, "Dodato 12. novembra."): "dugi" oblik datuma bez godine, mesec u
+// genitivu ("12. novembra", ne "12. novembar") - prepisano iz referenca/prototip/js/utils.js fmtLongGen.
+// LOKALNO vreme (ne UTC), kao formatVremeSrpski ispod - ovo je stvaran trenutak (DateTime.createdAt),
+// ne kalendarski dan iz <input type="date"> kao formatDatumSrpski/formatDatum iznad.
+const MESECI_SR_GENITIV = [
+  "januara",
+  "februara",
+  "marta",
+  "aprila",
+  "maja",
+  "juna",
+  "jula",
+  "avgusta",
+  "septembra",
+  "oktobra",
+  "novembra",
+  "decembra",
+];
+export function formatDatumDugiGenitiv(datum: Date): string {
+  return `${datum.getDate()}. ${MESECI_SR_GENITIV[datum.getMonth()]}`;
+}
+
 // Korak 8b (Nova faktura): indikator automatskog čuvanja nacrta ("Nacrt, sačuvano u 16:52", frejm Fak8a
 // zbirna ispravka ga ne pominje, ali spec 7.4 traži tačno ovaj oblik sata) - lokalno vreme servera
 // (razvojno okruženje, jedna vremenska zona), ne UTC kao datumi iznad.

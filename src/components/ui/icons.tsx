@@ -375,3 +375,16 @@ export function IkonaAktovka(props: IkonicaProps) {
     </Ikonica>
   );
 }
+
+// Korak 10b-2 (frejm PorH/PhPorH, "Icons.fileText") - generički dokument, korišćen i za red "Rešenje"
+// (Resenje_2026.pdf) i za prazno stanje ("Dodaj rešenje Poreske uprave"). Blizu IkonaFakture, ali
+// poslednja linija je "M9 17h6" (ne "h4") - ista varijanta kao IkonaKnjigaPrihodaPrazno, nazvana ovde
+// generički jer se koristi van konteksta Knjige prihoda.
+export function IkonaFajl(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+      <path d="M14 3v5h5M9 13h6M9 17h6" />
+    </Ikonica>
+  );
+}

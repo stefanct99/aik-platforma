@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDatum, formatDatumSrpski, parseDatumSrpski } from "./datum";
+import { formatDatum, formatDatumDugiGenitiv, formatDatumSrpski, parseDatumSrpski } from "./datum";
 
 describe("formatDatumSrpski", () => {
   it("formatira kao DD.MM.GGGG. (primer iz spec 7.13: 14.03.2024.)", () => {
@@ -67,5 +67,21 @@ describe("formatDatum (Korak 7, Jezik i izgled - podešavanje formata datuma)", 
 
   it('"iso" dodaje nule ispred jednocifrenih dana i meseci', () => {
     expect(formatDatum(new Date("2026-01-05T00:00:00.000Z"), "iso")).toBe("2026-01-05");
+  });
+});
+
+describe("formatDatumDugiGenitiv (Korak 10b-2, frejm PorH 'Dodato 12. novembra.')", () => {
+  it("dan + mesec u genitivu, bez godine (primer iz frejma: 12. novembra)", () => {
+    expect(formatDatumDugiGenitiv(new Date(2026, 10, 12))).toBe("12. novembra");
+  });
+
+  it("drugi mesec, bez nule ispred dana", () => {
+    expect(formatDatumDugiGenitiv(new Date(2026, 0, 3))).toBe("3. januara");
+  });
+
+  it("koristi LOKALNO vreme (DateTime trenutak), ne UTC", () => {
+    // 23:30 lokalno 31. jula ostaje "31. jula" - ne sme da ga UTC pomeri na avgust.
+    const datum = new Date(2026, 6, 31, 23, 30);
+    expect(formatDatumDugiGenitiv(datum)).toBe("31. jula");
   });
 });

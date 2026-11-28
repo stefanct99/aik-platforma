@@ -1,0 +1,192 @@
+// Ručni unos rešenja Poreske uprave (Korak 10b-1, frejm Rez6b, desktop). Ista komponenta se koristi za
+// PRVI unos (initial.vrednosti sve prazne) i za IZMENU postojećeg rešenja za tekuću godinu (initial.
+// vrednosti popunjene) - zadatak, pripremljeno i za buduću ispravku iz Rez4c (čitanje fajla, Korak 10e),
+// koja će proslediti pročitane vrednosti kao initial na isti način.
+//
+// Tri rečenice u "Šta se dešava kad sačuvaš" obećavaju nešto što aplikacija JOŠ NE RADI (zadatak: ne
+// menjaj tekst, javi tačno koje) - prenete DOSLOVNO iz okvira/prototipa:
+// - Korak 2 ("Pripremam četiri uplate"): "Za svaku sastavim nalog sa računom primaoca i pozivom na
+//   broj." - ova dva polja OSTAJU PRAZNA posle ovog koraka (zadatak: ne izmišljaju se).
+// - Korak 3 ("Podsećam te na rok"): "Uplate se pojavljuju na početnoj i u kalendaru, a pre roka dobiješ
+//   podsetnik. Plaćaš QR kodom ili trajnim nalogom." - Početna/Kalendar/QR/trajni nalog ne postoje još.
+// - Korak 4 ("Proveravam sa rešenjem"): "Čim dodaš rešenje, uporedim iznose i javim ako se ne
+//   poklapaju." - poređenje sa novim rešenjem (PorNov) ne postoji još.
+"use client";
+
+import { useActionState, useState, type JSX } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/Button";
+import { Mrvice } from "@/components/ui/Mrvice";
+import { Polje } from "@/components/ui/Polje";
+import { PageHeader } from "@/components/app-shell/PageHeader";
+import {
+  IkonaAktovka,
+  IkonaNovcic,
+  IkonaSat,
+  IkonaSrce,
+  IkonaUpozorenje,
+} from "@/components/ui/icons";
+import { formatNovacPuno } from "@/lib/money";
+import { STAVKE_RESENJA, type VrstaStavke } from "@/lib/porez-resenje";
+import { ukupnoMesecno } from "@/lib/porez-rokovi";
+import { sacuvajRucniUnosPoreskogResenjaAction, type UnosIznosaStanje } from "./actions";
+import styles from "./UnosIznosaForma.module.css";
+
+const IKONICE: Record<VrstaStavke, (props: { size?: number }) => JSX.Element> = {
+  porez: IkonaNovcic,
+  pio: IkonaSat,
+  zdravstveno: IkonaSrce,
+  nezaposlenost: IkonaAktovka,
+};
+
+const KORACI = [
+  {
+    naslov: "Pamtim iznose",
+    opis: "Čuvam ih kao tvoj mesečni obračun, označene kao nepotvrđene.",
+  },
+  {
+    naslov: "Pripremam četiri uplate",
+    opis: "Za svaku sastavim nalog sa računom primaoca i pozivom na broj. Njih ne unosiš ti.",
+  },
+  {
+    naslov: "Podsećam te na rok",
+    opis: "Uplate se pojavljuju na početnoj i u kalendaru, a pre roka dobiješ podsetnik. Plaćaš QR kodom ili trajnim nalogom.",
+  },
+  {
+    naslov: "Proveravam sa rešenjem",
+    opis: "Čim dodaš rešenje, uporedim iznose i javim ako se ne poklapaju.",
+  },
+];
+
+const POCETNO_STANJE: UnosIznosaStanje = { greske: {}, values: {} };
+
+function brojUzLenjijuProveru(tekst: string | undefined): number {
+  if (!tekst) return 0;
+  const broj = Number(tekst.trim().replace(",", "."));
+  return Number.isFinite(broj) ? broj : 0;
+}
+
+export function UnosIznosaForma({
+  initial,
+}: {
+  initial: { vrednosti: Record<VrstaStavke, string> };
+}) {
+  const router = useRouter();
+  const [stanje, formAction, uToku] = useActionState<UnosIznosaStanje, FormData>(
+    sacuvajRucniUnosPoreskogResenjaAction,
+    POCETNO_STANJE,
+  );
+  const [vals, setVals] = useState<Record<VrstaStavke, string>>(initial.vrednosti);
+  const [greske, setGreske] = useState<Partial<Record<string, string>>>({});
+
+  // Isti obrazac kao DodajPrihodPanel.tsx (Korak 9d-2): sinhronizuje server-ske greške u lokalno stanje
+  // SAMO kad se "uToku" promeni (ne u useEffect-u - bezbedno jer je ovo state OVE komponente), da bi
+  // svaka naredna izmena polja mogla sama da obriše SVOJU grešku (onChange ispod).
+  const [bioUToku, setBioUToku] = useState(uToku);
+  if (uToku !== bioUToku) {
+    setBioUToku(uToku);
+    if (!uToku && Object.keys(stanje.greske).length > 0) {
+      setGreske(stanje.greske);
+    }
+  }
+
+  const ukupnoPara = ukupnoMesecno(
+    STAVKE_RESENJA.map((s) => ({
+      monthlyAmount: Math.round(brojUzLenjijuProveru(vals[s.vrsta]) * 100),
+    })),
+  );
+
+  return (
+    <div className={styles.sadrzaj}>
+      <Mrvice stavke={[{ naziv: "Porez i rokovi", href: "/porez" }, { naziv: "Unesi ručno" }]} />
+      <PageHeader
+        naslov="Unesi iznose ručno"
+        opis="Prepiši mesečne iznose sa rešenja, jedan po jedan. Račun primaoca i poziv na broj ne unosiš."
+      />
+      <form action={formAction} className={styles.red}>
+        <div className={styles.leviStub}>
+          <div className={styles.kartica}>
+            <span className={styles.karticaNaslov}>Mesečni iznosi iz rešenja</span>
+            <div>
+              {STAVKE_RESENJA.map((stavka) => {
+                const Ikona = IKONICE[stavka.vrsta];
+                return (
+                  <div key={stavka.vrsta} className={styles.redStavke}>
+                    <span className={styles.ikonaKrug}>
+                      <Ikona size={22} />
+                    </span>
+                    <div className={styles.labelaBlok}>
+                      <span>{stavka.naziv}</span>
+                      <span className={styles.pomocniTekst}>{stavka.pomoc}</span>
+                    </div>
+                    <Polje
+                      label={stavka.naziv}
+                      name={stavka.vrsta}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      className={styles.unosOmot}
+                      style={{ width: 200 }}
+                      value={vals[stavka.vrsta]}
+                      error={greske[stavka.vrsta]}
+                      disabled={uToku}
+                      desno={<span className={styles.pomocniTekst}>din</span>}
+                      onChange={(e) => {
+                        const vrednost = e.target.value;
+                        setVals((v) => ({ ...v, [stavka.vrsta]: vrednost }));
+                        setGreske((g) => ({ ...g, [stavka.vrsta]: undefined }));
+                      }}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div className={styles.dugmad}>
+              <Button type="submit" varijanta="primarno" disabled={uToku}>
+                {uToku ? "Čuvam..." : "Sačuvaj iznose"}
+              </Button>
+              <Button
+                type="button"
+                varijanta="sekundarno"
+                disabled={uToku}
+                onClick={() => router.push("/porez")}
+              >
+                Nazad
+              </Button>
+            </div>
+          </div>
+          <div className={styles.karticaMala}>
+            <span className={styles.karticaNaslov}>Gde da nađem iznose?</span>
+            <span style={{ fontSize: "1rem", lineHeight: 1.5, color: "var(--color-text-muted)" }}>
+              Uz rešenje stižu četiri uplatnice. Svaka ima svoj iznos.
+            </span>
+            <a href="#" className={styles.link} onClick={(e) => e.preventDefault()}>
+              Kako do rešenja
+            </a>
+          </div>
+        </div>
+        <div className={styles.desniStub}>
+          <div className={styles.karticaUkupno}>
+            <span className={styles.ukupnoLabela}>Ukupno mesečno</span>
+            <span className={styles.ukupnoIznos}>{formatNovacPuno(ukupnoPara, "RSD")}</span>
+            <span className={styles.pilulaNepotvrdjeno}>
+              <IkonaUpozorenje size={14} />
+              Nepotvrđeno
+            </span>
+          </div>
+          <div className={styles.karticaMala}>
+            <span className={styles.karticaNaslov}>Šta se dešava kad sačuvaš</span>
+            {KORACI.map((korak, i) => (
+              <div key={korak.naslov} className={styles.korakRed}>
+                <span className={styles.korakBedz}>{i + 1}</span>
+                <div className={styles.korakTekst}>
+                  <span>{korak.naslov}</span>
+                  <span className={styles.korakOpis}>{korak.opis}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}

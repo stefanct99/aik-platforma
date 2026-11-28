@@ -87,6 +87,9 @@ const STRANICE: { naziv: string; putanja: string; blokovi?: string }[] = [
   // namerno dug broj fakture (Korak 6), pa generička provera ispod (scrollWidth > clientWidth, bez
   // elipse+title) automatski pokriva i te kolone/vrednosti - ne samo prazno/"–" stanje.
   { naziv: "knjiga-prihoda", putanja: "/knjiga-prihoda" },
+  // Ručni unos rešenja (Korak 10b-1) - porez-unos.spec.ts (abecedno pre ovog fajla) čisti za sobom, pa je
+  // ovde UVEK prazno stanje (sva četiri polja prazna) - dovoljno za proveru rasporeda/preklapanja.
+  { naziv: "porez-unos", putanja: "/porez/unos" },
 ];
 
 test.describe.configure({ mode: "serial" });

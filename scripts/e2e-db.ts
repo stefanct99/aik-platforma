@@ -353,6 +353,52 @@ async function main() {
       console.log(JSON.stringify({ obrisano: rezultat.count }));
       break;
     }
+    case "get-tax-decision": {
+      // Čitanje za proveru u testu (e2e/porez-unos.spec.ts) - null ako za tu godinu ne postoji.
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const resenje = await prisma.taxDecision.findUnique({
+        where: { businessId_year: { businessId: biznis.id, year: argumenti.godina as number } },
+        include: { obligations: true },
+      });
+      console.log(JSON.stringify(resenje));
+      break;
+    }
+    case "delete-tax-decisions": {
+      // Čišćenje za e2e/porez-unos.spec.ts (Korak 10b-1) - briše SVA rešenja "E2E Probna Firma" (ovaj
+      // spec fajl je jedini koji danas dodiruje tax_decision/tax_obligation za nju).
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const rezultat = await prisma.taxDecision.deleteMany({
+        where: { businessId: biznis.id },
+      });
+      console.log(JSON.stringify({ obrisano: rezultat.count }));
+      break;
+    }
+    case "create-tax-decision-za-firmu": {
+      // Provera izolacije (Korak 10b-1) - pravi rešenje DIREKTNO za businessId koji je create-other-
+      // business već vratio (ne za "E2E Probna Firma"), da e2e/porez-unos.spec.ts proveri da se ono ne
+      // vidi/ne menja sa naloga probne firme. delete-other-business (cascade) ga i čisti.
+      const resenje = await prisma.taxDecision.create({
+        data: {
+          businessId: argumenti.businessId as string,
+          year: argumenti.godina as number,
+          source: "rucno",
+          obligations: {
+            create: [
+              { kind: "porez", monthlyAmount: 111 },
+              { kind: "pio", monthlyAmount: 222 },
+              { kind: "zdravstveno", monthlyAmount: 333 },
+              { kind: "nezaposlenost", monthlyAmount: 444 },
+            ],
+          },
+        },
+      });
+      console.log(JSON.stringify({ id: resenje.id }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

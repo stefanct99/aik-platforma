@@ -345,3 +345,33 @@ export function IkonaUpozorenje(props: IkonicaProps) {
     </Ikonica>
   );
 }
+
+// Korak 10b-1 (ručni unos poreskog rešenja, frejm Rez6b) - novčić, srce, aktovka su nove ikonice
+// (prepisane tačno iz okvira); sat za PIO već postoji (IkonaSat) - zadatak traži da se ona ponovo
+// iskoristi, iako okvir crta malo drugačiji sat (r=8, kazaljka "M12 8v4l3 2") od postojeće IkonaSat
+// (r=9, "M12 7v5l3.5 2") - vrlo slična ikonica, razlika je sitna i navedena u izveštaju.
+export function IkonaNovcic(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.4 0-2.5.7-2.5 1.8 0 2.4 5 1.2 5 3.6 0 1.1-1.1 1.8-2.5 1.8-1.1 0-2.1-.5-2.6-1.5M12 7v1M12 16v1" />
+    </Ikonica>
+  );
+}
+
+export function IkonaSrce(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+    </Ikonica>
+  );
+}
+
+export function IkonaAktovka(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <rect x="4" y="8" width="16" height="11" rx="2" />
+      <path d="M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 13h16" />
+    </Ikonica>
+  );
+}

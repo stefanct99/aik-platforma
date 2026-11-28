@@ -569,6 +569,95 @@ export function KnjigaPrihodaTab({
                 </table>
               )}
             </div>
+
+            {/* Kartice (telefon) - isti redovi/podaci kao tabela iznad (sakrivena na telefonu preko
+                CSS), ne poseban prikaz. */}
+            <div className={styles.karticeListaMobilna}>
+              {tab === "devizni"
+                ? prikazaniRedovi.map((r) => (
+                    <div
+                      key={r.id}
+                      className={styles.kartaReda}
+                      onClick={() => setDetaljId(r.id)}
+                    >
+                      <div className={styles.kartaRedGore}>
+                        <span className={styles.ellip} title={r.klijentIme ?? "–"}>
+                          {r.klijentIme ?? "–"}
+                        </span>
+                        <span
+                          className={
+                            r.izvor === "rucno" ? styles.znackaRucno : styles.znackaMejl
+                          }
+                        >
+                          {r.izvor === "rucno" ? "Ručno" : "Mejl banke"}
+                        </span>
+                      </div>
+                      <div className={styles.kartaRedPod}>
+                        {formatDatumSrpski(new Date(r.datumIso))} · {r.brojFakture ?? "–"}
+                      </div>
+                      <div className={styles.kartaRedIznosi}>
+                        <span className={styles.kartaRedIznosGlavni}>
+                          {formatNovacPuno(r.iznos, r.valuta)}
+                        </span>
+                        <span className={styles.kartaRedSitno}>
+                          Kurs{" "}
+                          {r.kurs != null
+                            ? r.kurs.toLocaleString("sr-RS", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })
+                            : "–"}
+                        </span>
+                      </div>
+                      <div className={styles.kartaRedSitno}>
+                        U dinarima:{" "}
+                        {r.iznosRsd != null ? formatNovacPuno(r.iznosRsd, "RSD") : "–"}
+                      </div>
+                    </div>
+                  ))
+                : prikazaniRedovi.map((r) => (
+                    <div
+                      key={r.id}
+                      className={styles.kartaReda}
+                      onClick={() => setDetaljId(r.id)}
+                    >
+                      <div className={styles.kartaRedGore}>
+                        <span className={styles.ellip} title={r.klijentIme ?? "–"}>
+                          {r.klijentIme ?? "–"}
+                        </span>
+                        <span
+                          className={
+                            r.izvor === "rucno" ? styles.znackaRucno : styles.znackaMejl
+                          }
+                        >
+                          {r.izvor === "rucno" ? "Ručno" : "Mejl banke"}
+                        </span>
+                      </div>
+                      <div className={styles.kartaRedPod}>
+                        {formatDatumSrpski(new Date(r.datumIso))} · {r.brojFakture ?? "–"}
+                      </div>
+                      <div className={styles.kartaRedIznosGlavni}>
+                        {formatNovacPuno(r.iznosRsd ?? 0, "RSD")}
+                      </div>
+                    </div>
+                  ))}
+              <div className={styles.kartaRedUkupno}>
+                <span>
+                  Ukupno {tab === "devizni" ? "devizni" : "dinarski"} prihodi
+                </span>
+                <span>
+                  {tab === "devizni"
+                    ? formatNovacPuno(
+                        ukupanPrihodUGodini(filtrirajRedove(devizni, mesec, klijentId), []),
+                        "RSD",
+                      )
+                    : formatNovacPuno(
+                        ukupanPrihodUGodini([], filtrirajRedove(dinarski, mesec, klijentId)),
+                        "RSD",
+                      )}
+                </span>
+              </div>
+            </div>
           </>
         )}
       </div>

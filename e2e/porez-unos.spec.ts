@@ -94,11 +94,13 @@ test("uspešno čuvanje: redirect na /porez, tačno u bazi, ponovno otvaranje je
   );
   expect(poVrsti).toEqual({ porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 });
 
+  // Popunjeno polje prikazuje srpski zapis (mobilna popravka: tačka kao hiljadarski razdvajač, zarez
+  // kao decimalni separator) - isti formatter kao svuda u aplikaciji (formatNovacPuno).
   await page.goto("/porez/unos");
-  await expect(polje(page, "Porez na prihod od samostalne delatnosti")).toHaveValue("4950.00");
-  await expect(polje(page, "PIO za radni staž")).toHaveValue("12311.28");
-  await expect(polje(page, "Zdravstveno osiguranje")).toHaveValue("5283.59");
-  await expect(polje(page, "Osiguranje za slučaj nezaposlenosti")).toHaveValue("384.73");
+  await expect(polje(page, "Porez na prihod od samostalne delatnosti")).toHaveValue("4.950,00");
+  await expect(polje(page, "PIO za radni staž")).toHaveValue("12.311,28");
+  await expect(polje(page, "Zdravstveno osiguranje")).toHaveValue("5.283,59");
+  await expect(polje(page, "Osiguranje za slučaj nezaposlenosti")).toHaveValue("384,73");
   await expect(page.getByText("22.929,60 din")).toBeVisible();
 
   // Čisti za sledeći test u ovom fajlu (izolacija ispod ne zavisi od ovoga, ali higijena).

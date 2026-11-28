@@ -80,6 +80,12 @@
     color: #f1f3ef;
   }
 }
+/* Telefon (mobilna popravka): ikona+naziv/opis grupisani u sopstveni red iznad polja - na desktopu/
+   tabletu "display:contents" ih čini NEVIDLJIVIM za raspored (deca ovog div-a su direktni flex članovi
+   .redStavke, isto kao pre popravke, nulta vizuelna razlika). */
+.redStavkeGornje {
+  display: contents;
+}
 .labelaBlok {
   flex: 1;
   min-width: 0;
@@ -93,7 +99,11 @@
 }
 /* Polje (dizajn sistem) iscrtava sopstveni <label> iznad unosa - u ovom redu ga zamenjuje
    naziv/pomoćniTekst sleva, zato je label ovde VIZUELNO sakriven (ali ostaje u DOM-u za čitače ekrana -
-   ime polja za njih je puni naziv stavke, ne ponovljen tekst). */
+   ime polja za njih je puni naziv stavke, ne ponovljen tekst). Širina (200px) je ovde, ne inline style
+   (mobilna popravka) - inline style bi pregazio media query ispod. */
+.unosOmot {
+  width: 200px;
+}
 .unosOmot label {
   position: absolute;
   width: 1px;
@@ -234,4 +244,53 @@
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--color-text-muted);
+}
+
+/* Telefon (širina do 767px, Korak 10b-1 mobilna popravka) - desktop i tablet (ostatak ove datoteke)
+   OSTAJU NEPROMENJENI, ništa iznad ovog bloka nema sopstveni max-width.
+   Redosled kartica (zadatak): Mesečni iznosi, Ukupno mesečno, Šta se dešava kad sačuvaš, Gde da nađem
+   iznose - leviStub/desniStub postaju "display:contents" (ne prave sopstvenu kolonu/red na telefonu),
+   pa .red postaje JEDNA kolona od sve četiri kartice, a "order" na svakoj kartici određuje tačan
+   redosled - ne mesto u JSX stablu (koje ostaje isto zbog desktopa/tableta). */
+@media (max-width: 767px) {
+  .red {
+    flex-direction: column;
+  }
+  .leviStub,
+  .desniStub {
+    display: contents;
+  }
+  .karticaMesecniIznosi {
+    order: 1;
+  }
+  .karticaUkupno {
+    order: 2;
+  }
+  .karticaStaSeDesava {
+    order: 3;
+  }
+  .karticaGdeDaNadjem {
+    order: 4;
+  }
+
+  /* Red stavke: ikona+naziv/opis u gornjem redu (redStavkeGornje postaje PRAVI red, ne "contents"),
+     polje za iznos ide ispod u punoj širini (zadatak). */
+  .redStavke {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .redStavkeGornje {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .unosOmot {
+    width: 100%;
+  }
+
+  /* "Ukupno mesečno" - parna vrednost u rem (zadatak), smanjena samo da stvarno stane uz pilulu. */
+  .ukupnoIznos {
+    font-size: 2rem;
+  }
 }

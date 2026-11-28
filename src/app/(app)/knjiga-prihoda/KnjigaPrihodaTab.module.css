@@ -435,3 +435,89 @@
   background: var(--color-badge-warning-bg);
   color: var(--color-badge-warning-text);
 }
+
+/* Kartice reda (telefon, Korak 10b-1 mobilna popravka) - isti obrazac kao FaktureListTab.module.css
+   (.karticeListaMobilna/.kartaReda/.kartaRedGore/.kartaRedPod), ponovo iskorišćeni NAZIVI klasa ali
+   SOPSTVENI CSS modul (isti razlog kao svuda u ovoj aplikaciji - svaka stranica ima sopstveni mali CSS,
+   ne deljen fajl). Devizni i dinarski redovi imaju RAZLIČIT skup polja (desktop tabele ih isto tako
+   razdvajaju - dinarska tabela nema kolonu Kurs uopšte) - kartice to isto poštuju, ne izmišljaju kurs za
+   dinarski red. */
+.karticeListaMobilna {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.kartaReda {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+}
+.kartaRedGore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kartaRedPod {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.kartaRedIznosi {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.kartaRedIznosGlavni {
+  font-size: 1.125rem;
+}
+.kartaRedSitno {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.kartaRedUkupno {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg);
+  border-radius: var(--radius-card);
+  font-weight: 500;
+}
+
+@media (max-width: 767px) {
+  /* Kartice zbira (limit/Devizni/Dinarski) - pune širine sadržaja, jedna ispod druge (zadatak: "sve iste
+     širine kao sadržaj"). .sporedneKartice je VEĆ sopstvena kolona od 2 kartice (bez izmene), samo joj
+     se skida fiksna širina 280px. */
+  .kartice {
+    flex-direction: column;
+  }
+  .glavnaKartica {
+    flex: none;
+    min-width: 0;
+  }
+  .sporedneKartice {
+    width: 100%;
+  }
+
+  /* Podtabovi (2 pilule) mogu biti šire od ekrana za posebno duge brojeve - sopstveni vodoravni skrol
+     (isti obrazac kao FaktureListTab.module.css .cipovi), NE skrol cele stranice. */
+  .podtabovi {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* Tabela -> kartice (zadatak) - redosled prati već postojeći obrazac liste faktura na telefonu. */
+  .tabelaWrap {
+    display: none;
+  }
+  .karticeListaMobilna {
+    display: flex;
+  }
+}

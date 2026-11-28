@@ -135,8 +135,11 @@ test("tabela devizni: '–' u Kurs/U dinarima, red otvara bočni panel (ne faktu
   await expect(celije.nth(4)).toHaveText("–"); // Kurs
   await expect(celije.nth(5)).toHaveText("–"); // U dinarima
 
-  await expect(page.getByText("Ukupno devizni prihodi")).toBeVisible();
+  // getByText("Ukupno devizni prihodi") sam po sebi nije dovoljno specifično (mobilna popravka,
+  // Korak 10b-1): isti tekst postoji i u karticama za telefon (uvek u DOM-u, sakrivene preko CSS na
+  // širinama iznad 767px) - zato "tr" (samo desktop tabela, kartice su <div>), ne generički getByText.
   const ukupnoRed = page.locator("tr", { hasText: "Ukupno devizni prihodi" });
+  await expect(ukupnoRed).toBeVisible();
   await expect(ukupnoRed.getByText("0,00")).toBeVisible();
 
   // Klik na red (Korak 9c) OTVARA PANEL, ne fakturu - fakturi se prilazi preko linka "Otvori" u panelu.
@@ -485,9 +488,11 @@ test("panel 'Ispravi': prvi upis kursa - panel, tabela, kartica i limit se osve�
 
   // Panel (posle čuvanja, ostaje otvoren u pregledu): 500,00 € * 110 = 55.000,00 din. Skopirano na panel -
   // posle router.refresh() tabela ispod takođe dobija "110,00" (bez "din"), pa bi go page.getByText bio
-  // dvosmislen čim se tabela osveži.
+  // dvosmislen čim se tabela osveži; isto tako mobilna kartica (mobilna popravka, Korak 10b-1 - uvek u
+  // DOM-u, sakrivena preko CSS na ovoj širini) ima sopstveni red "U dinarima: 55.000,00 din", pa je i
+  // DRUGI go page.getByText ispod skopiran na panel.
   await expect(panel.getByText("110,00", { exact: true })).toBeVisible();
-  await expect(page.getByText("55.000,00 din")).toBeVisible();
+  await expect(panel.getByText("55.000,00 din")).toBeVisible();
 
   // Zatvori panel, proveri tabelu/karticu/limit (router.refresh posle čuvanja).
   await page

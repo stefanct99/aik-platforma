@@ -27,7 +27,7 @@ import {
   IkonaUpozorenje,
 } from "@/components/ui/icons";
 import { formatNovacPuno } from "@/lib/money";
-import { STAVKE_RESENJA, type VrstaStavke } from "@/lib/porez-resenje";
+import { STAVKE_RESENJA, parsirajIznosRucnogUnosa, type VrstaStavke } from "@/lib/porez-resenje";
 import { ukupnoMesecno } from "@/lib/porez-rokovi";
 import { sacuvajRucniUnosPoreskogResenjaAction, type UnosIznosaStanje } from "./actions";
 import styles from "./UnosIznosaForma.module.css";
@@ -60,10 +60,14 @@ const KORACI = [
 
 const POCETNO_STANJE: UnosIznosaStanje = { greske: {}, values: {} };
 
+// Uživo prikazan zbir (pre čuvanja/validacije) - koristi ISTI parser kao čuvanje (porez-resenje.ts), ne
+// sopstvenu, odvojenu regularnu logiku, da bi i srpski zapis ("4.950,00", mobilna popravka) i obična
+// tačka/zarez davali isti zbir ovde i posle čuvanja. Nevažeća/nepotpuna vrednost se ovde tiho tretira kao
+// 0 (samo prikaz, ne prava validacija - ta ostaje u akciji).
 function brojUzLenjijuProveru(tekst: string | undefined): number {
   if (!tekst) return 0;
-  const broj = Number(tekst.trim().replace(",", "."));
-  return Number.isFinite(broj) ? broj : 0;
+  const rezultat = parsirajIznosRucnogUnosa(tekst);
+  return rezultat.ok ? rezultat.iznosPara / 100 : 0;
 }
 
 export function UnosIznosaForma({
@@ -104,20 +108,26 @@ export function UnosIznosaForma({
         opis="Prepiši mesečne iznose sa rešenja, jedan po jedan. Račun primaoca i poziv na broj ne unosiš."
       />
       <form action={formAction} className={styles.red}>
+        {/* leviStub/desniStub su "display:contents" na telefonu (CSS) - redosled kartica ispod tamo
+            prati isključivo "order" na svakoj kartici (karticaMesecniIznosi/karticaUkupno/
+            karticaStaSeDesava/karticaGdeDaNadjem), ne mesto u ovom stablu. Desktop/tablet ostaju
+            nepromenjeni (leviStub/desniStub su i dalje prave dve kolone). */}
         <div className={styles.leviStub}>
-          <div className={styles.kartica}>
+          <div className={`${styles.kartica} ${styles.karticaMesecniIznosi}`}>
             <span className={styles.karticaNaslov}>Mesečni iznosi iz rešenja</span>
             <div>
               {STAVKE_RESENJA.map((stavka) => {
                 const Ikona = IKONICE[stavka.vrsta];
                 return (
                   <div key={stavka.vrsta} className={styles.redStavke}>
-                    <span className={styles.ikonaKrug}>
-                      <Ikona size={22} />
-                    </span>
-                    <div className={styles.labelaBlok}>
-                      <span>{stavka.naziv}</span>
-                      <span className={styles.pomocniTekst}>{stavka.pomoc}</span>
+                    <div className={styles.redStavkeGornje}>
+                      <span className={styles.ikonaKrug}>
+                        <Ikona size={22} />
+                      </span>
+                      <div className={styles.labelaBlok}>
+                        <span>{stavka.naziv}</span>
+                        <span className={styles.pomocniTekst}>{stavka.pomoc}</span>
+                      </div>
                     </div>
                     <Polje
                       label={stavka.naziv}
@@ -125,7 +135,6 @@ export function UnosIznosaForma({
                       inputMode="decimal"
                       autoComplete="off"
                       className={styles.unosOmot}
-                      style={{ width: 200 }}
                       value={vals[stavka.vrsta]}
                       error={greske[stavka.vrsta]}
                       disabled={uToku}
@@ -154,7 +163,7 @@ export function UnosIznosaForma({
               </Button>
             </div>
           </div>
-          <div className={styles.karticaMala}>
+          <div className={`${styles.karticaMala} ${styles.karticaGdeDaNadjem}`}>
             <span className={styles.karticaNaslov}>Gde da nađem iznose?</span>
             <span style={{ fontSize: "1rem", lineHeight: 1.5, color: "var(--color-text-muted)" }}>
               Uz rešenje stižu četiri uplatnice. Svaka ima svoj iznos.
@@ -173,7 +182,7 @@ export function UnosIznosaForma({
               Nepotvrđeno
             </span>
           </div>
-          <div className={styles.karticaMala}>
+          <div className={`${styles.karticaMala} ${styles.karticaStaSeDesava}`}>
             <span className={styles.karticaNaslov}>Šta se dešava kad sačuvaš</span>
             {KORACI.map((korak, i) => (
               <div key={korak.naslov} className={styles.korakRed}>

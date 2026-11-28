@@ -74,4 +74,29 @@ describe("parsirajIznosRucnogUnosa", () => {
   it("zanemaruje razmake oko unosa", () => {
     expect(parsirajIznosRucnogUnosa("  4950,00  ")).toEqual({ ok: true, iznosPara: 495000 });
   });
+
+  // Mobilna popravka: polje popunjeno iz baze prikazuje srpski zapis ("4.950,00") - tačka je hiljadarski
+  // razdvajač, ne decimalni separator, kad je zarez prisutan.
+  it("prihvata srpski zapis sa hiljadarskom tačkom i zarezom (4.950,00)", () => {
+    expect(parsirajIznosRucnogUnosa("4.950,00")).toEqual({ ok: true, iznosPara: 495000 });
+  });
+
+  it("prihvata srpski zapis sa hiljadarskom tačkom i zarezom (9.500,50)", () => {
+    expect(parsirajIznosRucnogUnosa("9.500,50")).toEqual({ ok: true, iznosPara: 950050 });
+  });
+
+  it("prihvata više hiljadarskih grupa (1.234.567,89)", () => {
+    expect(parsirajIznosRucnogUnosa("1.234.567,89")).toEqual({ ok: true, iznosPara: 123456789 });
+  });
+
+  // Bez zareza, tačka sa TAČNO 3 cifre posle nje se tumači kao hiljadarska (ne decimalna) - "4.950" bi
+  // inače bilo odbijeno kao "3 decimale", umesto toga znači 4.950 din (bez para).
+  it("bez zareza: tačka sa 3 cifre posle nje je hiljadarski razdvajač, ne decimala (4.950 = 4950 din)", () => {
+    expect(parsirajIznosRucnogUnosa("4.950")).toEqual({ ok: true, iznosPara: 495000 });
+  });
+
+  it("bez zareza: tačka sa 1 ili 2 cifre posle nje OSTAJE decimalni separator (10b-1 ponašanje)", () => {
+    expect(parsirajIznosRucnogUnosa("4950.5")).toEqual({ ok: true, iznosPara: 495050 });
+    expect(parsirajIznosRucnogUnosa("4950.50")).toEqual({ ok: true, iznosPara: 495050 });
+  });
 });

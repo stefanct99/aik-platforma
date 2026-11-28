@@ -36,9 +36,29 @@ export type RezultatParsiranjaIznosa =
   | { ok: true; iznosPara: number }
   | { ok: false; greska: string };
 
+// Popravka (Korak 10b-1, mobilna popravka): polje popunjeno iz baze sad prikazuje srpski zapis
+// ("4.950,00", UnosIznosaForma.tsx) - tačka je tu hiljadarski razdvajač, ne decimalni zarez. Ulaz zato
+// mora da prepozna OBA slučaja pre nego što primeni staru proveru (zarez ILI tačka kao DECIMALNI
+// separator, iz 10b-1):
+// - zarez PRISUTAN -> zarez je decimalni separator, SVE tačke pre njega su hiljadarske (brišu se);
+// - zarez ODSUTAN, a SVAKA grupa posle tačke ima tačno 3 cifre (npr. "4.950" ili "1.234.567") -> tačke su
+//   hiljadarske, cela vrednost je ceo broj (bez decimala);
+// - inače (npr. "4950.50", "4950.5") -> JEDNA preostala tačka je i dalje decimalni separator (10b-1).
+function normalizujDecimalniZapis(tekst: string): string {
+  if (tekst.includes(",")) {
+    return tekst.replace(/\./g, "").replace(",", ".");
+  }
+  if (tekst.includes(".")) {
+    const delovi = tekst.split(".");
+    const sveHiljadarske = delovi.length > 1 && delovi.slice(1).every((deo) => deo.length === 3);
+    if (sveHiljadarske) return delovi.join("");
+  }
+  return tekst;
+}
+
 // Isti stil poruka kao "Iznos mora biti broj veći od 0." (prihodi-db.ts/izracunajIznosRsd).
 export function parsirajIznosRucnogUnosa(tekst: string): RezultatParsiranjaIznosa {
-  const ociscen = tekst.trim().replace(",", ".");
+  const ociscen = normalizujDecimalniZapis(tekst.trim());
   if (!/^\d+(\.\d+)?$/.test(ociscen)) {
     return { ok: false, greska: "Iznos mora biti broj veći od 0." };
   }

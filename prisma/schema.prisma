@@ -580,7 +580,11 @@ model TaxDocumentUpload {
   mimeType   String // "application/pdf" | "image/jpeg" | "image/png" (utvrđeno iz SADRŽAJA fajla)
   sizeBytes  Int
 
-  status String @default("ucitano") // jedina vrednost u 10e-1 - čitanje (10e-2) dodaje nove
+  status String @default("ucitano") // "ucitano" | "procitano" | "greska_citanja" (Korak 10e-2)
+
+  // Pročitane vrednosti (Korak 10e-2) - SAMO strukturirana polja iz src/lib/resenje-citanje.ts
+  // (ProcitanoResenje), NIKAD sirov odgovor modela ni tekst rešenja. Null dok status nije "procitano".
+  parsedResult Json?
 
   createdAt DateTime @default(now())
 

@@ -1,0 +1,233 @@
+// AI čitanje rešenja (Korak 10e-2) - Anthropic SDK je MOCK-ovan (nema pravih API poziva, nema troška).
+// Pravi API poziv (opciono, sintetički PDF) je u resenje-citanje.real.test.ts, NE ovde.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mockCreate = vi.fn();
+
+class FakeAPIConnectionTimeoutError extends Error {
+  constructor(opts?: { message?: string }) {
+    super(opts?.message ?? "timeout");
+  }
+}
+
+vi.mock("@anthropic-ai/sdk", () => {
+  class FakeAnthropic {
+    messages = { create: mockCreate };
+  }
+  return { default: FakeAnthropic, APIConnectionTimeoutError: FakeAPIConnectionTimeoutError };
+});
+
+const { procitajResenje } = await import("./resenje-citanje");
+const { APIConnectionTimeoutError } = await import("@anthropic-ai/sdk");
+
+function odgovor(json: unknown, stopReason = "end_turn") {
+  return { stop_reason: stopReason, content: [{ type: "text", text: JSON.stringify(json) }] };
+}
+
+const PRAZNA_STAVKA = { mesecniIznosTekst: null, racunPrimaoca: null, pozivNaBroj: null };
+function sveStavke(stavka: unknown) {
+  return { porez: stavka, pio: stavka, zdravstveno: stavka, nezaposlenost: stavka };
+}
+
+const PDF = Buffer.from("%PDF-1.7\nprobno rešenje\n");
+
+beforeEach(() => {
+  mockCreate.mockReset();
+  delete process.env.ANTHROPIC_MODEL_RESENJE;
+});
+afterEach(() => {
+  delete process.env.ANTHROPIC_MODEL_RESENJE;
+});
+
+describe("procitajResenje", () => {
+  it("sve pročitano - sve vrednosti prolaze postojeću validaciju (isto kao ručni unos)", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({
+        jeResenje: true,
+        godina: 2026,
+        pib: "123456789",
+        stavke: sveStavke({
+          mesecniIznosTekst: "4.950,00",
+          racunPrimaoca: "310-1234567891211-86", // tačan primer iz NBS uputstva (racun-primaoca.ts)
+          pozivNaBroj: "1234567", // ne počinje sa 97, samo format se provera
+        }),
+      }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect(rezultat.rezultat.godina).toBe(2026);
+    expect(rezultat.rezultat.pib).toBe("123456789");
+    for (const stavka of Object.values(rezultat.rezultat.stavke)) {
+      expect(stavka.mesecniIznosPara).toBe(495000);
+      expect(stavka.racunPrimaoca).toBe("310123456789121186");
+      expect(stavka.pozivNaBroj).toBe("1234567");
+      expect(stavka.trebaRucnuProveru).toBe(false);
+    }
+  });
+
+  it("jedno polje prazno - model vraća null umesto nagađanja, NE obeležava se kao greška", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({
+        jeResenje: true,
+        godina: 2026,
+        pib: "123456789",
+        stavke: {
+          porez: { mesecniIznosTekst: "4.950,00", racunPrimaoca: "310-1234567891211-86", pozivNaBroj: null },
+          pio: PRAZNA_STAVKA,
+          zdravstveno: PRAZNA_STAVKA,
+          nezaposlenost: PRAZNA_STAVKA,
+        },
+      }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBeNull();
+    expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(false);
+    expect(rezultat.rezultat.stavke.pio.mesecniIznosPara).toBeNull();
+    expect(rezultat.rezultat.stavke.pio.trebaRucnuProveru).toBe(false);
+  });
+
+  it("loš mod 97 račun - polje ostaje prazno i obeleženo za ručnu proveru, vrednost se NE ispravlja", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({
+        jeResenje: true,
+        godina: 2026,
+        pib: "123456789",
+        stavke: sveStavke({
+          mesecniIznosTekst: "4.950,00",
+          racunPrimaoca: "310-1234567891211-87", // pogrešne kontrolne cifre (tačne su -86)
+          pozivNaBroj: null,
+        }),
+      }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect(rezultat.rezultat.stavke.porez.racunPrimaoca).toBeNull();
+    expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(true);
+  });
+
+  it("loš poziv na broj (model 97) - polje ostaje prazno i obeleženo za ručnu proveru", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({
+        jeResenje: true,
+        godina: 2026,
+        pib: "123456789",
+        stavke: sveStavke({
+          mesecniIznosTekst: "4.950,00",
+          racunPrimaoca: null,
+          pozivNaBroj: "97 2322690000007108683", // tačan primer je ...682 (racun-primaoca.ts)
+        }),
+      }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBeNull();
+    expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(true);
+  });
+
+  it("dokument nije rešenje - jasna poruka, ne čita se dalje", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({ jeResenje: false, godina: null, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat).toEqual({
+      ok: false,
+      razlog: "Ovo ne izgleda kao rešenje Poreske uprave. Proveri fajl ili unesi iznose ručno.",
+    });
+  });
+
+  it("neispravan JSON u odgovoru modela - greška, ne baca izuzetak", async () => {
+    mockCreate.mockResolvedValue({ stop_reason: "end_turn", content: [{ type: "text", text: "ovo nije JSON" }] });
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(false);
+  });
+
+  it("JSON ispravan, ali ne odgovara očekivanom obliku - greška, ne baca izuzetak", async () => {
+    mockCreate.mockResolvedValue(odgovor({ jeResenje: true })); // nedostaju godina/pib/stavke
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(false);
+  });
+
+  it("model odbije da odgovori (stop_reason refusal) - greška, ne baca izuzetak", async () => {
+    mockCreate.mockResolvedValue(odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }, "refusal"));
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(false);
+  });
+
+  it("istek vremena - jasna poruka, API se poziva sa rokom (timeout opcijom)", async () => {
+    mockCreate.mockRejectedValue(new APIConnectionTimeoutError({ message: "timeout" }));
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat).toEqual({
+      ok: false,
+      razlog: "Čitanje je trajalo previše dugo. Pokušaj ponovo ili unesi iznose ručno.",
+    });
+    expect(mockCreate).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ timeout: 60_000 }));
+  });
+
+  it("greška servisa (mreža/API) - jasna poruka, ne izlaže sirovu grešku", async () => {
+    mockCreate.mockRejectedValue(new Error("500 internal error sa osetljivim detaljima"));
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(false);
+    if (rezultat.ok) return;
+    expect(rezultat.razlog).not.toContain("osetljivim");
+  });
+
+  it("slika preko API limita za AI čitanje (10 MB base64) se odbija PRE poziva API-ja", async () => {
+    const velikaSlika = Buffer.alloc(8 * 1024 * 1024, 1); // base64 ~10.9 MB, preko limita
+    const rezultat = await procitajResenje(velikaSlika, "image/jpeg");
+    expect(rezultat.ok).toBe(false);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("šalje PDF kao 'document' blok, podrazumevani model i strukturiranu šemu", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+    );
+    await procitajResenje(PDF, "application/pdf");
+
+    const poziv = mockCreate.mock.calls[0][0];
+    expect(poziv.model).toBe("claude-sonnet-5-5");
+    expect(poziv.output_config.format.type).toBe("json_schema");
+    expect(poziv.messages[0].content[0]).toEqual({
+      type: "document",
+      source: { type: "base64", media_type: "application/pdf", data: PDF.toString("base64") },
+    });
+  });
+
+  it("šalje sliku kao 'image' blok (JPG/PNG)", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+    );
+    const slika = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+    await procitajResenje(slika, "image/png");
+
+    const poziv = mockCreate.mock.calls[0][0];
+    expect(poziv.messages[0].content[0]).toEqual({
+      type: "image",
+      source: { type: "base64", media_type: "image/png", data: slika.toString("base64") },
+    });
+  });
+
+  it("ANTHROPIC_MODEL_RESENJE menja model (čita se lenjo)", async () => {
+    process.env.ANTHROPIC_MODEL_RESENJE = "claude-test-model";
+    mockCreate.mockResolvedValue(
+      odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+    );
+    await procitajResenje(PDF, "application/pdf");
+    expect(mockCreate.mock.calls[0][0].model).toBe("claude-test-model");
+  });
+});

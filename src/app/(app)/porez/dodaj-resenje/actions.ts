@@ -3,7 +3,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { otpremiResenje, type RezultatUploadaResenja } from "@/lib/tax-document-upload-db";
+import { otpremiIProcitajResenje } from "@/lib/resenje-citanje-db";
+import type { RezultatUploadaResenja } from "@/lib/tax-document-upload-db";
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -11,8 +12,9 @@ async function trenutniKorisnik() {
   return session.user;
 }
 
-// Tanak omotač oko otpremiResenje (src/lib/tax-document-upload-db.ts) - čita fajl iz FormData i poziva
-// biblioteku. Nema businessId sa klijenta (otpremiResenje sâm izvodi firmu iz ulogovanog korisnika).
+// Tanak omotač oko otpremiIProcitajResenje (src/lib/resenje-citanje-db.ts) - čita fajl iz FormData i
+// poziva biblioteku (otpremanje + AI čitanje, Korak 10e-1/10e-2). Nema businessId sa klijenta (firma se
+// sâma izvodi iz ulogovanog korisnika).
 export async function otpremiResenjeAction(formData: FormData): Promise<RezultatUploadaResenja> {
   const korisnik = await trenutniKorisnik();
 
@@ -22,5 +24,5 @@ export async function otpremiResenjeAction(formData: FormData): Promise<Rezultat
   }
 
   const bajtovi = Buffer.from(await fajl.arrayBuffer());
-  return otpremiResenje(korisnik.id, { ime: fajl.name, velicina: fajl.size, bajtovi });
+  return otpremiIProcitajResenje(korisnik.id, { ime: fajl.name, velicina: fajl.size, bajtovi });
 }

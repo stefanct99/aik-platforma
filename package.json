@@ -15,9 +15,11 @@
     "ponavljajuce:pokreni": "tsx --env-file=.env.local scripts/pokreni-ponavljajuce.ts",
     "kursevi:popuni-probne": "tsx --env-file=.env.local scripts/popuni-probne-kurseve.ts",
     "test:db:pripremi": "tsx --env-file=.env.local scripts/pripremi-test-bazu.ts",
-    "test:e2e": "tsx --env-file=.env.local scripts/e2e-run.ts"
+    "test:e2e": "tsx --env-file=.env.local scripts/e2e-run.ts",
+    "procitaj-resenje": "tsx --env-file=.env.local scripts/procitaj-resenje.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "better-auth": "^1.7.27",

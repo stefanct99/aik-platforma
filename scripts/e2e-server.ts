@@ -24,6 +24,9 @@ const child = spawn("npx", ["next", "dev", "-p", port], {
     UPLOAD_DIR: uploadDirTest,
     BETTER_AUTH_URL: `http://localhost:${port}`,
     NODE_ENV: "development",
+    // Korak 10e-2: E2E server NIKAD ne zove pravi AI servis (zadatak: "da se ne troši novac i ne zavisi
+    // od interneta") - resenje-citanje.ts prepoznaje ovu promenljivu i vraća lažan rezultat.
+    FAKE_RESENJE_CITANJE: "1",
   },
 });
 

@@ -1,17 +1,21 @@
-// Dodaj rešenje Poreske uprave (Korak 10e-1, frejm Rez2/PhRez2 -> Rez3/PhRez3) - BEZ čitanja sadržaja
-// (10e-2) i BEZ ekrana za proveru pročitanih podataka (10e-3, Rez4c). "use client": prevlačenje fajla,
-// biranje fajla i kopiranje adrese su interaktivni.
+// Dodaj rešenje Poreske uprave (Korak 10e-1 upload -> Korak 10e-2 AI čitanje, frejm Rez2/PhRez2 ->
+// Rez3/PhRez3) - BEZ ekrana za proveru pročitanih podataka (10e-3, Rez4c) i BEZ poređenja PIB-a (10e-4).
+// "use client": prevlačenje fajla, biranje fajla i kopiranje adrese su interaktivni.
 //
-// Rez3 u frejmu prikazuje "AI knjigovođa čita rešenje..." sa tri lažna koraka napretka - OVDE ih NEMA
-// (zadatak: "ne piši tri koraka čitanja koje nećemo da izvršimo... bez lažnog obećanja"). Umesto toga:
-// dok je zahtev u toku prikazuje se red fajla + "Čuvam fajl..." sa vrtećom ikonicom (ISTO dok stvarno
-// traje otpremanje, ne glumljeno); kad server potvrdi, red fajla ostaje sa stvarnom veličinom i statičan
-// tekst "Fajl je sačuvan. Čitanje stiže u sledećem koraku." - nema progres trake ni kvačica po koracima
-// (frejm ih crta, ali bi ovde lagale da se nešto dešava kad se ne dešava ništa).
+// Otpremanje i AI čitanje idu u JEDNOM zahtevu na server (nema još infrastrukture za posao u pozadini) -
+// zato se, dok zahtev traje, prikazuje SAMO jedan od tri lažna koraka napretka koje frejm crta (zadatak:
+// "prikaži samo onaj tekst koji odgovara onome što se stvarno radi") - "Čitam iznose poreza i doprinosa"
+// (tačan tekst iz frejma Rez3), jer čitanje traje mnogo duže od samog čuvanja fajla. Druga dva koraka iz
+// frejma ("Proveravam PIB i naziv firme", "Upoređujem doprinose sa stopama") OVDE NE POSTOJE - ta
+// poređenja dolaze u kasnijim koracima (10e-3/10e-4), zato se ne prikazuju (bilo bi lažno obećanje).
+// Kad server potvrdi USPEŠNO čitanje, red fajla ostaje sa stvarnom veličinom i statičan tekst "Rešenje je
+// pročitano. Provera stiže u sledećem koraku." (bez prikaza pročitanih vrednosti, zadatak).
 //
-// Stanje greške (loš tip/veličina) NIJE u nijednom frejmu (Rez2/Rez3/Rez4c/Rez5 ne pokazuju ovaj slučaj) -
-// prikazano je kao kratka poruka ispod zone za prevlačenje, ista ta zona ostaje (korisnik odmah pokuša
-// ponovo), bez novog ekrana. Navedeno u izveštaju kao odluka koju sam samostalno doneo.
+// Svaka greška (loš tip/veličina FAJLA iz 10e-1, ILI neuspelo ČITANJE iz 10e-2 - nepročitljiv fajl, fajl
+// koji nije rešenje, greška servisa, istek vremena, dnevni limit) prikazuje se NA ISTOM mestu: kratka
+// poruka ispod zone za prevlačenje, ista ta zona ostaje (korisnik odmah pokuša ponovo), bez novog ekrana.
+// Ovo NIJE u nijednom frejmu (Rez2/Rez3/Rez4c/Rez5 ne pokazuju ovaj slučaj) - navedeno u izveštaju kao
+// odluka koju sam samostalno doneo.
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
@@ -156,12 +160,12 @@ export function DodajResenjeForm({ adresaZaPrijem }: { adresaZaPrijem: string })
             {stanje.tip === "ucitavanje" ? (
               <span className={styles.fajlPoruka}>
                 <IkonaUcitavanje size={20} className={styles.spiner} />
-                Čuvam fajl...
+                Čitam iznose poreza i doprinosa...
               </span>
             ) : (
               <>
-                <span className={styles.fajlPoruka}>Fajl je sačuvan.</span>
-                <span className={styles.fajlNapomena}>Čitanje stiže u sledećem koraku.</span>
+                <span className={styles.fajlPoruka}>Rešenje je pročitano.</span>
+                <span className={styles.fajlNapomena}>Provera stiže u sledećem koraku.</span>
               </>
             )}
           </div>

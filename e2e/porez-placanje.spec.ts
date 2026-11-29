@@ -226,6 +226,58 @@ test.describe("ekran plaćanja (rešenje sa mešovitim računom/pozivom na broj)
   });
 });
 
+test.describe("poziv na broj dugačak (Korak 10c-4) - telefon, blok podataka ispod QR-a", () => {
+  let mesec: string;
+
+  test.beforeAll(() => {
+    e2eDb("create-tax-decision-dug-poziv", { godina: GODINA });
+    mesec = sledeciMesec();
+  });
+  test.afterAll(() => {
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("375px: poziv na broj (dugačak) stoji u JEDNOM redu, bez horizontalnog skrola stranice", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 1400 });
+    await page.goto(`/porez/placanje/${mesec}`);
+
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    const vrednostPoziva = porez.getByText("97 2322690000007108682");
+    await expect(vrednostPoziva).toBeVisible();
+
+    const rezultat = await page.evaluate(() => {
+      const el = Array.from(document.querySelectorAll("span")).find((s) =>
+        s.textContent?.trim() === "97 2322690000007108682",
+      )!;
+      const r = el.getBoundingClientRect();
+      return {
+        visinaVrednosti: r.height,
+        skrol: document.documentElement.scrollWidth,
+        klijent: document.documentElement.clientWidth,
+      };
+    });
+
+    // Jedan red teksta na 0.875rem (font-size iz .detaljVrednost) je ~18px visok - dva reda bi bila
+    // preko 30px. Granica 24px pouzdano razlikuje "jedan red" od "slomljeno u dva".
+    expect(rezultat.visinaVrednosti).toBeLessThan(24);
+    expect(rezultat.skrol).toBeLessThanOrEqual(rezultat.klijent + 1);
+  });
+
+  test("1280px (desktop): raspored nepromenjen - QR i blok podataka i dalje jedno pored drugog", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`/porez/placanje/${mesec}`);
+
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    const redDetalja = porez.locator('[class*="redDetalja"]');
+    const flexDirection = await redDetalja.evaluate((el) => getComputedStyle(el).flexDirection);
+    expect(flexDirection).toBe("row");
+  });
+});
+
 test.describe("responsivnost i vizuelne provere (sveže rešenje, ništa plaćeno)", () => {
   let mesec: string;
 

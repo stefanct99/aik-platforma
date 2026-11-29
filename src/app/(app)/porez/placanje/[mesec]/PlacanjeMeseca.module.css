@@ -311,8 +311,17 @@ button.dugmeSacuvajQr {
     width: 112px;
     height: 112px;
   }
+  /* Poziv na broj (i račun primaoca) moraju stati u JEDAN red, bez lomljenja (zadatak, Korak 10c-4) - pored
+     QR-a (112px) na 375px za to često nema dovoljno mesta kod dužih poziva na broj (do 30 znakova), pa se
+     QR i blok podataka (Iznos/Račun primaoca/Poziv na broj) na telefonu REDAJU VERTIKALNO umesto jedno
+     pored drugog - blok podataka tad dobija punu širinu kartice. QR i dugmad ostaju nepromenjeni (zadatak). */
   .redDetalja {
+    flex-direction: column;
+    align-items: stretch;
     gap: 16px;
+  }
+  .detaljVrednost {
+    white-space: nowrap;
   }
   .dugmad {
     gap: 8px;

@@ -73,6 +73,21 @@ export function formatirajRacunPrimaoca(cifre: string): string {
   return `${banka}-${brojRacuna}-${kontrolne}`;
 }
 
+// Kontrola poziva na broj za MODEL 97 (Korak 10c-4, ISO 7064 MOD 97-10) - primenjuje se SAMO kad cifre
+// poziva (model + ostatak, bez razmaka/crtica) počinju sa "97"; za druge modele važi samo provera formata
+// iznad. Iz cifara POSLE modela: prve dve su kontrolni broj (c), ostatak je osnova (r) - poziv je
+// ispravan ako broj r+c (nadovezano, osnova pa kontrolni broj) pri deljenju sa 97 daje ostatak 1.
+// Potvrđeno direktno NBS IPS QR validatorom (Korak 10c-3) na primeru "97 2322690000007108682"
+// (r="22690000007108682", c="23" -> r+c mod 97 = 1).
+const NAJMANJE_CIFARA_POSLE_MODELA_97 = 4; // bar 2 za kontrolni broj (c) + bar 2 za osnovu (r)
+
+function kontrolniBrojPozivaIspravanZaModel97(cifrePosleModela: string): boolean {
+  const kontrolniBroj = cifrePosleModela.slice(0, 2);
+  const osnova = cifrePosleModela.slice(2);
+  const broj = BigInt(osnova + kontrolniBroj);
+  return broj % BigInt(97) === BigInt(1);
+}
+
 // Poziv na broj - čuva se TAČNO kako je ukucano (cifre, crtice, razmeci), samo trimovano na krajevima
 // (zadatak: "bez razmaka na krajevima", ne i iznutra). Prazno polje je važeće (opciono).
 export function validirajPozivNaBroj(sirovo: string): RezultatPoziva {
@@ -84,5 +99,17 @@ export function validirajPozivNaBroj(sirovo: string): RezultatPoziva {
   if (!/^[0-9 -]+$/.test(trimovano)) {
     return { ok: false, greska: "Poziv na broj može sadržati samo cifre, crtice i razmake." };
   }
+
+  const cifre = normalizujRacunPrimaoca(trimovano);
+  if (cifre.startsWith("97")) {
+    const posleModela = cifre.slice(2);
+    if (
+      posleModela.length >= NAJMANJE_CIFARA_POSLE_MODELA_97 &&
+      !kontrolniBrojPozivaIspravanZaModel97(posleModela)
+    ) {
+      return { ok: false, greska: "Kontrolni broj poziva na broj nije ispravan. Proveri broj." };
+    }
+  }
+
   return { ok: true, vrednost: trimovano };
 }

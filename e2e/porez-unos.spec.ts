@@ -143,9 +143,11 @@ test("čuvanje SA računom primaoca i pozivom na broj - u bazi normalizovano, po
   await polje(page, "Zdravstveno osiguranje").fill("5283,59");
   await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
 
-  // Porez: i račun i poziv na broj, račun unet SA crticama (NBS primer).
+  // Porez: i račun i poziv na broj, račun unet SA crticama (NBS primer). Poziv "97 19-2026-0481" -
+  // kontrolni broj 19 je ISPRAVAN za model 97 (Korak 10c-4) - "97 11-..." (stari fiktivni primer iz
+  // ranijih koraka) to više nije, otkako postoji kontrola.
   await poljeRacuna(page, 0).fill("310-1234567891211-86");
-  await poljePoziva(page, 0).fill("97 11-2026-0481");
+  await poljePoziva(page, 0).fill("97 19-2026-0481");
   // PIO: samo račun (bez crtica, NBS primer kraćeg broja računa), poziv na broj ostaje prazan (opciono).
   await poljeRacuna(page, 1).fill("1655574");
   // Zdravstveno i Nezaposlenost: oba polja prazna (opciona, zadatak - "iznosi se i dalje mogu sačuvati
@@ -167,7 +169,7 @@ test("čuvanje SA računom primaoca i pozivom na broj - u bazi normalizovano, po
   );
   // Normalizovano (samo cifre), BEZ dopunjavanja na 18 cifara (to je samo za QR, kasniji korak).
   expect(poVrsti.porez.recipientAccount).toBe("310123456789121186");
-  expect(poVrsti.porez.referenceNumber).toBe("97 11-2026-0481");
+  expect(poVrsti.porez.referenceNumber).toBe("97 19-2026-0481");
   expect(poVrsti.pio.recipientAccount).toBe("1655574");
   expect(poVrsti.pio.referenceNumber).toBeNull();
   expect(poVrsti.zdravstveno.recipientAccount).toBeNull();
@@ -179,7 +181,7 @@ test("čuvanje SA računom primaoca i pozivom na broj - u bazi normalizovano, po
   // sačuvan, prazna polja ostaju prazna.
   await page.goto("/porez/unos");
   await expect(poljeRacuna(page, 0)).toHaveValue("310-1234567891211-86");
-  await expect(poljePoziva(page, 0)).toHaveValue("97 11-2026-0481");
+  await expect(poljePoziva(page, 0)).toHaveValue("97 19-2026-0481");
   await expect(poljeRacuna(page, 1)).toHaveValue("165-55-74");
   await expect(poljePoziva(page, 1)).toHaveValue("");
   await expect(poljeRacuna(page, 2)).toHaveValue("");
@@ -204,6 +206,29 @@ test("greška: kontrolni broj računa nije ispravan, nestaje čim se polje prome
   await poljeRacuna(page, 0).fill("310-1234567891211-86");
   await expect(
     page.getByText("Kontrolni broj računa nije ispravan. Proveri broj računa."),
+  ).toHaveCount(0);
+});
+
+test("greška: kontrolni broj poziva na broj (model 97) nije ispravan, nestaje čim se polje promeni (Korak 10c-4)", async ({
+  page,
+}) => {
+  await polje(page, "Porez na prihod od samostalne delatnosti").fill("4950,00");
+  await polje(page, "PIO za radni staž").fill("12311,28");
+  await polje(page, "Zdravstveno osiguranje").fill("5283,59");
+  await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
+  // "97 20-2026-0481" - isti oblik kao ispravan primer ("97 19-2026-0481"), samo pogrešan kontrolni broj
+  // (20 umesto 19).
+  await poljePoziva(page, 0).fill("97 20-2026-0481");
+
+  await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
+  await expect(
+    page.getByText("Kontrolni broj poziva na broj nije ispravan. Proveri broj."),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/porez\/unos$/); // nije sačuvano, ostaje na formi
+
+  await poljePoziva(page, 0).fill("97 19-2026-0481");
+  await expect(
+    page.getByText("Kontrolni broj poziva na broj nije ispravan. Proveri broj."),
   ).toHaveCount(0);
 });
 

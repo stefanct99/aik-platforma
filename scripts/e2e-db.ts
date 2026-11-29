@@ -487,6 +487,37 @@ async function main() {
       console.log(JSON.stringify({ id: resenje.id }));
       break;
     }
+    case "create-tax-decision-dug-poziv": {
+      // Poziv na broj (Korak 10c-4, e2e/porez-placanje.spec.ts) - DUGAČAK poziv na broj (model 97,
+      // kontrolni broj ISPRAVAN - isti primer potvrđen direktno NBS IPS QR validatorom u Koraku 10c-3)
+      // za stavku "porez", da reprodukuje slučaj gde poziv ne staje pored QR-a na telefonu (kraći primer
+      // "97 11-2026-0481", korišćen drugde, nikad nije ni probao da se slomi u red).
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const resenje = await prisma.taxDecision.create({
+        data: {
+          businessId: biznis.id,
+          year: argumenti.godina as number,
+          source: "rucno",
+          obligations: {
+            create: [
+              {
+                kind: "porez",
+                monthlyAmount: 495_000,
+                recipientAccount: "84071112284347",
+                referenceNumber: "97 2322690000007108682",
+              },
+              { kind: "pio", monthlyAmount: 1_231_128 },
+              { kind: "zdravstveno", monthlyAmount: 528_359 },
+              { kind: "nezaposlenost", monthlyAmount: 38_473 },
+            ],
+          },
+        },
+      });
+      console.log(JSON.stringify({ id: resenje.id }));
+      break;
+    }
     case "mark-tax-obligations-paid": {
       // Plaćanje za mesec (Korak 10c-2) - markira SAMO navedene vrste (argumenti.vrste, niz stringova)
       // kao plaćene za dati mesec/godinu - za test "prelazak na sledeći mesec posle ČETVRTE plaćene"

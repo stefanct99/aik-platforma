@@ -84,9 +84,11 @@ describe("validirajPozivNaBroj", () => {
   });
 
   it("trimuje razmake na krajevima, čuva unutrašnje crtice/razmake", () => {
-    expect(validirajPozivNaBroj("  97 11-2026-0481  ")).toEqual({
+    // "97 19-2026-0481" (kontrolni broj 19 izračunat da bude ispravan za model 97 - Korak 10c-4 od sada
+    // proverava ovaj model, pa fiksna test-vrednost mora stvarno da zadovolji kontrolu).
+    expect(validirajPozivNaBroj("  97 19-2026-0481  ")).toEqual({
       ok: true,
-      vrednost: "97 11-2026-0481",
+      vrednost: "97 19-2026-0481",
     });
   });
 
@@ -103,5 +105,48 @@ describe("validirajPozivNaBroj", () => {
       ok: false,
       greska: "Poziv na broj može sadržati samo cifre, crtice i razmake.",
     });
+  });
+});
+
+describe("validirajPozivNaBroj - kontrola kontrolnog broja za model 97 (Korak 10c-4, ISO 7064 MOD 97-10)", () => {
+  // Generator ispravnog poziva za MODEL 97 (ne prepisuju se tuđi stvarni brojevi - zadatak): za datu
+  // osnovu (r) računa kontrolni broj (c) tako da r+c (nadovezano) pri deljenju sa 97 daje ostatak 1,
+  // pa vraća pune cifre "97" + c + r (isti redosled koji validirajPozivNaBroj očekuje/proverava).
+  function napraviPozivModel97(osnova: string): string {
+    const ostatakOsnove = (BigInt(osnova) * BigInt(100)) % BigInt(97);
+    const kontrolniBroj = ((BigInt(1) - ostatakOsnove) % BigInt(97)) + BigInt(97);
+    return `97${(kontrolniBroj % BigInt(97)).toString().padStart(2, "0")}${osnova}`;
+  }
+
+  it("ispravan poziv (model 97, generisan računom) prolazi", () => {
+    const poziv = napraviPozivModel97("20260481");
+    expect(validirajPozivNaBroj(poziv)).toEqual({ ok: true, vrednost: poziv });
+  });
+
+  it("isti poziv sa pogrešnom cifrom u osnovi pada, uz tačnu poruku greške", () => {
+    const poziv = napraviPozivModel97("20260481");
+    const poslednjaCifraPromenjena = poziv.slice(0, -1) + (poziv.at(-1) === "0" ? "1" : "0");
+    expect(validirajPozivNaBroj(poslednjaCifraPromenjena)).toEqual({
+      ok: false,
+      greska: "Kontrolni broj poziva na broj nije ispravan. Proveri broj.",
+    });
+  });
+
+  it("poziv sa drugim modelom (ne 97) prolazi bez provere kontrolnog broja", () => {
+    expect(validirajPozivNaBroj("11 123")).toEqual({ ok: true, vrednost: "11 123" });
+  });
+
+  it("razmaci i crtice unutar ispravnog poziva i dalje prolaze (normalizacija pre provere)", () => {
+    const osnova = "20260481";
+    const poziv = napraviPozivModel97(osnova); // "97" + c + osnova, bez formatiranja
+    const kontrolniBroj = poziv.slice(2, 4);
+    const formatirano = `97-${kontrolniBroj}-2026-0481`; // iste cifre, raspoređene sa crticama
+    expect(validirajPozivNaBroj(formatirano)).toEqual({ ok: true, vrednost: formatirano });
+  });
+
+  it("manje od 4 cifre posle modela 97 - kontrolni broj se ne proverava", () => {
+    // "97123" -> posle modela samo "123" (3 cifre) - prekratko da bi se delilo na kontrolni broj (2) i
+    // osnovu (bar 2), zadatak eksplicitno kaže da se tad NE proverava, bez obzira da li bi ispalo tačno.
+    expect(validirajPozivNaBroj("97123")).toEqual({ ok: true, vrednost: "97123" });
   });
 });

@@ -76,6 +76,10 @@ describe("getPodaciZaPlacanje", () => {
     expect(poVrsti.porez.placeno).toBe(false);
     expect(poVrsti.pio.racun).toBeNull();
     expect(poVrsti.pio.poziv).toBeNull();
+
+    // IPS QR (Korak 10c-3) - PNG data URL kad ima račun i poziv, null kad nema (ostaje "Dodaj podatke").
+    expect(poVrsti.porez.qrDataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(poVrsti.pio.qrDataUrl).toBeNull();
   });
 
   it("neispravan format meseca vraća null", async () => {

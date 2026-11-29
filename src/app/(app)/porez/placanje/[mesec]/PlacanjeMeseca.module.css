@@ -214,8 +214,9 @@
   gap: 20px;
   align-items: center;
 }
-/* "Mesto QR-a" (zadatak: QR dolazi u sledećem koraku) - isti obrazac "Dolazi uskoro" kao DolaziUskoro.tsx
-   (Badge varijanta="info"), samo bez pratećeg pasusa (ne staje u kvadrat veličine QR-a). */
+/* "Mesto QR-a" - "Dolazi uskoro" (Badge varijanta="info") za stavke BEZ računa/poziva (frejm: i dalje
+   isti razlog kao pre - nema šta da se generiše); za stavke SA podacima (Korak 10c-3) ista kutija dobija
+   .qrMestoSlika (puna/bela pozadina, pun okvir, bez unutrašnjeg razmaka - slika sama ispunjava kutiju). */
 .qrMesto {
   flex: none;
   width: 132px;
@@ -229,6 +230,20 @@
   text-align: center;
   padding: 8px;
   box-sizing: border-box;
+}
+.qrMestoSlika {
+  /* QR mora da ostane skenibilan iz bankarske aplikacije - BELA pozadina i pun (ne isprekidan) okvir,
+     nezavisno od teme aplikacije (ista napomena kao u referenca/prototip/js/porez.js: "QR je uvek
+     crn-na-belom, bez obzira na temu"). Bela pozadina i tiha zona su već deo same PNG slike
+     (porez-ips-qr-slika.ts, margin:3), ova pozadina je samo da nijedan deo kutije ne ostane providan. */
+  border-style: solid;
+  background: #fff;
+  padding: 0;
+}
+.qrSlika {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
 }
 .detalji {
   flex: 1;
@@ -271,6 +286,12 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+/* "Sačuvaj QR" - SUPROTNO od .dugmeOznaciPlaceno (obrnuta vidljivost): postoji SAMO na telefonu (frejm
+   PhPay1/PhPay2, Korak 10c-3), sakriven do 767px. Isti princip selektora sa oznakom kao
+   button.dugmeOznaciPlaceno malo niže - mora pouzdano da pobedi Button.module.css ".dugme". */
+button.dugmeSacuvajQr {
+  display: none;
+}
 
 /* Tabovi/dugme "Kopiraj" - pun tekst na desktopu, kraći na telefonu (frejm PhPay1: "QR kod"/"Trajni
    nalog"/"Kopiraj", ne "Skeniraj QR kod"/"Trajni nalog u banci"/"Kopiraj podatke"). */
@@ -311,6 +332,10 @@
      CSS modula (isti princip kao "a.dugmeDodajNovo" u PorezPregled.module.css). */
   button.dugmeOznaciPlaceno {
     display: none;
+  }
+  /* "Sačuvaj QR" - obrnuto od gornjeg pravila, postoji SAMO ovde (Korak 10c-3, zadatak). */
+  button.dugmeSacuvajQr {
+    display: inline-flex;
   }
   /* "Ukupno za <mesec>" je bila desno-ravnata (flex-end) unutar sopstvenog bloka, pa je labela (kraći
      tekst) ispadala uvučena udesno u odnosu na iznos ispod nje (Korak 10c-2b, popravka #1) - na telefonu

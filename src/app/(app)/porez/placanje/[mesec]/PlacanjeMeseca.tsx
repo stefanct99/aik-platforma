@@ -1,10 +1,11 @@
-// Plaćanje za mesec (Korak 10c-2, frejm Pay1/Pay2/PhPay1/PhPay2) - BEZ QR koda i šifre plaćanja (dolaze u
-// sledećem koraku), trajni nalog kasnije. "use client": tabovi, kopiranje u clipboard i označi/poništi
-// plaćeno su sve interaktivni (isti "router.refresh() posle server akcije" obrazac kao PrihodPanel.tsx/
-// DodajPrihodPanel.tsx). Desktop/telefon razlike (kraći tekst taba, dugme "Označi kao plaćeno" koje na
-// telefonu uopšte ne postoji) su SAMO CSS (display:none na odgovarajućoj širini) - NE JS/matchMedia, isti
-// obrazac kao PorezPregled.module.css (.dodajNovoPuniTekst/.dodajNovoKratakTekst) - izbegava bljesak pri
-// hidraciji (server bi morao da pogodi širinu unapred).
+// Plaćanje za mesec (Korak 10c-2/10c-3, frejm Pay1/Pay2/PhPay1/PhPay2) - šifra plaćanja je deo payload-a
+// (porez-ips-qr.ts), ne prikazuje se posebno na ekranu; trajni nalog ostaje "Dolazi uskoro". "use client":
+// tabovi, kopiranje u clipboard, preuzimanje QR slike i označi/poništi plaćeno su svi interaktivni (isti
+// "router.refresh() posle server akcije" obrazac kao PrihodPanel.tsx/DodajPrihodPanel.tsx). Desktop/
+// telefon razlike (kraći tekst taba, dugme "Označi kao plaćeno" koje na telefonu uopšte ne postoji, dugme
+// "Sačuvaj QR" koje postoji SAMO na telefonu) su SAMO CSS (display:none na odgovarajućoj širini) - NE JS/
+// matchMedia, isti obrazac kao PorezPregled.module.css (.dodajNovoPuniTekst/.dodajNovoKratakTekst) -
+// izbegava bljesak pri hidraciji (server bi morao da pogodi širinu unapred).
 "use client";
 
 import { useState } from "react";
@@ -14,13 +15,24 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DolaziUskoro } from "@/components/app-shell/DolaziUskoro";
 import { Mrvice } from "@/components/ui/Mrvice";
-import { IkonaKopiraj, IkonaKvacica } from "@/components/ui/icons";
+import { IkonaKopiraj, IkonaKvacica, IkonaPreuzmi } from "@/components/ui/icons";
 import { formatNovacPuno } from "@/lib/money";
 import { tekstKasnjenjaRoka } from "@/lib/porez-rokovi";
 import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
 import type { PodaciPlacanja, StavkaPlacanja } from "@/lib/porez-placanje-db";
 import { oznaciStavkuPlacenomAction, ponistiStavkuPlacenuAction } from "./actions";
 import styles from "./PlacanjeMeseca.module.css";
+
+// Preuzimanje PNG-a iz data URL-a (nema zaseban fajl na serveru da se fetch-uje - slika je već u celosti
+// u memoriji) - isti princip kao IzveziDialog.tsx (privremeni <a download>, klik, ukloni), samo bez fetch-a.
+function sacuvajQrSliku(qrDataUrl: string, vrsta: string, mesec: string) {
+  const link = document.createElement("a");
+  link.href = qrDataUrl;
+  link.download = `ips-qr-${vrsta}-${mesec}.png`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
 
 function KopirajDugme({ racun, poziv }: { racun: string; poziv: string }) {
   const [kopirano, setKopirano] = useState(false);
@@ -86,8 +98,23 @@ function KarticaStavke({ stavka, mesec }: { stavka: StavkaPlacanja; mesec: strin
         </button>
       </div>
       <div className={styles.redDetalja}>
-        <span className={styles.qrMesto}>
-          <Badge varijanta="info">Dolazi uskoro</Badge>
+        <span
+          className={
+            stavka.qrDataUrl ? `${styles.qrMesto} ${styles.qrMestoSlika}` : styles.qrMesto
+          }
+        >
+          {stavka.qrDataUrl ? (
+            // Data URL (slika već generisana na serveru) - next/image ne donosi ništa ovde (nema šta
+            // dodatno da optimizuje/učita sa mreže).
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={stavka.qrDataUrl}
+              alt={`IPS QR kod za uplatu: ${stavka.naziv}`}
+              className={styles.qrSlika}
+            />
+          ) : (
+            <Badge varijanta="info">Dolazi uskoro</Badge>
+          )}
         </span>
         <div className={styles.detalji}>
           <span className={styles.detaljRed}>
@@ -116,6 +143,19 @@ function KarticaStavke({ stavka, mesec }: { stavka: StavkaPlacanja; mesec: strin
       </div>
       <div className={styles.dugmad}>
         {imaPodatke && <KopirajDugme racun={stavka.racun!} poziv={stavka.poziv!} />}
+        {/* "Sačuvaj QR" - SAMO na telefonu (frejm PhPay1/PhPay2, zadatak Korak 10c-3), samo kad postoji
+            prava QR slika za ovu stavku (nema šta da se preuzme kad nedostaju račun/poziv). */}
+        {stavka.qrDataUrl && (
+          <Button
+            type="button"
+            varijanta="sekundarno"
+            onClick={() => sacuvajQrSliku(stavka.qrDataUrl!, stavka.vrsta, mesec)}
+            className={styles.dugmeSacuvajQr}
+          >
+            <IkonaPreuzmi size={16} />
+            Sačuvaj QR
+          </Button>
+        )}
         {/* "Označi kao plaćeno"/"Poništi" - frejm PhPay1/PhPay2 nema ovo dugme na telefonu uopšte (CSS
             ispod sakriva .dugmeOznaciPlaceno do 767px) - na telefonu je pilula iznad jedina kontrola. */}
         <Button

@@ -93,6 +93,43 @@ test.describe("ekran plaćanja (rešenje sa mešovitim računom/pozivom na broj)
     await expect(page).toHaveURL(/\/porez\/unos$/);
   });
 
+  test("IPS QR (Korak 10c-3): prikazan za stavku SA računom/pozivom, 'Dolazi uskoro' za stavku BEZ njih", async ({
+    page,
+  }) => {
+    await page.goto(`/porez/placanje/${mesec}`);
+
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    const qrSlika = porez.getByRole("img", { name: /IPS QR kod za uplatu/ });
+    await expect(qrSlika).toBeVisible();
+    const src = await qrSlika.getAttribute("src");
+    expect(src).toMatch(/^data:image\/png;base64,/);
+    await expect(porez.getByText("Dolazi uskoro")).toHaveCount(0);
+
+    const pio = kartica(page, "PIO za radni staž");
+    await expect(pio.getByRole("img", { name: /IPS QR kod za uplatu/ })).toHaveCount(0);
+    await expect(pio.getByText("Dolazi uskoro")).toBeVisible();
+
+    // "Sačuvaj QR" je SAMO za telefon (sledeći test) - na ovoj (podrazumevanoj, desktop) širini ne postoji.
+    await expect(porez.getByRole("button", { name: "Sačuvaj QR" })).toHaveCount(0);
+  });
+
+  test("375px: dugme 'Sačuvaj QR' postoji SAMO za stavku sa QR-om, preuzima PNG istog payload-a", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 1200 });
+    await page.goto(`/porez/placanje/${mesec}`);
+
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    const dugmeSacuvaj = porez.getByRole("button", { name: "Sačuvaj QR" });
+    await expect(dugmeSacuvaj).toBeVisible();
+
+    const pio = kartica(page, "PIO za radni staž");
+    await expect(pio.getByRole("button", { name: "Sačuvaj QR" })).toHaveCount(0);
+
+    const [download] = await Promise.all([page.waitForEvent("download"), dugmeSacuvaj.click()]);
+    expect(download.suggestedFilename()).toBe(`ips-qr-porez-${mesec}.png`);
+  });
+
   test("mesto QR-a prikazuje 'Dolazi uskoro'; tab 'Trajni nalog u banci' takođe", async ({ page }) => {
     await page.goto(`/porez/placanje/${mesec}`);
     await expect(page.getByText("Dolazi uskoro").first()).toBeVisible();

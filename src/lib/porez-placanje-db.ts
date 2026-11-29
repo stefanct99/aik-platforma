@@ -4,6 +4,8 @@
 // nepromenjena - ova datoteka samo čita/piše bazu, isti obrazac kao porez-pregled-db.ts.
 import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
+import { napraviIpsQrPayload } from "./porez-ips-qr";
+import { generisiQrSliku } from "./porez-ips-qr-slika";
 import { STAVKE_RESENJA, type VrstaStavke } from "./porez-resenje";
 import { nazivMesecaUsluge, rokPoreza } from "./porez-rokovi";
 
@@ -15,6 +17,9 @@ export type StavkaPlacanja = {
   racun: string | null; // normalizovane cifre (kao u bazi), null ako nije uneto na /porez/unos
   poziv: string | null;
   placeno: boolean;
+  // IPS QR (Korak 10c-3) - PNG data URL ako postoje račun i poziv na broj, inače null (ekran tad i dalje
+  // prikazuje "Dodaj podatke", ništa se ne pravi za tu stavku).
+  qrDataUrl: string | null;
 };
 
 export type PodaciPlacanja = {
@@ -63,20 +68,34 @@ export async function getPodaciZaPlacanje(
   });
   const placeniSet = new Set(placeniRedovi.map((p) => p.obligationId));
 
-  const stavke: StavkaPlacanja[] = [];
-  for (const s of STAVKE_RESENJA) {
-    const obligation = resenje.obligations.find((o) => o.kind === s.vrsta);
-    if (!obligation) return null; // isto odbrambeno pravilo kao getPoreskiPregled/getTrenutnoResenje
-    stavke.push({
-      vrsta: s.vrsta,
-      naziv: s.naziv,
-      obligationId: obligation.id,
-      iznos: obligation.monthlyAmount,
-      racun: obligation.recipientAccount,
-      poziv: obligation.referenceNumber,
-      placeno: placeniSet.has(obligation.id),
-    });
-  }
+  const stavkeIliNull = await Promise.all(
+    STAVKE_RESENJA.map(async (s): Promise<StavkaPlacanja | null> => {
+      const obligation = resenje.obligations.find((o) => o.kind === s.vrsta);
+      if (!obligation) return null; // isto odbrambeno pravilo kao getPoreskiPregled/getTrenutnoResenje
+
+      const payload = napraviIpsQrPayload({
+        vrsta: s.vrsta,
+        racun: obligation.recipientAccount,
+        poziv: obligation.referenceNumber,
+        iznosPara: obligation.monthlyAmount,
+        godinaResenja: resenje.year,
+      });
+      const qrDataUrl = payload.ok ? await generisiQrSliku(payload.payload) : null;
+
+      return {
+        vrsta: s.vrsta,
+        naziv: s.naziv,
+        obligationId: obligation.id,
+        iznos: obligation.monthlyAmount,
+        racun: obligation.recipientAccount,
+        poziv: obligation.referenceNumber,
+        placeno: placeniSet.has(obligation.id),
+        qrDataUrl,
+      };
+    }),
+  );
+  if (stavkeIliNull.some((s) => s === null)) return null;
+  const stavke = stavkeIliNull as StavkaPlacanja[];
 
   const brojPlacenih = stavke.filter((s) => s.placeno).length;
 

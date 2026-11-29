@@ -6,7 +6,7 @@
 import Link from "next/link";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { StatusZnacka } from "@/components/fakture/StatusZnacka";
-import { IkonaFajl, IkonaUpload } from "@/components/ui/icons";
+import { IkonaFajl, IkonaKvacica, IkonaUpload } from "@/components/ui/icons";
 import { formatDatumDugiGenitiv } from "@/lib/datum";
 import { formatNovacPuno } from "@/lib/money";
 import { jeRokProsao, MESECI_SR, tekstKasnjenjaRoka } from "@/lib/porez-rokovi";
@@ -57,6 +57,11 @@ export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; dana
   // sâmog dana roka (uključujući ga) ostaje "Treba platiti". Pozadina/obrub kartice, napomena o roku i
   // dugme "Plati" (onemogućeno) se NE menjaju - samo pilula.
   const kasni = jeRokProsao(danas, sledeca.rok);
+  // Trajni nalog (Korak 10d-1, frejm PorH) - kad je potvrđen (tab "Trajni nalog u banci"), "Treba
+  // platiti"/"Kasni" i dugme "Plati" se zamenjuju pilulom "Automatski iz banke"; nema frejma za OVO
+  // konkretno stanje kartice (PorH ga ne crta), pilula zato preuzima isti vizuelni recept kao postojeća
+  // "Plaćeno" pilula u PlacanjeMeseca.module.css (--color-icon-chip-bg/ink, ista "uspešno/gotovo" boja).
+  const automatskoPlacanje = pregled.nacinPlacanja === "trajni_nalog";
 
   return (
     <div className={styles.sadrzaj}>
@@ -80,7 +85,12 @@ export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; dana
                 <span className={styles.dospeceNaziv}>Akontacija za {sledeca.nazivMesecaUsluge}</span>
                 <span className={styles.dospeceIznosRed}>
                   {formatNovacPuno(sledeca.ukupno, "RSD")}
-                  {kasni ? (
+                  {automatskoPlacanje ? (
+                    <span className={styles.pilulaAutomatski}>
+                      <IkonaKvacica size={12} />
+                      Automatski iz banke
+                    </span>
+                  ) : kasni ? (
                     <StatusZnacka status="kasni" tekst="Kasni" />
                   ) : (
                     <span className={styles.pilulaTrebaPlatiti}>Treba platiti</span>
@@ -88,13 +98,17 @@ export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; dana
                 </span>
               </div>
             </div>
-            {/* Korak 10c-2: "Plati" sad vodi na ekran plaćanja za taj mesec (ranije uvek onemogućeno). */}
-            <Link
-              href={`/porez/placanje/${sledeca.kljucMeseca}`}
-              className={`${dugmeLinkKlase("primarno")} ${styles.dugmePlati}`}
-            >
-              Plati
-            </Link>
+            {/* Korak 10c-2: "Plati" sad vodi na ekran plaćanja za taj mesec (ranije uvek onemogućeno).
+                Korak 10d-1: dugme nestaje kad je trajni nalog potvrđen (frejm PorH) - nema šta da se
+                plati ručno, podaci su i dalje dostupni na tabu "Trajni nalog u banci" ekrana plaćanja. */}
+            {!automatskoPlacanje && (
+              <Link
+                href={`/porez/placanje/${sledeca.kljucMeseca}`}
+                className={`${dugmeLinkKlase("primarno")} ${styles.dugmePlati}`}
+              >
+                Plati
+              </Link>
+            )}
           </div>
           {napomenaRoka && <span className={styles.napomenaRoka}>{napomenaRoka}</span>}
         </div>

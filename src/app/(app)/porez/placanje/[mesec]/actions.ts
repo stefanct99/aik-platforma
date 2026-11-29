@@ -9,6 +9,7 @@ import {
   ponistiStavkuPlacenu,
   type RezultatOznake,
 } from "@/lib/porez-placanje-db";
+import { postaviTrajniNalog, type RezultatNacinaPlacanja } from "@/lib/porez-nacin-placanja-db";
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -41,6 +42,17 @@ export async function ponistiStavkuPlacenuAction(
   const korisnik = await trenutniKorisnik();
   const { godina, mesecBroj } = raščlani(mesec);
   const rezultat = await ponistiStavkuPlacenu(korisnik.id, obligationId, godina, mesecBroj);
+  revalidatePath(`/porez/placanje/${mesec}`);
+  revalidatePath("/porez");
+  return rezultat;
+}
+
+// "Podesio sam trajne naloge" (Korak 10d-1, tab "Trajni nalog u banci") - ne prima decisionId od
+// klijenta (ništa se ne bi ni moglo falsifikovati): postaviTrajniNalog sâm izvodi rešenje iz firme
+// ULOGOVANOG korisnika, za TEKUĆU godinu - isti princip kao ostatak ove datoteke.
+export async function postaviTrajniNalogAction(mesec: string): Promise<RezultatNacinaPlacanja> {
+  const korisnik = await trenutniKorisnik();
+  const rezultat = await postaviTrajniNalog(korisnik.id, new Date());
   revalidatePath(`/porez/placanje/${mesec}`);
   revalidatePath("/porez");
   return rezultat;

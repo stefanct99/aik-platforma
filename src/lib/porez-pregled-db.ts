@@ -5,7 +5,7 @@
 // porez-resenje-db.ts prema porez-resenje.ts.
 import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
-import { STAVKE_RESENJA, type VrstaStavke } from "./porez-resenje";
+import { STAVKE_RESENJA, type NacinPlacanja, type VrstaStavke } from "./porez-resenje";
 import { rokPoreza, sledeciMeseciZaPlacanje, nazivMesecaUsluge, ukupnoMesecno } from "./porez-rokovi";
 
 export type StavkaPregleda = { vrsta: VrstaStavke; naziv: string; iznosMesecno: number };
@@ -24,6 +24,9 @@ export type PoreskiPregled = {
   stavke: StavkaPregleda[];
   ukupnoMesecno: number;
   sledeceUplate: SledecaUplata[]; // prvi element = "Sledeća uplata" kartica; sve = "Rokovi" kartica
+  // Način plaćanja (Korak 10d-1) - kad je "trajni_nalog", kartica "Sledeća uplata" prikazuje "Automatski
+  // iz banke" umesto pilule "Treba platiti"/"Kasni" i dugmeta "Plati" (frejm PorH).
+  nacinPlacanja: NacinPlacanja;
 } | null;
 
 // Da li su SVE obaveze (sva 4 TaxObligation reda) plaćene za dati "YYYY-MM" - gradi se JEDNOM (iz svih
@@ -87,5 +90,6 @@ export async function getPoreskiPregled(
     stavke,
     ukupnoMesecno: ukupno,
     sledeceUplate,
+    nacinPlacanja: resenje.paymentMode as NacinPlacanja,
   };
 }

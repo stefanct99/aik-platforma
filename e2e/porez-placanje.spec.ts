@@ -130,13 +130,9 @@ test.describe("ekran plaćanja (rešenje sa mešovitim računom/pozivom na broj)
     expect(download.suggestedFilename()).toBe(`ips-qr-porez-${mesec}.png`);
   });
 
-  test("mesto QR-a prikazuje 'Dolazi uskoro'; tab 'Trajni nalog u banci' takođe", async ({ page }) => {
+  test("mesto QR-a prikazuje 'Dolazi uskoro' za stavku bez podataka", async ({ page }) => {
     await page.goto(`/porez/placanje/${mesec}`);
     await expect(page.getByText("Dolazi uskoro").first()).toBeVisible();
-    await page.getByRole("button", { name: "Trajni nalog u banci" }).click();
-    await expect(
-      page.getByText("Ovaj deo aplikacije još nije napravljen. Javiće se u jednom od sledećih koraka."),
-    ).toBeVisible();
   });
 
   test("'Označi kao plaćeno'/'Poništi' (desktop dugmad) menjaju pilulu i traku napretka", async ({
@@ -275,6 +271,90 @@ test.describe("poziv na broj dugačak (Korak 10c-4) - telefon, blok podataka isp
     const redDetalja = porez.locator('[class*="redDetalja"]');
     const flexDirection = await redDetalja.evaluate((el) => getComputedStyle(el).flexDirection);
     expect(flexDirection).toBe("row");
+  });
+});
+
+test.describe("tab 'Trajni nalog u banci' (Korak 10d-1)", () => {
+  let mesec: string;
+
+  test.beforeAll(() => {
+    e2eDb("create-tax-decision-sa-kontaktom", { godina: GODINA });
+    mesec = sledeciMesec();
+  });
+  test.afterAll(() => {
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("prikazuje sve četiri stavke i red 'Primalac', 'Dodaj podatke' kad nedostaje, kopiranje po polju radi", async ({
+    page,
+  }) => {
+    await page.goto(`/porez/placanje/${mesec}`);
+    await page.getByRole("button", { name: "Trajni nalog u banci" }).click();
+
+    await expect(
+      page.getByText("Podesi jednom, do sledećeg rešenja ne moraš da brineš o uplatama."),
+    ).toBeVisible();
+
+    const podaciKartica = page.locator('[class*="trajniPodaciKartica"]');
+    await expect(podaciKartica.getByText("Primalac")).toBeVisible();
+    await expect(podaciKartica.getByText("Poreska uprava Republike Srbije")).toBeVisible();
+    await expect(podaciKartica.getByText("Porez na prihod od samostalne delatnosti")).toBeVisible();
+    await expect(podaciKartica.getByText("PIO za radni staž")).toBeVisible();
+    await expect(podaciKartica.getByText("Zdravstveno osiguranje")).toBeVisible();
+    await expect(
+      podaciKartica.getByText("Osiguranje za slučaj nezaposlenosti"),
+    ).toBeVisible();
+
+    // PIO nema račun/poziv u ovom rešenju (e2eDb "create-tax-decision-sa-kontaktom") - "Dodaj podatke",
+    // ne "Račun"/"Poziv na broj", isto kao na tabu "Skeniraj QR kod".
+    const pioBlok = podaciKartica.locator('[class*="trajniStavka"]', { hasText: "PIO za radni staž" });
+    await expect(pioBlok.getByRole("link", { name: "Dodaj podatke" })).toBeVisible();
+    await expect(pioBlok.getByText("Poziv na broj")).toHaveCount(0);
+
+    // Kopiranje PO POLJU (zadatak) - dugme uz "Poziv na broj" stavke "Porez" kopira TAČNO tu vrednost
+    // (format kao na ekranu), ne kombinovano račun+poziv kao KopirajDugme na tabu "Skeniraj QR kod".
+    const porezBlok = podaciKartica.locator('[class*="trajniStavka"]', {
+      hasText: "Porez na prihod od samostalne delatnosti",
+    });
+    const pozivRed = porezBlok.locator('[class*="trajniPolje"]', { hasText: "Poziv na broj" });
+    await pozivRed.locator('button[class*="kopirajPolje"]').click();
+    const sadrzajKlipborda = await page.evaluate(() => navigator.clipboard.readText());
+    expect(sadrzajKlipborda).toBe("97 11-2026-0481");
+  });
+
+  test("klik na 'Podesio sam trajne naloge' menja dugme u 'Podešeno' i /porez karticu u 'Automatski iz banke' bez dugmeta 'Plati'", async ({
+    page,
+  }) => {
+    await page.goto(`/porez/placanje/${mesec}`);
+    await page.getByRole("button", { name: "Trajni nalog u banci" }).click();
+
+    await page.getByRole("button", { name: "Podesio sam trajne naloge" }).click();
+    await expect(page.getByRole("button", { name: "Podešeno" })).toBeDisabled();
+
+    await page.goto("/porez");
+    await expect(page.getByText("Automatski iz banke")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Plati" })).toHaveCount(0);
+  });
+
+  test("375px: tab 'Trajni nalog' bez horizontalnog skrola, dugmad puna širina i 44px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 1600 });
+    await page.goto(`/porez/placanje/${mesec}`);
+    await page.getByRole("button", { name: "Trajni nalog" }).click();
+
+    const { skrol, klijent } = await page.evaluate(() => ({
+      skrol: document.documentElement.scrollWidth,
+      klijent: document.documentElement.clientWidth,
+    }));
+    expect(skrol).toBeLessThanOrEqual(klijent + 1);
+
+    // Prethodni test (serial mode) je već kliknuo "Podesio sam trajne naloge" - dugme ovde prikazuje
+    // "Podešeno", i dalje 44px i puna širina (isto dugme, samo drugo stanje).
+    const dugme = page.getByRole("button", { name: "Podešeno" });
+    const kutija = await dugme.boundingBox();
+    expect(kutija!.height).toBeCloseTo(44, 0);
+    expect(kutija!.width).toBeGreaterThan(300); // "puna širina" kartice na 375px, ne uska dugmad
   });
 });
 

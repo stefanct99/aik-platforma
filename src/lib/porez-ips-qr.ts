@@ -4,8 +4,9 @@
 import { dopuniRacunNa18Cifara, normalizujRacunPrimaoca } from "./racun-primaoca";
 import type { VrstaStavke } from "./porez-resenje";
 
-// Primalac je UVEK Poreska uprava (nikad uplatilac - to je firma/korisnik).
-const NAZIV_PRIMAOCA = "Poreska uprava Republike Srbije";
+// Primalac je UVEK Poreska uprava (nikad uplatilac - to je firma/korisnik). Izvezeno (Korak 10d-1) - i
+// ekran "Trajni nalog u banci" prikazuje ovaj naziv (red "Primalac", jednom na vrhu kartice).
+export const NAZIV_PRIMAOCA = "Poreska uprava Republike Srbije";
 
 // Šifra plaćanja iz zvaničnog primera uplatnice u poreskom rešenju Poreske uprave - ISTA za sve četiri
 // stavke paušalnog poreza (porez, PIO, zdravstveno, nezaposlenost).

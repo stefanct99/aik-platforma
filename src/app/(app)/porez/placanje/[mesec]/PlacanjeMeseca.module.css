@@ -302,6 +302,176 @@ button.dugmeSacuvajQr {
   display: none;
 }
 
+/* ---- "Trajni nalog u banci" (Korak 10d-1, frejm Pay3/PhPay3) ---- */
+.trajniSadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+/* Istaknuta traka - ISTI vizuelni recept kao .trakaNapretka iznad (ista pozadina/radijus/razmak), ali
+   poseban red jer je trakaNapretka vezana za napredak plaćanja (drugi tab, drugo značenje). */
+.trajniBaner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--color-icon-chip-bg);
+}
+/* Kvačica je tamnozelena (#0F2A22) u svetloj temi, obična boja teksta u tamnoj - frejm Pay3/PhPay3,
+   isti "forest-900 -> color-text" obrazac kao .dodajPodatke niže u ovom fajlu. */
+.trajniBanerIkona {
+  display: flex;
+  flex: none;
+  color: var(--color-forest-900);
+}
+:global(.appShell[data-theme="tamni"]) .trajniBanerIkona {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trajniBanerIkona {
+    color: var(--color-text);
+  }
+}
+
+.trajniKartice {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.trajniPodaciKartica {
+  flex: 1.3 1 320px;
+}
+.trajniUputstvoKartica {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.trajniPodaciZaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trajniNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+.mesecnaPilula {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: var(--color-bg);
+  color: var(--color-pill-text);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.trajniStavka {
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* "Primalac" (jednom na vrhu kartice, zadatak) deli isti red-stil (.trajniPolje) kao račun/poziv ispod,
+   ali namerno BEZ .trajniStavka omota (nema gornju liniju/razmak od 16px kao stavke - ostaje "prilepljen"
+   uz zaglavlje kartice, frejm uopšte nema ovaj red pa nema ni razmak na koji bih se oslonio). */
+.trajniNazivRed {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1rem;
+}
+.trajniNazivRed > span:last-child {
+  white-space: nowrap;
+}
+.trajniPolje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 0.875rem;
+}
+.trajniVrednost {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.trajniVrednostTekst {
+  white-space: nowrap;
+}
+/* Dugme kopiraj PO POLJU (zadatak) - gola ikona, bez okvira/pozadine (frejm Pay3/PhPay3: "background:
+   none; border:0; padding:0"), boja prati .detaljLabela (ista var(--color-text-muted) u obe teme - frejm
+   svetla #6B706C / tamna #8C948E se poklapaju sa tim tokenom bez ikakvog posebnog pravila za temu). */
+.kopirajPolje {
+  display: flex;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-family: inherit;
+}
+.kopirajPolje:focus-visible {
+  outline: 2px solid var(--color-mark-bg);
+  outline-offset: 2px;
+}
+
+.trajniKorak {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.trajniZnacka {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--color-icon-chip-bg);
+  color: var(--color-forest-900);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+}
+:global(.appShell[data-theme="tamni"]) .trajniZnacka {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trajniZnacka {
+    color: var(--color-text);
+  }
+}
+.trajniKorakTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+  font-size: 1rem;
+}
+.trajniKorakOpis {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.trajniDugmad {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+.trajniNapomena {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
 @media (max-width: 767px) {
   .kartica {
     padding: 16px;
@@ -367,5 +537,42 @@ button.dugmeSacuvajQr {
     right: 0;
     top: -13px;
     bottom: -9px;
+  }
+
+  /* "Trajni nalog u banci" (Korak 10d-1, frejm PhPay3) - kartice jedna ispod druge (ne jedno pored
+     drugog), dugmad preko cele širine. Dugmad OSTAJU 44px (Button podrazumevano) - zadatak eksplicitno
+     traži 44px, ne 48px koliko frejm PhPay3 doslovno crta za baš OVA dva dugmeta. */
+  .trajniBaner {
+    padding: 16px;
+  }
+  .trajniKartice {
+    flex-direction: column;
+  }
+  .trajniPodaciKartica,
+  .trajniUputstvoKartica {
+    flex: none;
+    width: 100%;
+  }
+  .trajniPodaciZaglavlje {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .trajniStavka {
+    padding: 14px 0;
+    gap: 2px;
+  }
+  .trajniPolje {
+    gap: 8px;
+    padding: 6px 0;
+  }
+  .trajniVrednost {
+    gap: 8px;
+  }
+  .trajniKorak {
+    gap: 12px;
+  }
+  .trajniDugmad > * {
+    width: 100%;
   }
 }

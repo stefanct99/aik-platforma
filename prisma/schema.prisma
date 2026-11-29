@@ -497,6 +497,14 @@ model TaxDecision {
 
   source String @default("rucno") // "rucno" (jedino danas) | kasnije "procitano"
 
+  // Način plaćanja (Korak 10d-1, frejm Pay3/PhPay3) - "manual" (QR/ručno, podrazumevano) ili
+  // "trajni_nalog" (korisnik je potvrdio da je podesio trajne naloge u banci - menja prikaz na /porez,
+  // ne dodiruje TaxPayment/status pojedinačnih uplata). Potvrda je JEDNOSMERNA u v1 (zadatak) - nema puta
+  // nazad na "manual" preko UI-a. Vezano za REŠENJE (ne za Business) jer "važi do sledećeg rešenja" -
+  // novo rešenje za narednu godinu pravi NOV red sa podrazumevanom vrednošću "manual", nenamerno ne
+  // nasleđuje prethodnu potvrdu.
+  paymentMode String @default("manual")
+
   createdAt DateTime @default(now())
 
   obligations TaxObligation[]

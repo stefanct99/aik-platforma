@@ -1,11 +1,12 @@
-// Plaćanje za mesec (Korak 10c-2/10c-3, frejm Pay1/Pay2/PhPay1/PhPay2) - šifra plaćanja je deo payload-a
-// (porez-ips-qr.ts), ne prikazuje se posebno na ekranu; trajni nalog ostaje "Dolazi uskoro". "use client":
-// tabovi, kopiranje u clipboard, preuzimanje QR slike i označi/poništi plaćeno su svi interaktivni (isti
-// "router.refresh() posle server akcije" obrazac kao PrihodPanel.tsx/DodajPrihodPanel.tsx). Desktop/
+// Plaćanje za mesec (Korak 10c-2/10c-3/10d-1, frejm Pay1-Pay3/PhPay1-PhPay3) - šifra plaćanja je deo
+// payload-a (porez-ips-qr.ts), ne prikazuje se posebno na ekranu. "use client": tabovi, kopiranje u
+// clipboard, preuzimanje QR slike, označi/poništi plaćeno i potvrda trajnog naloga su svi interaktivni
+// (isti "router.refresh() posle server akcije" obrazac kao PrihodPanel.tsx/DodajPrihodPanel.tsx). Desktop/
 // telefon razlike (kraći tekst taba, dugme "Označi kao plaćeno" koje na telefonu uopšte ne postoji, dugme
-// "Sačuvaj QR" koje postoji SAMO na telefonu) su SAMO CSS (display:none na odgovarajućoj širini) - NE JS/
-// matchMedia, isti obrazac kao PorezPregled.module.css (.dodajNovoPuniTekst/.dodajNovoKratakTekst) -
-// izbegava bljesak pri hidraciji (server bi morao da pogodi širinu unapred).
+// "Sačuvaj QR" koje postoji SAMO na telefonu, kraći tekstovi na tabu "Trajni nalog") su SAMO CSS
+// (display:none na odgovarajućoj širini) - NE JS/matchMedia, isti obrazac kao PorezPregled.module.css
+// (.dodajNovoPuniTekst/.dodajNovoKratakTekst) - izbegava bljesak pri hidraciji (server bi morao da pogodi
+// širinu unapred).
 "use client";
 
 import { useState } from "react";
@@ -13,14 +14,23 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { DolaziUskoro } from "@/components/app-shell/DolaziUskoro";
 import { Mrvice } from "@/components/ui/Mrvice";
-import { IkonaKopiraj, IkonaKvacica, IkonaPreuzmi } from "@/components/ui/icons";
+import {
+  IkonaKopiraj,
+  IkonaKvacica,
+  IkonaPreuzmi,
+  IkonaSparkle,
+} from "@/components/ui/icons";
 import { formatNovacPuno } from "@/lib/money";
+import { NAZIV_PRIMAOCA } from "@/lib/porez-ips-qr";
 import { tekstKasnjenjaRoka } from "@/lib/porez-rokovi";
 import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
 import type { PodaciPlacanja, StavkaPlacanja } from "@/lib/porez-placanje-db";
-import { oznaciStavkuPlacenomAction, ponistiStavkuPlacenuAction } from "./actions";
+import {
+  oznaciStavkuPlacenomAction,
+  ponistiStavkuPlacenuAction,
+  postaviTrajniNalogAction,
+} from "./actions";
 import styles from "./PlacanjeMeseca.module.css";
 
 // Preuzimanje PNG-a iz data URL-a (nema zaseban fajl na serveru da se fetch-uje - slika je već u celosti
@@ -172,6 +182,194 @@ function KarticaStavke({ stavka, mesec }: { stavka: StavkaPlacanja; mesec: strin
   );
 }
 
+// "Trajni nalog u banci" (Korak 10d-1, frejm Pay3/PhPay3) - dugme kopiraj PO POLJU (ne kombinovano kao
+// KopirajDugme iznad): kopira TAČNO tu jednu vrednost, prikazanu kao na ekranu (formatiran račun, poziv
+// kako je sačuvan). Povratna informacija je inline kvačica na dugmetu (isti obrazac kao KopirajDugme),
+// zadatak eksplicitno traži da NE uvodim toast mehanizam (frejm/prototip koristi toast, kog aplikacija
+// nema).
+function KopirajPolje({ vrednost }: { vrednost: string }) {
+  const [kopirano, setKopirano] = useState(false);
+  function kopiraj() {
+    navigator.clipboard
+      .writeText(vrednost)
+      .then(() => {
+        setKopirano(true);
+        setTimeout(() => setKopirano(false), 1800);
+      })
+      .catch(() => {});
+  }
+  return (
+    <button
+      type="button"
+      className={styles.kopirajPolje}
+      onClick={kopiraj}
+      aria-label={kopirano ? "Kopirano" : "Kopiraj"}
+    >
+      {kopirano ? <IkonaKvacica size={16} /> : <IkonaKopiraj size={16} />}
+    </button>
+  );
+}
+
+// Red "Račun primaoca"/"Poziv na broj" sa sopstvenim dugmetom kopiraj - frejm Pay3 nema statusnu pilulu
+// ni "Označi kao plaćeno" po stavci (to ostaje isključivo na tabu "Skeniraj QR kod", ISTA obaveza/mesec -
+// korisnik se tamo vraća da označi plaćeno, ovaj tab je čisto informativan za podešavanje trajnog naloga).
+function RedPodatka({ stavka }: { stavka: StavkaPlacanja }) {
+  const imaPodatke = stavka.racun != null && stavka.poziv != null;
+  return (
+    <div className={styles.trajniStavka}>
+      <div className={styles.trajniNazivRed}>
+        <span>{stavka.naziv}</span>
+        <span>{formatNovacPuno(stavka.iznos, "RSD")}</span>
+      </div>
+      {imaPodatke ? (
+        <>
+          <div className={styles.trajniPolje}>
+            <span className={styles.detaljLabela}>
+              <span className={styles.tekstPuno}>Račun primaoca</span>
+              <span className={styles.tekstKratko}>Račun</span>
+            </span>
+            <span className={styles.trajniVrednost}>
+              <span className={styles.trajniVrednostTekst}>
+                {formatirajRacunPrimaoca(stavka.racun!)}
+              </span>
+              <KopirajPolje vrednost={formatirajRacunPrimaoca(stavka.racun!)} />
+            </span>
+          </div>
+          <div className={styles.trajniPolje}>
+            <span className={styles.detaljLabela}>Poziv na broj</span>
+            <span className={styles.trajniVrednost}>
+              <span className={styles.trajniVrednostTekst}>{stavka.poziv}</span>
+              <KopirajPolje vrednost={stavka.poziv!} />
+            </span>
+          </div>
+        </>
+      ) : (
+        <Link href="/porez/unos" className={styles.dodajPodatke}>
+          Dodaj podatke
+        </Link>
+      )}
+    </div>
+  );
+}
+
+function TrajniNalogSadrzaj({
+  podaci,
+  mesec,
+}: {
+  podaci: NonNullable<PodaciPlacanja>;
+  mesec: string;
+}) {
+  const router = useRouter();
+  const [uToku, setUToku] = useState(false);
+  const podeseno = podaci.nacinPlacanja === "trajni_nalog";
+
+  async function podesiTrajniNalog() {
+    setUToku(true);
+    await postaviTrajniNalogAction(mesec);
+    router.refresh();
+    setUToku(false);
+  }
+
+  return (
+    <div className={styles.trajniSadrzaj}>
+      <div className={styles.trajniBaner}>
+        <span className={styles.trajniBanerIkona}>
+          <IkonaKvacica size={20} />
+        </span>
+        <span>Podesi jednom, do sledećeg rešenja ne moraš da brineš o uplatama.</span>
+      </div>
+      <div className={styles.trajniKartice}>
+        <div className={`${styles.kartica} ${styles.trajniPodaciKartica}`}>
+          <div className={styles.trajniPodaciZaglavlje}>
+            <span className={styles.trajniNaslov}>
+              <span className={styles.tekstPuno}>Podaci za četiri trajna naloga</span>
+              <span className={styles.tekstKratko}>Podaci za četiri naloga</span>
+            </span>
+            <span className={styles.mesecnaPilula}>Mesečno, 10. u mesecu</span>
+          </div>
+          <div>
+            {/* "Primalac" - JEDNOM na vrhu kartice (zadatak), ne po stavci (primalac je isti za sve
+                četiri). Isti stil reda kao "Račun primaoca"/"Poziv na broj" ispod, ali BEZ dugmeta
+                kopiraj - frejm nema ovaj red uopšte (ni on ni dugme), ovo je jedina razumna pretpostavka
+                dok se ne potvrdi drugačije. */}
+            <div className={styles.trajniPolje}>
+              <span className={styles.detaljLabela}>Primalac</span>
+              <span className={styles.trajniVrednost}>
+                <span className={styles.trajniVrednostTekst}>{NAZIV_PRIMAOCA}</span>
+              </span>
+            </div>
+            {podaci.stavke.map((s) => (
+              <RedPodatka key={s.vrsta} stavka={s} />
+            ))}
+          </div>
+        </div>
+        <div className={`${styles.kartica} ${styles.trajniUputstvoKartica}`}>
+          <span className={styles.trajniNaslov}>Kako se podešava</span>
+          <div className={styles.trajniKorak}>
+            <span className={styles.trajniZnacka}>1</span>
+            <div className={styles.trajniKorakTekst}>
+              <span>
+                <span className={styles.tekstPuno}>Otvori aplikaciju svoje banke</span>
+                <span className={styles.tekstKratko}>Otvori aplikaciju banke</span>
+              </span>
+              <span className={styles.trajniKorakOpis}>
+                <span className={styles.tekstPuno}>
+                  Nađi odeljak za plaćanja ili trajne naloge.
+                </span>
+                <span className={styles.tekstKratko}>Nađi odeljak za trajne naloge.</span>
+              </span>
+            </div>
+          </div>
+          <div className={styles.trajniKorak}>
+            <span className={styles.trajniZnacka}>2</span>
+            <div className={styles.trajniKorakTekst}>
+              <span>Napravi novi trajni nalog</span>
+              <span className={styles.trajniKorakOpis}>
+                <span className={styles.tekstPuno}>
+                  Izaberi nalog za prenos, učestalost mesečno i dan u mesecu.
+                </span>
+                <span className={styles.tekstKratko}>Mesečno, na izabrani dan u mesecu.</span>
+              </span>
+            </div>
+          </div>
+          <div className={styles.trajniKorak}>
+            <span className={styles.trajniZnacka}>3</span>
+            <div className={styles.trajniKorakTekst}>
+              <span>
+                <span className={styles.tekstPuno}>Prepiši podatke sa leve strane</span>
+                <span className={styles.tekstKratko}>Prepiši podatke odozgo</span>
+              </span>
+              <span className={styles.trajniKorakOpis}>
+                Primalac, račun, iznos i poziv na broj. Ponovi za sva četiri.
+              </span>
+            </div>
+          </div>
+          <div className={styles.trajniDugmad}>
+            {/* "Pitaj AI knjigovođu za svoju banku" - izgleda tačno kao u okviru, ali tab AI knjigovođa
+                još ne postoji (zadatak): nema onClick-a, dugme ne radi ništa kad se klikne. */}
+            <Button type="button" varijanta="sekundarno">
+              <IkonaSparkle size={16} />
+              <span className={styles.tekstPuno}>Pitaj AI knjigovođu za svoju banku</span>
+              <span className={styles.tekstKratko}>Pitaj AI za svoju banku</span>
+            </Button>
+            <Button
+              type="button"
+              varijanta="primarno"
+              onClick={podesiTrajniNalog}
+              disabled={uToku || podeseno}
+            >
+              {podeseno ? "Podešeno" : "Podesio sam trajne naloge"}
+            </Button>
+          </div>
+          <span className={styles.trajniNapomena}>
+            Iznosi važe do sledećeg rešenja, u januaru. Tada te podsetim da ih ažuriraš.
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function PlacanjeMeseca({ mesec, podaci }: { mesec: string; podaci: PodaciPlacanja }) {
   const [tab, setTab] = useState<"qr" | "trajni">("qr");
 
@@ -221,7 +419,7 @@ export function PlacanjeMeseca({ mesec, podaci }: { mesec: string; podaci: Podac
       </div>
 
       {tab === "trajni" ? (
-        <DolaziUskoro />
+        <TrajniNalogSadrzaj podaci={podaci} mesec={mesec} />
       ) : (
         <>
           {podaci.brojPlacenih > 0 && (

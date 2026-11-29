@@ -28,6 +28,10 @@ export const STAVKE_RESENJA = [
 
 export type VrstaStavke = (typeof STAVKE_RESENJA)[number]["vrsta"];
 
+// Način plaćanja rešenja (Korak 10d-1, frejm Pay3/PhPay3, TaxDecision.paymentMode u šemi) - "manual"
+// (QR/ručno, podrazumevano) ili "trajni_nalog" (korisnik je potvrdio trajne naloge u banci).
+export type NacinPlacanja = "manual" | "trajni_nalog";
+
 // Zaštita od očigledne greške u kucanju (zadatak: "razuman gornji limit"), NIJE pravno/poresko
 // ograničenje - nijedna mesečna stavka paušalnog poreza razumno ne prelazi ovaj iznos.
 const NAJVECI_IZNOS_DIN = 10_000_000;

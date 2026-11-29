@@ -6,7 +6,7 @@ import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { napraviIpsQrPayload } from "./porez-ips-qr";
 import { generisiQrSliku } from "./porez-ips-qr-slika";
-import { STAVKE_RESENJA, type VrstaStavke } from "./porez-resenje";
+import { STAVKE_RESENJA, type NacinPlacanja, type VrstaStavke } from "./porez-resenje";
 import { nazivMesecaUsluge, rokPoreza } from "./porez-rokovi";
 
 export type StavkaPlacanja = {
@@ -29,6 +29,9 @@ export type PodaciPlacanja = {
   ukupno: number;
   stavke: StavkaPlacanja[];
   brojPlacenih: number;
+  // Način plaćanja REŠENJA (Korak 10d-1) - "manual" ili "trajni_nalog", za tab "Trajni nalog u banci"
+  // (dugme "Podesio sam trajne naloge"/"Podešeno").
+  nacinPlacanja: NacinPlacanja;
 } | null;
 
 const SAMO_GODINA_MESEC = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -106,6 +109,7 @@ export async function getPodaciZaPlacanje(
     ukupno: stavke.reduce((zbir, s) => zbir + s.iznos, 0),
     stavke,
     brojPlacenih,
+    nacinPlacanja: resenje.paymentMode as NacinPlacanja,
   };
 }
 

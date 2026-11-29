@@ -50,11 +50,13 @@ export async function getTrenutnoResenje(
 
 export type SacuvajRucniUnosRezultat = { ok: true } | { ok: false; razlog: string };
 
+// Poreklo rešenja (Korak 10e-3) - IZOSTAVLJENO (podrazumevano): pib/fileName null, source "rucno", isto
+// ponašanje kao pre ovog koraka (NIJEDAN postojeći pozivalac/test se ne menja). Prosleđeno (potvrda
+// pročitanog rešenja): pib/fileName iz STVARNO pročitanog/otpremljenog fajla, source "procitano".
+export type PoreklaResenja = { pib: string | null; fileName: string | null; source: "rucno" | "procitano" };
+
 // Jedno rešenje po (biznis, godina) - @@unique u šemi (Korak 10a). Upsert i na TaxDecision i na svaku od
 // četiri TaxObligation: prvi unos pravi redove, ponovni unos SAMO menja iznose (ne pravi duplikat).
-// pib/fileName ostaju null, source je uvek "rucno" (zadatak) - OVO VAŽI DOK NE POSTOJI ČITANJE FAJLA
-// (Korak 10e); kad ta funkcija stigne, ne sme slepo da zove OVU (prepisala bi pib/fileName pravog
-// rešenja na null) - navedeno i u izveštaju.
 // "kontakt" (Korak 10c-1) je DODATAN, opcioni parametar - izostavljen (stari pozivi iz Koraka 10b-1,
 // uključujući postojeće testove) čuva null za račun/poziv na broj svake stavke, isto kao i pre ovog
 // koraka. Prazno polje u formi (racun:"" / poziv:"") se ovde pretvara u null (zadatak: "prazno polje
@@ -64,6 +66,7 @@ export async function sacuvajRucniUnosPoreza(
   godina: number,
   iznosi: IznosiPoVrsti,
   kontakt?: KontaktPoVrsti,
+  poreklo: PoreklaResenja = { pib: null, fileName: null, source: "rucno" },
 ): Promise<SacuvajRucniUnosRezultat> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
@@ -71,8 +74,8 @@ export async function sacuvajRucniUnosPoreza(
   await prisma.$transaction(async (tx) => {
     const resenje = await tx.taxDecision.upsert({
       where: { businessId_year: { businessId: biznis.id, year: godina } },
-      create: { businessId: biznis.id, year: godina, source: "rucno" },
-      update: { pib: null, fileName: null, source: "rucno" },
+      create: { businessId: biznis.id, year: godina, ...poreklo },
+      update: poreklo,
     });
 
     for (const stavka of STAVKE_RESENJA) {

@@ -7,6 +7,8 @@ import { auth } from "@/lib/auth";
 import { parsirajIznosRucnogUnosa, STAVKE_RESENJA } from "@/lib/porez-resenje";
 import { sacuvajRucniUnosPoreza, type IznosiPoVrsti, type KontaktPoVrsti } from "@/lib/porez-resenje-db";
 import { validirajPozivNaBroj, validirajRacunPrimaoca } from "@/lib/racun-primaoca";
+import { nadjiNepotvrdjenUpload, oznaciUploadPotvrdjenim } from "@/lib/resenje-potvrda-db";
+import type { ProcitanoResenje } from "@/lib/resenje-citanje";
 
 // Korak 10c-1: nazivi polja u formi za račun primaoca/poziv na broj - "<vrsta>_racun"/"<vrsta>_poziv",
 // pored postojećeg "<vrsta>" za iznos.
@@ -75,10 +77,27 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
     return { greske, values };
   }
 
-  const godina = new Date().getFullYear();
-  const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, godina, iznosi, kontakt);
+  // Korak 10e-3 ("Ispravi iznose", Rez4c): id uploada se PONOVO provera ovde (nikad se ne veruje
+  // vrednosti iz skrivenog polja bez provere vlasništva/statusa) - ako je ispravan, godina/pib/fileName
+  // dolaze iz STVARNO pročitanog rešenja, ne iz tekuće godine/null (podrazumevano ponašanje ručnog unosa).
+  const uploadIdSirov = String(formData.get("uploadId") ?? "").trim();
+  const upload = uploadIdSirov ? await nadjiNepotvrdjenUpload(korisnik.id, uploadIdSirov) : null;
+  const procitano = upload?.parsedResult as unknown as ProcitanoResenje | null;
+
+  const godina = procitano?.godina ?? new Date().getFullYear();
+  const rezultat = await sacuvajRucniUnosPoreza(
+    korisnik.id,
+    godina,
+    iznosi,
+    kontakt,
+    upload ? { pib: procitano?.pib ?? null, fileName: upload.fileName, source: "procitano" } : undefined,
+  );
   if (!rezultat.ok) {
     return { greske: { _opste: rezultat.razlog }, values };
+  }
+
+  if (upload) {
+    await oznaciUploadPotvrdjenim(upload);
   }
 
   revalidatePath("/porez");

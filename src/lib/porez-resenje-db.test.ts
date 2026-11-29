@@ -167,6 +167,37 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
     }
   });
 
+  it("poreklo (Korak 10e-3): čuva pib/fileName/source iz pročitanog rešenja", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Porez Test Firma 7");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI, undefined, {
+      pib: "123456789",
+      fileName: "Resenje_2026.pdf",
+      source: "procitano",
+    });
+    const resenje = await prisma.taxDecision.findUniqueOrThrow({
+      where: { businessId_year: { businessId: biznis.id, year: 2026 } },
+    });
+    expect(resenje.pib).toBe("123456789");
+    expect(resenje.fileName).toBe("Resenje_2026.pdf");
+    expect(resenje.source).toBe("procitano");
+  });
+
+  it("poreklo (Korak 10e-3): ažuriranje BEZ porekla vraća pib/fileName na null (podrazumevano ponašanje)", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Porez Test Firma 8");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI, undefined, {
+      pib: "123456789",
+      fileName: "Resenje_2026.pdf",
+      source: "procitano",
+    });
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI); // ručna izmena, bez porekla (podrazumevano)
+    const resenje = await prisma.taxDecision.findUniqueOrThrow({
+      where: { businessId_year: { businessId: biznis.id, year: 2026 } },
+    });
+    expect(resenje.pib).toBeNull();
+    expect(resenje.fileName).toBeNull();
+    expect(resenje.source).toBe("rucno");
+  });
+
   it("nepostojeća firma (korisnik bez završenog onboardinga) vraća grešku", async () => {
     const korisnik = await prisma.user.create({
       data: { id: randomUUID(), name: "Bez firme", email: `test-${randomUUID()}@primer.rs` },

@@ -283,7 +283,220 @@
   display: none;
 }
 
+/* Provera pročitanog rešenja (Korak 10e-3, frejm Rez4c/PhRez4c) - SAMO desna kolona ("Šta sam
+   pročitao"); leva kolona (stilizovan dokument sa numerisanim oznakama) je izostavljena (videti izveštaj
+   10e-3) - zato ova kartica nema .red/dve kolone, ide direktno ispod zaglavlja. Isti gabarit kao
+   .kartica u PorezPregled.module.css (28px/12px/border), isti obrazac kao svuda u aplikaciji. */
+.pregledKartica {
+  box-sizing: border-box;
+  padding: 28px;
+  background: var(--color-surface);
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+.pregledZaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pregledNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+/* "Sve provere prošle" - potvrđeno direktno iz frejma (#EEF8D2/#2F5D12 svetlo, rgba(200,241,105,.14)/
+   #C8F169 tamno) - tačno vrednosti --color-icon-chip-bg/--color-icon-chip-ink (isti recipe kao
+   .pilulaAutomatski u PorezPregled.module.css). */
+.piluSveProsle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: var(--color-icon-chip-bg);
+  color: var(--color-icon-chip-ink);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  flex: none;
+}
+
+.redPregleda {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border);
+}
+/* Bedž broja - potvrđeno iz frejma (#0F2A22/#C8F169) u OBA primera (svetla i tamna tema) - NE menja se
+   po temi (namerno, isti ishod u oba slučaja), zato literalan heks, ne token sa swap-om. */
+.bedzBroj {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #0f2a22;
+  color: #c8f169;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+}
+.redPregledaSredina {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.kontaktPomoc {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.redPregledaIznos {
+  flex: none;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+/* Polje koje nedostaje/nije prošlo validaciju - isti vizuelni jezik kao .greska (upozorenje), samo
+   manje (za ugradnju u red liste). */
+.proveriRucno {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--color-danger);
+  white-space: nowrap;
+}
+
+/* "Ukupno mesečno" - IDENTIČAN recipe kao .ukupnoKartica u PorezPregled.module.css (potvrđeno piksel po
+   piksel iz Rez4c/PhRez4c) - zaseban modul, zato kopirano ovde (CSS Modules, nema deljenja klasa). */
+.ukupnoKartica {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  border-radius: 12px;
+  color: #fff;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #163d31 0%, #0f2a22 80%);
+}
+:global(.appShell[data-theme="tamni"]) .ukupnoKartica {
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ukupnoKartica {
+    background:
+      linear-gradient(
+        115deg,
+        transparent 0 46%,
+        rgba(255, 255, 255, 0.05) 46% 49%,
+        transparent 49% 55%,
+        rgba(255, 255, 255, 0.04) 55% 57%,
+        transparent 57% 63%,
+        rgba(255, 255, 255, 0.035) 63% 64%,
+        transparent 64%
+      ),
+      radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+      linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+  }
+}
+.ukupnoLabela {
+  font-size: 1rem;
+  color: #c9d6cf;
+}
+.ukupnoIznos {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+/* Upozorenje o zameni (DODATAK koji frejm nema, zadatak tačka 5) - samo tekst, bez novog elementa. */
+.upozorenjeZamena {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.dugmadPregled {
+  display: flex;
+  gap: 12px;
+}
+/* Button.module.css klase su pisane za <button> (nema podvlačenja po podrazumevanom ponašanju
+   pregledača) - ovde idu na <Link> (next/link), zato ovo lokalno dodaje "text-decoration:none" (isti
+   obrazac kao PorezPregled.module.css .dugmeLink). */
+.dugmeLink {
+  text-decoration: none;
+}
+
 @media (max-width: 767px) {
+  .pregledKartica {
+    padding: 16px;
+    gap: 10px;
+  }
+  /* Pilula "Sve provere prošle" je SAMO desktop (zadatak tačka 1) - PhRez4c je ne crta. */
+  .piluSveProsle {
+    display: none;
+  }
+  .redPregleda {
+    gap: 12px;
+    padding: 14px 0;
+  }
+  .kontaktPomoc {
+    font-size: 0.75rem;
+  }
+  /* "Ukupno mesečno" na telefonu je ravna (ne gradijent) pozadina, manji razmak/font - potvrđeno iz
+     PhRez4c. */
+  .ukupnoKartica {
+    padding: 16px;
+    background: #0f2a22;
+  }
+  :global(.appShell[data-theme="tamni"]) .ukupnoKartica {
+    background: #0f2a22;
+  }
+  .ukupnoLabela {
+    font-size: 0.875rem;
+  }
+  .ukupnoIznos {
+    font-size: 1.25rem;
+  }
+  /* Dugmad puna širina, jedno ispod drugog (frejm PhRez4c) - isto 44px (Button podrazumevano). */
+  .dugmadPregled {
+    flex-direction: column;
+  }
+  .dugmadPregled > * {
+    width: 100%;
+  }
+
   .red {
     flex-direction: column;
     gap: 16px;
@@ -331,5 +544,10 @@
      zadatak traži 44px, frejm doslovno crta 48px za ovo dugme, isto odstupanje kao u Koraku 10d-1). */
   button.dugmeIzaberiFajl {
     width: 100%;
+  }
+}
+@media (max-width: 767px) and (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ukupnoKartica {
+    background: #0f2a22;
   }
 }

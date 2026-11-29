@@ -573,6 +573,25 @@ async function main() {
       console.log(JSON.stringify({ obrisano: rezultat.count }));
       break;
     }
+    case "set-latest-upload-parsed-result": {
+      // Ekran provere (Korak 10e-3, e2e/porez-dodaj-resenje.spec.ts) - menja parsedResult POSLEDNJEG
+      // uploada "E2E Probna Firma" (status ostaje "procitano") na tačno ono što test treba (potpuno ili
+      // namerno nepotpuno) - NE dira čitač (lažni servis uvek vraća ISTI, nepotpun kanonski odgovor), isti
+      // princip kao mark-tax-month-paid (direktan upis stanja koje UI sam ne pokazuje kako da izazove).
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const upload = await prisma.taxDocumentUpload.findFirstOrThrow({
+        where: { businessId: biznis.id },
+        orderBy: { createdAt: "desc" },
+      });
+      await prisma.taxDocumentUpload.update({
+        where: { id: upload.id },
+        data: { parsedResult: argumenti.parsedResult as object },
+      });
+      console.log(JSON.stringify({ id: upload.id }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

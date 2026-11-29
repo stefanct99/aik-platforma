@@ -85,6 +85,9 @@ export function UnosIznosaForma({
     vrednosti: Record<VrstaStavke, string>;
     racuni: Record<VrstaStavke, string>;
     pozivi: Record<VrstaStavke, string>;
+    // Korak 10e-3 ("Ispravi iznose", Rez4c) - id uploada čije pročitane vrednosti su gore prepunjene
+    // (ownership je VEĆ proveren na serveru, page.tsx). null za običan ručni unos (bez promene).
+    uploadId?: string | null;
   };
 }) {
   const router = useRouter();
@@ -129,6 +132,7 @@ export function UnosIznosaForma({
         opis="Prepiši mesečne iznose sa rešenja, jedan po jedan. Račun primaoca i poziv na broj možeš da dodaš odmah ili kasnije."
       />
       <form action={formAction} className={styles.red}>
+        {initial.uploadId && <input type="hidden" name="uploadId" value={initial.uploadId} />}
         {/* leviStub/desniStub su "display:contents" na telefonu (CSS) - redosled kartica ispod tamo
             prati isključivo "order" na svakoj kartici (karticaMesecniIznosi/karticaUkupno/
             karticaStaSeDesava/karticaGdeDaNadjem), ne mesto u ovom stablu. Desktop/tablet ostaju

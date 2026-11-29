@@ -2,9 +2,10 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
-import { otpremiIProcitajResenje } from "@/lib/resenje-citanje-db";
-import type { RezultatUploadaResenja } from "@/lib/tax-document-upload-db";
+import { otpremiIProcitajResenje, type RezultatOtpremanjaICitanja } from "@/lib/resenje-citanje-db";
+import { potvrdiProcitanoResenje, type PotvrdiRezultat } from "@/lib/resenje-potvrda-db";
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -15,7 +16,7 @@ async function trenutniKorisnik() {
 // Tanak omotač oko otpremiIProcitajResenje (src/lib/resenje-citanje-db.ts) - čita fajl iz FormData i
 // poziva biblioteku (otpremanje + AI čitanje, Korak 10e-1/10e-2). Nema businessId sa klijenta (firma se
 // sâma izvodi iz ulogovanog korisnika).
-export async function otpremiResenjeAction(formData: FormData): Promise<RezultatUploadaResenja> {
+export async function otpremiResenjeAction(formData: FormData): Promise<RezultatOtpremanjaICitanja> {
   const korisnik = await trenutniKorisnik();
 
   const fajl = formData.get("fajl");
@@ -25,4 +26,17 @@ export async function otpremiResenjeAction(formData: FormData): Promise<Rezultat
 
   const bajtovi = Buffer.from(await fajl.arrayBuffer());
   return otpremiIProcitajResenje(korisnik.id, { ime: fajl.name, velicina: fajl.size, bajtovi });
+}
+
+// "Sve je tačno, sačuvaj" (Korak 10e-3, Rez4c) - tanak omotač oko potvrdiProcitanoResenje
+// (src/lib/resenje-potvrda-db.ts). NE prima vrednosti sa klijenta - samo id uploada (vlasništvo se
+// provera u toj funkciji, preko ulogovanog korisnika).
+export async function potvrdiResenjeAction(uploadId: string): Promise<PotvrdiRezultat> {
+  const korisnik = await trenutniKorisnik();
+  const rezultat = await potvrdiProcitanoResenje(korisnik.id, uploadId);
+  if (rezultat.ok) {
+    revalidatePath("/porez");
+    redirect("/porez");
+  }
+  return rezultat;
 }

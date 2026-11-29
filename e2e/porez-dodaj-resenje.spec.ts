@@ -51,15 +51,24 @@ test.afterAll(() => {
   e2eDb("delete-tax-document-uploads");
 });
 
-test("prihvata ispravan PDF, čita ga (lažan servis) i upisuje pročitane vrednosti za firmu ulogovanog korisnika", async ({
+// Korak 10e-3: ekran provere je "lepljiv" (poslednji pročitan, nepotvrđen upload se prikazuje čak i posle
+// osvežavanja/nove posete) - zato svaki test ovde počinje od ČISTOG stanja (prazna zona za prevlačenje),
+// ne od onoga što je prethodni test ostavio. Ovo takođe resetuje dnevni limit čitanja (broji se iz
+// POSTOJEĆIH redova) pre svakog testa - svaki test ima pun budžet od 5 pokušaja.
+test.beforeEach(() => {
+  e2eDb("delete-tax-document-uploads");
+});
+
+test("prihvata ispravan PDF, čita ga (lažan servis) i odmah prikazuje ekran provere (Korak 10e-3)", async ({
   page,
 }) => {
   await page.goto("/porez/dodaj-resenje");
   await page.locator('input[type="file"]').setInputFiles(pdfPath);
 
-  await expect(page.getByText("Resenje.pdf")).toBeVisible();
-  await expect(page.getByText("Rešenje je pročitano.")).toBeVisible();
-  await expect(page.getByText("Provera stiže u sledećem koraku.")).toBeVisible();
+  // Posle čitanja ide SE DIREKTNO na Rez4c (Korak 10e-3) - nema više međuporuke "Provera stiže u
+  // sledećem koraku" niti prikaza imena fajla (videti izveštaj 10e-3, leva kolona je izostavljena).
+  await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+  await expect(page.getByText("Porez na prihod od samostalne delatnosti")).toBeVisible();
 
   const upload = e2eDb("get-latest-tax-document-upload");
   expect(upload).not.toBeNull();
@@ -75,8 +84,7 @@ test("prihvata i PNG, ne samo PDF", async ({ page }) => {
   await page.goto("/porez/dodaj-resenje");
   await page.locator('input[type="file"]').setInputFiles(pngPath);
 
-  await expect(page.getByText("slika-resenja.png")).toBeVisible();
-  await expect(page.getByText("Rešenje je pročitano.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
 
   const upload = e2eDb("get-latest-tax-document-upload");
   expect(upload.mimeType).toBe("image/png");
@@ -134,7 +142,7 @@ test("korisnik ne vidi tuđe fajlove - upload pripada ISKLJUČIVO firmi ulogovan
 }) => {
   await page.goto("/porez/dodaj-resenje");
   await page.locator('input[type="file"]').setInputFiles(pdfPath);
-  await expect(page.getByText("Rešenje je pročitano.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
 
   const upload = e2eDb("get-latest-tax-document-upload");
   const drugaFirma = e2eDb("create-other-business");
@@ -149,4 +157,142 @@ test("link 'Unesi iznose ručno' vodi na postojeću formu /porez/unos", async ({
   await page.goto("/porez/dodaj-resenje");
   await page.getByRole("link", { name: "Unesi iznose ručno" }).click();
   await expect(page).toHaveURL(/\/porez\/unos$/);
+});
+
+// Ekran provere pročitanog rešenja (Korak 10e-3, frejm Rez4c/PhRez4c) - lažni servis čitanja uvek vraća
+// ISTI, namerno NEPOTPUN odgovor (samo "porez" ima iznos, ostalo prazno - Korak 10e-2), zato se za
+// "potpuno pročitano" stanje parsedResult menja DIREKTNO u bazi (set-latest-upload-parsed-result) - NE
+// dira se čitač (zadatak). test.beforeEach iznad (čisto stanje po testu) važi i ovde.
+test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
+  const POTPUN_PREGLED_2029 = {
+    godina: 2029,
+    pib: "100200300",
+    stavke: {
+      porez: {
+        mesecniIznosPara: 495_000,
+        racunPrimaoca: "84071112284332",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      pio: {
+        mesecniIznosPara: 1_231_128,
+        racunPrimaoca: "84071112284332",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      zdravstveno: {
+        mesecniIznosPara: 528_359,
+        racunPrimaoca: "84071112284332",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      nezaposlenost: {
+        mesecniIznosPara: 38_473,
+        racunPrimaoca: "84071112284332",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+    },
+  };
+
+  test.afterAll(() => {
+    e2eDb("delete-tax-document-uploads");
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("uspešan tok: potpuno pročitano rešenje - 'Sve je tačno, sačuvaj' čuva i vodi na /porez", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: POTPUN_PREGLED_2029 });
+    await page.reload();
+
+    await expect(page.getByText("Sve provere prošle")).toBeVisible();
+    await expect(page.getByText("22.929,60 din")).toBeVisible(); // Ukupno mesečno
+    await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
+    await expect(page).toHaveURL(/\/porez$/);
+
+    const resenje = e2eDb("get-tax-decision", { godina: 2029 });
+    expect(resenje.pib).toBe("100200300");
+    expect(resenje.fileName).toBe("Resenje.pdf");
+    expect(resenje.source).toBe("procitano");
+    const poVrsti = Object.fromEntries(
+      (resenje.obligations as { kind: string; monthlyAmount: number }[]).map((o) => [o.kind, o.monthlyAmount]),
+    );
+    expect(poVrsti).toEqual({ porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 });
+
+    // Fajl je obrisan, upload markiran potvrđenim, pročitane vrednosti NISU zadržane duplo u bazi.
+    const upload = e2eDb("get-latest-tax-document-upload");
+    expect(upload.status).toBe("potvrdjeno");
+    expect(upload.parsedResult).toBeNull();
+  });
+
+  test("nepotpuno pročitano - samo 'Ispravi iznose' (bez pilule, bez dugmeta za čuvanje); ispravka i čuvanje", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    // Bilo koji validan fajl - lažni servis (bez markera) uvek vraća ISTI nepotpun odgovor (Korak 10e-2).
+    await page.locator('input[type="file"]').setInputFiles(pngPath);
+    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+
+    await expect(page.getByText("Sve provere prošle")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);
+    await expect(page.getByText("Proveri ručno").first()).toBeVisible();
+
+    await page.getByRole("link", { name: "Ispravi iznose" }).click();
+    await expect(page).toHaveURL(/\/porez\/unos\?uploadId=/);
+
+    // Prepunjeno pročitanim vrednostima (fake kanonski odgovor: SAMO "porez" ima iznos, ostalo prazno).
+    await expect(
+      page.getByRole("textbox", { name: "Porez na prihod od samostalne delatnosti" }),
+    ).toHaveValue("4.950,00");
+    await expect(page.getByRole("textbox", { name: "PIO za radni staž" })).toHaveValue("");
+
+    // Popuni ono što nedostaje pa sačuvaj - POSTOJEĆA forma/akcija (Korak 10b-1/10c-1), nepromenjena.
+    await page.getByRole("textbox", { name: "PIO za radni staž" }).fill("12.311,28");
+    await page.getByRole("textbox", { name: "Zdravstveno osiguranje" }).fill("5.283,59");
+    await page.getByRole("textbox", { name: "Osiguranje za slučaj nezaposlenosti" }).fill("384,73");
+    await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
+    await expect(page).toHaveURL(/\/porez$/);
+
+    const upload = e2eDb("get-latest-tax-document-upload");
+    expect(upload.status).toBe("potvrdjeno");
+
+    const resenje = e2eDb("get-tax-decision", { godina: 2026 });
+    expect(resenje.source).toBe("procitano");
+    const poVrsti = Object.fromEntries(
+      (resenje.obligations as { kind: string; monthlyAmount: number }[]).map((o) => [o.kind, o.monthlyAmount]),
+    );
+    expect(poVrsti).toEqual({ porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 });
+  });
+
+  test("osvežavanje stranice ponovo prikazuje ekran provere za poslednji nepotvrđen fajl", async ({ page }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+    await expect(page.getByText("Porez na prihod od samostalne delatnosti")).toBeVisible();
+  });
+
+  test("upozorenje o zameni kad firma već ima rešenje za pročitanu godinu (DODATAK, zadatak tačka 5)", async ({
+    page,
+  }) => {
+    e2eDb("create-tax-decision", { godina: 2028 });
+
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pngPath);
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: { ...POTPUN_PREGLED_2029, godina: 2028 } });
+    await page.reload();
+
+    await expect(
+      page.getByText(
+        "Već imaš rešenje za 2028. Ako sačuvaš, iznosi za tu godinu se zamenjuju. Plaćeni meseci ostaju.",
+      ),
+    ).toBeVisible();
+  });
 });

@@ -8,10 +8,25 @@
 import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { fileStorage } from "./file-storage";
-import { otpremiResenje, type RezultatUploadaResenja } from "./tax-document-upload-db";
-import { procitajResenje } from "./resenje-citanje";
+import { otpremiResenje } from "./tax-document-upload-db";
+import { procitajResenje, type ProcitanoResenje } from "./resenje-citanje";
+import { ucitajPregledZaPotvrdu } from "./resenje-potvrda-db";
 
 export const NAJVISE_CITANJA_DNEVNO = 5;
+
+// Korak 10e-3: nakon čitanja klijentu treba i pregled za ekran provere (Rez4c), ne samo potvrda uploada -
+// isti oblik koji koristi i ucitajPregledZaPotvrdu (resenje-potvrda-db.ts) za slučaj osvežavanja stranice.
+export type RezultatOtpremanjaICitanja =
+  | {
+      ok: true;
+      uploadId: string;
+      fileName: string;
+      sizeBytes: number;
+      parsedResult: ProcitanoResenje;
+      svePotpuno: boolean;
+      vecPostojiZaGodinu: boolean;
+    }
+  | { ok: false; razlog: string };
 
 function pocetakDanasnjegDana(): Date {
   const danas = new Date();
@@ -31,7 +46,7 @@ async function brojCitanjaDanas(businessId: string): Promise<number> {
 export async function otpremiIProcitajResenje(
   userId: string,
   fajl: { ime: string; velicina: number; bajtovi: Buffer },
-): Promise<RezultatUploadaResenja> {
+): Promise<RezultatOtpremanjaICitanja> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
 
@@ -46,7 +61,7 @@ export async function otpremiIProcitajResenje(
   if (!otpremljeno.ok) return otpremljeno;
 
   const upload = await prisma.taxDocumentUpload.findUnique({ where: { id: otpremljeno.uploadId } });
-  if (!upload) return otpremljeno; // ne treba da se desi - upravo je napravljen
+  if (!upload) return { ok: false, razlog: "Rešenje nije moglo da se učita." }; // ne treba da se desi
 
   const procitano = await procitajResenje(await fileStorage.read(upload.storageKey), upload.mimeType);
 
@@ -55,7 +70,19 @@ export async function otpremiIProcitajResenje(
       where: { id: upload.id },
       data: { status: "procitano", parsedResult: procitano.rezultat },
     });
-    return otpremljeno;
+    // Korak 10e-3: isti pregled kao osvežavanje stranice (ucitajPregledZaPotvrdu) - jedan izvor istine za
+    // "da li je sve pročitano"/"već postoji rešenje za tu godinu", ne duplirana logika ovde.
+    const pregled = await ucitajPregledZaPotvrdu(userId);
+    if (!pregled) return { ok: false, razlog: "Rešenje nije moglo da se učita." }; // ne treba da se desi
+    return {
+      ok: true,
+      uploadId: pregled.uploadId,
+      fileName: pregled.fileName,
+      sizeBytes: otpremljeno.sizeBytes,
+      parsedResult: pregled.parsedResult,
+      svePotpuno: pregled.svePotpuno,
+      vecPostojiZaGodinu: pregled.vecPostojiZaGodinu,
+    };
   }
 
   await prisma.taxDocumentUpload.update({

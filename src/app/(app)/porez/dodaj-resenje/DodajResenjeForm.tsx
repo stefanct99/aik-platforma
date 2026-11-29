@@ -1,24 +1,31 @@
-// Dodaj rešenje Poreske uprave (Korak 10e-1 upload -> Korak 10e-2 AI čitanje, frejm Rez2/PhRez2 ->
-// Rez3/PhRez3) - BEZ ekrana za proveru pročitanih podataka (10e-3, Rez4c) i BEZ poređenja PIB-a (10e-4).
-// "use client": prevlačenje fajla, biranje fajla i kopiranje adrese su interaktivni.
+// Dodaj rešenje Poreske uprave (Korak 10e-1 upload -> 10e-2 AI čitanje -> 10e-3 provera, frejm
+// Rez2/PhRez2 -> Rez3/PhRez3 -> Rez4c/PhRez4c) - BEZ poređenja PIB-a (10e-4). "use client": prevlačenje
+// fajla, biranje fajla, kopiranje adrese i potvrda su interaktivni.
 //
 // Otpremanje i AI čitanje idu u JEDNOM zahtevu na server (nema još infrastrukture za posao u pozadini) -
-// zato se, dok zahtev traje, prikazuje SAMO jedan od tri lažna koraka napretka koje frejm crta (zadatak:
-// "prikaži samo onaj tekst koji odgovara onome što se stvarno radi") - "Čitam iznose poreza i doprinosa"
-// (tačan tekst iz frejma Rez3), jer čitanje traje mnogo duže od samog čuvanja fajla. Druga dva koraka iz
-// frejma ("Proveravam PIB i naziv firme", "Upoređujem doprinose sa stopama") OVDE NE POSTOJE - ta
-// poređenja dolaze u kasnijim koracima (10e-3/10e-4), zato se ne prikazuju (bilo bi lažno obećanje).
-// Kad server potvrdi USPEŠNO čitanje, red fajla ostaje sa stvarnom veličinom i statičan tekst "Rešenje je
-// pročitano. Provera stiže u sledećem koraku." (bez prikaza pročitanih vrednosti, zadatak).
+// zato se, dok zahtev traje, prikazuje SAMO jedan od tri lažna koraka napretka koje frejm Rez3 crta
+// (zadatak: "prikaži samo onaj tekst koji odgovara onome što se stvarno radi") - "Čitam iznose poreza i
+// doprinosa" (tačan tekst iz frejma Rez3). Kad čitanje uspe, ekran ODMAH prelazi na proveru (Rez4c) - 10e-2
+// je imao privremenu poruku "Provera stiže u sledećem koraku", OVDE je ta provera stvarno izgrađena.
 //
-// Svaka greška (loš tip/veličina FAJLA iz 10e-1, ILI neuspelo ČITANJE iz 10e-2 - nepročitljiv fajl, fajl
-// koji nije rešenje, greška servisa, istek vremena, dnevni limit) prikazuje se NA ISTOM mestu: kratka
-// poruka ispod zone za prevlačenje, ista ta zona ostaje (korisnik odmah pokuša ponovo), bez novog ekrana.
-// Ovo NIJE u nijednom frejmu (Rez2/Rez3/Rez4c/Rez5 ne pokazuju ovaj slučaj) - navedeno u izveštaju kao
-// odluka koju sam samostalno doneo.
+// Rez4c/PhRez4c crtaju LEVU kolonu (stilizovan dokument sa numerisanim oznakama 1-4 koje pokazuju odakle
+// je uzet svaki iznos) - te oznake dolaze tek u Koraku 10e-6, zato je LEVA kolona OVDE IZOSTAVLJENA
+// (zadatak dozvoljava "izostavi ili ostavi prazno" + da se javi odluka - izveštaj). Ostaje SAMO desna
+// kolona ("Šta sam pročitao"), koja ne zavisi od te numeracije. Posledica: ime fajla (koje je levа kolona
+// prikazivala) i opisna rečenica "Označio sam na rešenju..." (koja opisuje BAŠ levu kolonu) se OVDE ne
+// prikazuju - zadatak traži SAMO "Ako se nešto ne poklapa, ispravi pre čuvanja." od tog teksta, ostatak
+// prve rečenice bi bio lažno obećanje bez leve kolone. Red brojevi 1-4 ispred svake stavke u desnoj listi
+// OSTAJU (prosto nabrajanje te liste, ne cross-referenca sa dokumentom) - isto i olovka/"edit" ikonica iz
+// frejma pored svakog reda je izostavljena (deo iste odložene funkcionalnosti).
+//
+// Svaka greška (loš tip/veličina FAJLA iz 10e-1, neuspelo ČITANJE iz 10e-2, ili neuspela POTVRDA iz 10e-3)
+// prikazuje se NA ISTOM mestu kao u 10e-1/10e-2 (kratka poruka ispod zone za prevlačenje) KADA se vraća na
+// stanje otpremanja - potvrda (Rez4c) ima SVOJU grešku na istom mestu gde i dugme (nema zone za
+// prevlačenje u tom stanju). Ovo NIJE u nijednom frejmu - navedeno u izveštaju kao odluka.
 "use client";
 
 import { useRef, useState, type DragEvent } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Mrvice } from "@/components/ui/Mrvice";
 import { IkonaUcitavanje } from "@/components/auth-shell/auth-icons";
@@ -29,14 +36,33 @@ import {
   IkonaUpload,
   IkonaUpozorenje,
 } from "@/components/ui/icons";
-import { otpremiResenjeAction } from "./actions";
+import dugmeStyles from "@/components/ui/Button.module.css";
+import { formatNovacPuno } from "@/lib/money";
+import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
+import { STAVKE_RESENJA } from "@/lib/porez-resenje";
+import type { ProcitanoResenje, StavkaCitanja } from "@/lib/resenje-citanje";
+import { otpremiResenjeAction, potvrdiResenjeAction } from "./actions";
 import styles from "./DodajResenjeForm.module.css";
+
+// Isti obrazac kao PorezPregled.tsx (dugmeLinkKlase) - Button.module.css klase su pisane za <button>
+// (nema podvlačenja po podrazumevanom ponašanju pregledača), ovde idu na <Link> (next/link).
+function dugmeLinkKlase(varijanta: "primarno" | "sekundarno"): string {
+  return `${dugmeStyles.dugme} ${dugmeStyles[varijanta]} ${styles.dugmeLink}`;
+}
+
+export type Pregled = {
+  uploadId: string;
+  fileName: string;
+  parsedResult: ProcitanoResenje;
+  svePotpuno: boolean;
+  vecPostojiZaGodinu: boolean;
+};
 
 type Stanje =
   | { tip: "prazno" }
   | { tip: "greska"; poruka: string }
-  | { tip: "ucitavanje"; naziv: string }
-  | { tip: "sacuvano"; naziv: string; velicinaBajtova: number };
+  | { tip: "ucitavanje"; naziv: string; velicinaBajtova: number }
+  | { tip: "provera"; pregled: Pregled };
 
 // Isti stil kao formatNovacPuno/formatNovacKompaktno (money.ts) za zarez kao decimalni separator - ovde
 // nema potrebe za punom tačnošću valute, samo čitljiva veličina fajla ("412 KB", "1,3 MB").
@@ -65,18 +91,163 @@ function KopirajAdresuDugme({ adresa }: { adresa: string }) {
   );
 }
 
-export function DodajResenjeForm({ adresaZaPrijem }: { adresaZaPrijem: string }) {
-  const [stanje, setStanje] = useState<Stanje>({ tip: "prazno" });
+// Polje koje nedostaje ili ne prolazi validaciju (null) - isti vizuelni jezik kao postojeća greška u ovoj
+// aplikaciji (IkonaUpozorenje + --color-danger, DodajResenjeForm.module.css .greska), zadatak tačka 2.
+function ProveriRucno() {
+  return (
+    <span className={styles.proveriRucno}>
+      <IkonaUpozorenje size={14} />
+      Proveri ručno
+    </span>
+  );
+}
+
+function RedStavke({ broj, naziv, stavka }: { broj: number; naziv: string; stavka: StavkaCitanja }) {
+  const racunFormatiran = stavka.racunPrimaoca ? formatirajRacunPrimaoca(stavka.racunPrimaoca) : null;
+  return (
+    <div className={styles.redPregleda}>
+      <span className={styles.bedzBroj}>{broj}</span>
+      <div className={styles.redPregledaSredina}>
+        <span>{naziv}</span>
+        {/* Desktop: račun i poziv zajedno; telefon: SAMO račun (zadatak tačka 1). Isti CSS-samo obrazac
+            (.tekstPuno/.tekstKratko) kao Rez2/Rez3, ovde na ceo red (ne na pojedinačne reči). */}
+        {racunFormatiran !== null && stavka.pozivNaBroj !== null ? (
+          <>
+            <span className={`${styles.kontaktPomoc} ${styles.tekstPuno}`}>
+              {racunFormatiran} · {stavka.pozivNaBroj}
+            </span>
+            <span className={`${styles.kontaktPomoc} ${styles.tekstKratko}`}>{racunFormatiran}</span>
+          </>
+        ) : (
+          <ProveriRucno />
+        )}
+      </div>
+      <span className={styles.redPregledaIznos}>
+        {stavka.mesecniIznosPara !== null ? (
+          `${formatNovacPuno(stavka.mesecniIznosPara, "RSD")}`
+        ) : (
+          <ProveriRucno />
+        )}
+      </span>
+    </div>
+  );
+}
+
+function EkranProvere({ pregled }: { pregled: Pregled }) {
+  const { parsedResult } = pregled;
+  const [greska, setGreska] = useState<string | null>(null);
+  const [uToku, setUToku] = useState(false);
+
+  const ukupnoPara = STAVKE_RESENJA.every((s) => parsedResult.stavke[s.vrsta].mesecniIznosPara !== null)
+    ? STAVKE_RESENJA.reduce((zbir, s) => zbir + (parsedResult.stavke[s.vrsta].mesecniIznosPara ?? 0), 0)
+    : null;
+
+  async function potvrdi() {
+    setUToku(true);
+    setGreska(null);
+    const rezultat = await potvrdiResenjeAction(pregled.uploadId);
+    // Uspeh preusmerava (redirect baca unutar akcije) - ovaj kod se tada ne izvršava.
+    if (!rezultat.ok) {
+      setGreska(rezultat.razlog);
+      setUToku(false);
+    }
+  }
+
+  return (
+    <div className={styles.sadrzaj}>
+      <Mrvice stavke={[{ naziv: "Porez i rokovi", href: "/porez" }, { naziv: "Proveri rešenje" }]} />
+      <div className={styles.zaglavlje}>
+        <h1 className={styles.naslov}>
+          <span className={styles.tekstPuno}>Proveri rešenje</span>
+          <span className={styles.tekstKratko}>Proveri šta sam pročitao</span>
+        </h1>
+        <p className={styles.opis}>Ako se nešto ne poklapa, ispravi pre čuvanja.</p>
+      </div>
+
+      <div className={styles.pregledKartica}>
+        <div className={styles.pregledZaglavlje}>
+          <span className={styles.pregledNaslov}>Šta sam pročitao</span>
+          {pregled.svePotpuno && (
+            <span className={styles.piluSveProsle}>
+              <IkonaKvacica size={12} />
+              Sve provere prošle
+            </span>
+          )}
+        </div>
+        <div>
+          {STAVKE_RESENJA.map((s, i) => (
+            <RedStavke key={s.vrsta} broj={i + 1} naziv={s.naziv} stavka={parsedResult.stavke[s.vrsta]} />
+          ))}
+        </div>
+        <div className={styles.ukupnoKartica}>
+          <span className={styles.ukupnoLabela}>Ukupno mesečno</span>
+          <span className={styles.ukupnoIznos}>
+            {ukupnoPara !== null ? formatNovacPuno(ukupnoPara, "RSD") : <ProveriRucno />}
+          </span>
+        </div>
+
+        {/* Upozorenje o zameni (DODATAK koji frejm nema, zadatak tačka 5) - samo tekst, bez novog elementa. */}
+        {pregled.vecPostojiZaGodinu && (
+          <p className={styles.upozorenjeZamena}>
+            Već imaš rešenje za {parsedResult.godina}. Ako sačuvaš, iznosi za tu godinu se zamenjuju. Plaćeni
+            meseci ostaju.
+          </p>
+        )}
+
+        {greska && (
+          <span className={styles.greska}>
+            <IkonaUpozorenje size={16} />
+            {greska}
+          </span>
+        )}
+
+        <div className={styles.dugmadPregled}>
+          {pregled.svePotpuno && (
+            <Button type="button" varijanta="primarno" disabled={uToku} onClick={() => void potvrdi()}>
+              {uToku ? "Čuvam..." : "Sve je tačno, sačuvaj"}
+            </Button>
+          )}
+          <Link
+            href={`/porez/unos?uploadId=${encodeURIComponent(pregled.uploadId)}`}
+            className={dugmeLinkKlase(pregled.svePotpuno ? "sekundarno" : "primarno")}
+          >
+            Ispravi iznose
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function DodajResenjeForm({
+  adresaZaPrijem,
+  pocetniPregled,
+}: {
+  adresaZaPrijem: string;
+  pocetniPregled: Pregled | null;
+}) {
+  const [stanje, setStanje] = useState<Stanje>(
+    pocetniPregled ? { tip: "provera", pregled: pocetniPregled } : { tip: "prazno" },
+  );
   const [prevlaci, setPrevlaci] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function posaljiFajl(fajl: File) {
-    setStanje({ tip: "ucitavanje", naziv: fajl.name });
+    setStanje({ tip: "ucitavanje", naziv: fajl.name, velicinaBajtova: fajl.size });
     const formData = new FormData();
     formData.set("fajl", fajl);
     const rezultat = await otpremiResenjeAction(formData);
     if (rezultat.ok) {
-      setStanje({ tip: "sacuvano", naziv: rezultat.fileName, velicinaBajtova: rezultat.sizeBytes });
+      setStanje({
+        tip: "provera",
+        pregled: {
+          uploadId: rezultat.uploadId,
+          fileName: rezultat.fileName,
+          parsedResult: rezultat.parsedResult,
+          svePotpuno: rezultat.svePotpuno,
+          vecPostojiZaGodinu: rezultat.vecPostojiZaGodinu,
+        },
+      });
     } else {
       setStanje({ tip: "greska", poruka: rezultat.razlog });
     }
@@ -93,6 +264,10 @@ export function DodajResenjeForm({ adresaZaPrijem }: { adresaZaPrijem: string })
     setPrevlaci(false);
     const fajl = e.dataTransfer.files?.[0];
     if (fajl) void posaljiFajl(fajl);
+  }
+
+  if (stanje.tip === "provera") {
+    return <EkranProvere pregled={stanje.pregled} />;
   }
 
   const prikazujeZonu = stanje.tip === "prazno" || stanje.tip === "greska";
@@ -152,22 +327,13 @@ export function DodajResenjeForm({ adresaZaPrijem }: { adresaZaPrijem: string })
               </span>
               <div className={styles.fajlInfo}>
                 <span className={styles.fajlNaziv}>{stanje.naziv}</span>
-                {stanje.tip === "sacuvano" && (
-                  <span className={styles.fajlVelicina}>{formatVelicinu(stanje.velicinaBajtova)}</span>
-                )}
+                <span className={styles.fajlVelicina}>{formatVelicinu(stanje.velicinaBajtova)}</span>
               </div>
             </div>
-            {stanje.tip === "ucitavanje" ? (
-              <span className={styles.fajlPoruka}>
-                <IkonaUcitavanje size={20} className={styles.spiner} />
-                Čitam iznose poreza i doprinosa...
-              </span>
-            ) : (
-              <>
-                <span className={styles.fajlPoruka}>Rešenje je pročitano.</span>
-                <span className={styles.fajlNapomena}>Provera stiže u sledećem koraku.</span>
-              </>
-            )}
+            <span className={styles.fajlPoruka}>
+              <IkonaUcitavanje size={20} className={styles.spiner} />
+              Čitam iznose poreza i doprinosa...
+            </span>
           </div>
         )}
 

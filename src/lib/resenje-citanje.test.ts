@@ -24,7 +24,7 @@ function odgovor(json: unknown, stopReason = "end_turn") {
   return { stop_reason: stopReason, content: [{ type: "text", text: JSON.stringify(json) }] };
 }
 
-const PRAZNA_STAVKA = { mesecniIznosTekst: null, racunPrimaoca: null, pozivNaBroj: null };
+const PRAZNA_STAVKA = { mesecniIznosTekst: null, racunPrimaoca: null, model: null, pozivNaBroj: null };
 function sveStavke(stavka: unknown) {
   return { porez: stavka, pio: stavka, zdravstveno: stavka, nezaposlenost: stavka };
 }
@@ -49,6 +49,7 @@ describe("procitajResenje", () => {
         stavke: sveStavke({
           mesecniIznosTekst: "4.950,00",
           racunPrimaoca: "310-1234567891211-86", // tačan primer iz NBS uputstva (racun-primaoca.ts)
+          model: null, // bez zasebnog polja za model (uobičajen slučaj na rešenju, ne na uplatnici)
           pozivNaBroj: "1234567", // ne počinje sa 97, samo format se provera
         }),
       }),
@@ -67,6 +68,55 @@ describe("procitajResenje", () => {
     }
   });
 
+  it("uplatnica sa ZASEBNIM poljem za model - model i poziv se spajaju u isti oblik kao ručni unos", async () => {
+    // Stvarne vrednosti sa uplatnice (zadatak): model 97 u SVOJOJ kućici, poziv odvojeno.
+    mockCreate.mockResolvedValue(
+      odgovor({
+        jeResenje: true,
+        godina: 2026,
+        pib: "123456789",
+        stavke: sveStavke({
+          mesecniIznosTekst: "4.950,00",
+          racunPrimaoca: "840-711122843-32",
+          model: "97",
+          pozivNaBroj: "2322690000007108682",
+        }),
+      }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    for (const stavka of Object.values(rezultat.rezultat.stavke)) {
+      expect(stavka.racunPrimaoca).toBe("84071112284332");
+      // Isti oblik kao ručni unos (TaxObligation.referenceNumber) - "<model> <poziv>".
+      expect(stavka.pozivNaBroj).toBe("97 2322690000007108682");
+      expect(stavka.trebaRucnuProveru).toBe(false);
+    }
+  });
+
+  it("uplatnica sa ZASEBNIM poljem za model - POGREŠAN kontrolni broj se odbija i obeležava", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({
+        jeResenje: true,
+        godina: 2026,
+        pib: "123456789",
+        stavke: sveStavke({
+          mesecniIznosTekst: "4.950,00",
+          racunPrimaoca: "840-711122843-32",
+          model: "97",
+          pozivNaBroj: "2322690000007108683", // tačan je ...682 - pogrešan kontrolni broj
+        }),
+      }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBeNull();
+    expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(true);
+  });
+
   it("jedno polje prazno - model vraća null umesto nagađanja, NE obeležava se kao greška", async () => {
     mockCreate.mockResolvedValue(
       odgovor({
@@ -74,7 +124,12 @@ describe("procitajResenje", () => {
         godina: 2026,
         pib: "123456789",
         stavke: {
-          porez: { mesecniIznosTekst: "4.950,00", racunPrimaoca: "310-1234567891211-86", pozivNaBroj: null },
+          porez: {
+            mesecniIznosTekst: "4.950,00",
+            racunPrimaoca: "310-1234567891211-86",
+            model: null,
+            pozivNaBroj: null,
+          },
           pio: PRAZNA_STAVKA,
           zdravstveno: PRAZNA_STAVKA,
           nezaposlenost: PRAZNA_STAVKA,
@@ -100,6 +155,7 @@ describe("procitajResenje", () => {
         stavke: sveStavke({
           mesecniIznosTekst: "4.950,00",
           racunPrimaoca: "310-1234567891211-87", // pogrešne kontrolne cifre (tačne su -86)
+          model: null,
           pozivNaBroj: null,
         }),
       }),
@@ -112,7 +168,7 @@ describe("procitajResenje", () => {
     expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(true);
   });
 
-  it("loš poziv na broj (model 97) - polje ostaje prazno i obeleženo za ručnu proveru", async () => {
+  it("loš poziv na broj, model UNUTAR istog teksta (bez zasebnog polja) - polje ostaje prazno i obeleženo", async () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
@@ -121,6 +177,7 @@ describe("procitajResenje", () => {
         stavke: sveStavke({
           mesecniIznosTekst: "4.950,00",
           racunPrimaoca: null,
+          model: null,
           pozivNaBroj: "97 2322690000007108683", // tačan primer je ...682 (racun-primaoca.ts)
         }),
       }),
@@ -131,6 +188,27 @@ describe("procitajResenje", () => {
     if (!rezultat.ok) return;
     expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBeNull();
     expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(true);
+  });
+
+  it("model slučajno dupliran i u pozivNaBroj - ne spaja se dvaput ('97 97...')", async () => {
+    mockCreate.mockResolvedValue(
+      odgovor({
+        jeResenje: true,
+        godina: 2026,
+        pib: "123456789",
+        stavke: sveStavke({
+          mesecniIznosTekst: "4.950,00",
+          racunPrimaoca: null,
+          model: "97",
+          pozivNaBroj: "97 2322690000007108682", // model je VEĆ deo ovog teksta
+        }),
+      }),
+    );
+
+    const rezultat = await procitajResenje(PDF, "application/pdf");
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBe("97 2322690000007108682");
   });
 
   it("dokument nije rešenje - jasna poruka, ne čita se dalje", async () => {

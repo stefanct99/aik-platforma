@@ -47,7 +47,7 @@ export type RezultatCitanja = { ok: true; rezultat: ProcitanoResenje } | { ok: f
 const STAVKA_SEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["mesecniIznosTekst", "racunPrimaoca", "pozivNaBroj"],
+  required: ["mesecniIznosTekst", "racunPrimaoca", "model", "pozivNaBroj"],
   properties: {
     mesecniIznosTekst: {
       type: ["string", "null"],
@@ -59,10 +59,19 @@ const STAVKA_SEMA = {
       description:
         "Broj računa primaoca za ovu uplatu, tačno kako je napisan (cifre, crtice, razmaci). null ako nije naveden ili se ne može sigurno pročitati.",
     },
+    // NIJE nullable (zadatak, "Schemas contains too many parameters with union types" - API ograničava
+    // broj nullable/union polja u šemi na 16; sa 4 stavke x 4 nullable polja + godina/pib bilo bi 18).
+    // Prazna niska "" (ne null) znači "nema posebnog polja za model" - "" je i inače FALSY u JS-u, isti
+    // tretman kao null u spojiModelIPoziv ispod.
+    model: {
+      type: "string",
+      description:
+        'Model poziva na broj - dvocifreni broj (npr. "97") koji je NEKAD napisan u SVOJOJ ZASEBNOJ kućici/polju, odvojeno od ostatka poziva na broj (uobičajeno na uplatnicama). Prazna niska "" ako NEMA posebnog polja za model (tada je ceo tekst, uključujući eventualni model, u pozivNaBroj).',
+    },
     pozivNaBroj: {
       type: ["string", "null"],
       description:
-        "Poziv na broj za ovu uplatu, tačno kako je napisan. null ako nije naveden ili se ne može sigurno pročitati.",
+        "Poziv na broj za ovu uplatu, tačno kako je napisan. Ako postoji ZASEBNO polje za model (vidi 'model'), ovde ide SAMO deo BEZ modela. Ako nema zasebnog polja za model, ovde ide CEO tekst poziva (model, ako postoji, je deo ovog teksta). null ako nije naveden ili se ne može sigurno pročitati.",
     },
   },
 };
@@ -100,7 +109,9 @@ const PROMPT_TEKST = `Ovo je dokument koji može biti rešenje Poreske uprave Re
 - jeResenje: da li je ovo zaista takvo rešenje.
 - godina: godina za koju je rešenje izdato.
 - pib: PIB naveden u rešenju.
-- stavke.porez / stavke.pio / stavke.zdravstveno / stavke.nezaposlenost: za SVAKU od ove četiri stavke (porez na prihod, PIO, zdravstveno osiguranje, osiguranje za slučaj nezaposlenosti) - mesečni iznos (mesecniIznosTekst), broj računa primaoca (racunPrimaoca) i poziv na broj (pozivNaBroj), tačno kako su napisani u rešenju.
+- stavke.porez / stavke.pio / stavke.zdravstveno / stavke.nezaposlenost: za SVAKU od ove četiri stavke (porez na prihod, PIO, zdravstveno osiguranje, osiguranje za slučaj nezaposlenosti) - mesečni iznos (mesecniIznosTekst), broj računa primaoca (racunPrimaoca), model poziva na broj (model) i poziv na broj (pozivNaBroj), tačno kako su napisani u rešenju.
+
+VAŽNO za poziv na broj: na nekim dokumentima (naročito uplatnicama) model (dvocifreni broj, npr. "97") je napisan u SVOJOJ ZASEBNOJ kućici/polju, odvojeno od ostatka poziva na broj - pažljivo proveri da li postoji takvo zasebno polje. Ako postoji, upiši ga u "model", a u "pozivNaBroj" upiši SAMO ostatak (bez modela). Ako NE postoji zasebno polje za model (ceo poziv na broj je napisan kao JEDAN tekst), upiši praznu nisku "" u "model" i upiši CEO tekst (uključujući eventualni model, ako je deo istog teksta) u "pozivNaBroj".
 
 NE izvlači JMBG, adresu, ime vlasnika, naziv firme ni bilo šta drugo osim navedenih polja.
 Ako neko polje ne možeš da pročitaš SIGURNO (nejasno, nedostaje, nerazumljivo), vrati null za to polje - NIKAD ne nagađaj i ne izmišljaj vrednost.
@@ -108,7 +119,12 @@ Ako dokument NIJE rešenje Poreske uprave o akontaciji poreza i doprinosa, posta
 
 // Sirov (neprovalidiran) oblik odgovora modela - PRIVATNO, nikad se ne izlaže van ove datoteke (zadatak:
 // "parsira se i validira pre bilo čega drugog").
-type SirovStavka = { mesecniIznosTekst: string | null; racunPrimaoca: string | null; pozivNaBroj: string | null };
+type SirovStavka = {
+  mesecniIznosTekst: string | null;
+  racunPrimaoca: string | null;
+  model: string | null;
+  pozivNaBroj: string | null;
+};
 type SirovOdgovor = {
   jeResenje: boolean;
   godina: number | null;
@@ -120,7 +136,9 @@ function jeSirovaStavka(x: unknown): x is SirovStavka {
   if (typeof x !== "object" || x === null) return false;
   const s = x as Record<string, unknown>;
   const jePoljeOk = (v: unknown) => v === null || typeof v === "string";
-  return jePoljeOk(s.mesecniIznosTekst) && jePoljeOk(s.racunPrimaoca) && jePoljeOk(s.pozivNaBroj);
+  return (
+    jePoljeOk(s.mesecniIznosTekst) && jePoljeOk(s.racunPrimaoca) && jePoljeOk(s.model) && jePoljeOk(s.pozivNaBroj)
+  );
 }
 
 // Runtime provera oblika - NE veruje se strukturiranom izlazu "na reč" (zadatak: "parsira se i validira
@@ -134,6 +152,20 @@ function jeSirovOdgovor(x: unknown): x is SirovOdgovor {
   if (typeof o.stavke !== "object" || o.stavke === null) return false;
   const stavke = o.stavke as Record<string, unknown>;
   return STAVKE_RESENJA.every((s) => jeSirovaStavka(stavke[s.vrsta]));
+}
+
+// Spaja model (ako postoji kao zasebno pročitano polje, npr. "97") i poziv na broj u ISTI oblik u kom
+// ih čuva ručna forma /porez/unos (TaxObligation.referenceNumber) - "<model> <poziv>" (npr.
+// "97 2322690000007108682"), jer validirajPozivNaBroj i napraviIpsQrPayload (porez-ips-qr.ts) očekuju
+// model i poziv ZAJEDNO u jednom tekstu. Odbrambeno: ako je model slučajno VEĆ deo pozivNaBroj (model
+// duplirao vrednost u oba polja), ne spaja se ponovo (izbegava npr. "97 97...").
+function spojiModelIPoziv(model: string | null, poziv: string | null): string | null {
+  if (!poziv) return null; // model bez ostatka poziva se ne čuva - nema šta da se validira/koristi.
+  if (!model) return poziv;
+  const modelCifre = model.replace(/\D/g, "");
+  const pozivCifre = poziv.replace(/\D/g, "");
+  if (modelCifre && pozivCifre.startsWith(modelCifre)) return poziv;
+  return `${model} ${poziv}`;
 }
 
 // Pročitana vrednost prolazi POSTOJEĆU validaciju (ista kao ručni unos) - ako ne prođe, polje ostaje
@@ -158,8 +190,9 @@ function obradiStavku(sirova: SirovStavka): StavkaCitanja {
   }
 
   let pozivNaBroj: string | null = null;
-  if (sirova.pozivNaBroj) {
-    const rezultat = validirajPozivNaBroj(sirova.pozivNaBroj);
+  const pozivCeo = spojiModelIPoziv(sirova.model, sirova.pozivNaBroj);
+  if (pozivCeo) {
+    const rezultat = validirajPozivNaBroj(pozivCeo);
     if (rezultat.ok && rezultat.vrednost !== "") pozivNaBroj = rezultat.vrednost;
     else trebaRucnuProveru = true;
   }

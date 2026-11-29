@@ -575,4 +575,24 @@ button.dugmeSacuvajQr {
   .trajniDugmad > * {
     width: 100%;
   }
+  /* Dugme kopiraj po polju (Račun/Poziv na broj) je vizuelno 16x16px - ispod preporučenog minimuma za
+     dodir (Korak 10d-2, isti obrazac kao .pilulaDodirljiva u Koraku 10c-2b). Izmereno uživo u
+     pregledaču na 375px (jedina stavka sa podacima u test okruženju - "Porez"): razmak između dugmeta
+     "Račun" i dugmeta "Poziv na broj" (ISTE stavke) je svega 19px, a od naziva stavke do prvog dugmeta
+     10.5px - zato PUNIH 44px VISINE nije moguće bez preklapanja (ni simetrično ni asimetrično: 2×9=18
+     staje u 19px razmak, ali 44px bi tražilo 2×14). Visina je zato najveća moguća BEZ preklapanja: po
+     9px gore/dole (16+9+9=34px), sa ~1px rezerve na deljenu zonu (18 od 19) i ~1.5px rezerve do naziva
+     stavke (9 od 10.5). Širina ide na puna 44px (zadatak, fallback): 8px levo (tačno do teksta vrednosti,
+     bez preklapanja) i 20px desno (do i malo preko ivice kartice - prazan prostor, ništa tu ne postoji). */
+  .kopirajPolje {
+    position: relative;
+  }
+  .kopirajPolje::after {
+    content: "";
+    position: absolute;
+    top: -9px;
+    bottom: -9px;
+    left: -8px;
+    right: -20px;
+  }
 }

@@ -356,6 +356,70 @@ test.describe("tab 'Trajni nalog u banci' (Korak 10d-1)", () => {
     expect(kutija!.height).toBeCloseTo(44, 0);
     expect(kutija!.width).toBeGreaterThan(300); // "puna širina" kartice na 375px, ne uska dugmad
   });
+
+  for (const tema of ["light", "dark"] as const) {
+    test(`${tema}/375px: dugmad kopiraj po polju - dodirna zona min 44px širine, bez preklapanja, klik van ikone kopira (Korak 10d-2)`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: tema });
+      await page.setViewportSize({ width: 375, height: 1600 });
+      await page.goto(`/porez/placanje/${mesec}`);
+      await page.getByRole("button", { name: "Trajni nalog" }).click();
+
+      const { skrol, klijent } = await page.evaluate(() => ({
+        skrol: document.documentElement.scrollWidth,
+        klijent: document.documentElement.clientWidth,
+      }));
+      expect(skrol).toBeLessThanOrEqual(klijent + 1);
+
+      // Stvarna dodirna zona = vidljivo dugme (16x16) prošireno nevidljivim ::after (isti obrazac kao
+      // .pilulaDodirljiva, Korak 10c-2b) - računa se iz computed style, ne pretpostavlja.
+      const zone = await page.evaluate(() => {
+        function hitBox(btn: Element) {
+          const r = btn.getBoundingClientRect();
+          const after = getComputedStyle(btn, "::after");
+          return {
+            top: r.top - Math.abs(parseFloat(after.top)),
+            bottom: r.bottom + Math.abs(parseFloat(after.bottom)),
+            left: r.left - Math.abs(parseFloat(after.left)),
+            right: r.right + Math.abs(parseFloat(after.right)),
+          };
+        }
+        return Array.from(document.querySelectorAll('button[class*="kopirajPolje"]')).map(hitBox);
+      });
+
+      expect(zone.length).toBeGreaterThanOrEqual(2); // "Porez" ima i Račun i Poziv na broj
+      for (const z of zone) {
+        expect(z.right - z.left).toBeGreaterThanOrEqual(44);
+      }
+      // Nijedan par proširenih zona se ne preklapa (ni susedna dugmad iste stavke, ni bilo koji drugi par).
+      for (let i = 0; i < zone.length; i++) {
+        for (let j = i + 1; j < zone.length; j++) {
+          const a = zone[i];
+          const b = zone[j];
+          const preklapaVertikalno = a.top < b.bottom && b.top < a.bottom;
+          const preklapaHorizontalno = a.left < b.right && b.left < a.right;
+          expect(preklapaVertikalno && preklapaHorizontalno).toBe(false);
+        }
+      }
+
+      // Klik VAN vidljive ikone (10px desno od nje), i dalje unutar proširene zone - stvarno kopira
+      // TAČNO vrednost poziva na broj (format kao na ekranu), ne nešto drugo.
+      const porezBlok = page.locator('[class*="trajniStavka"]', {
+        hasText: "Porez na prihod od samostalne delatnosti",
+      });
+      const pozivDugme = porezBlok
+        .locator('[class*="trajniPolje"]', { hasText: "Poziv na broj" })
+        .locator('button[class*="kopirajPolje"]');
+      const kutijaDugmeta = await pozivDugme.boundingBox();
+      await page.mouse.click(
+        kutijaDugmeta!.x + kutijaDugmeta!.width + 10,
+        kutijaDugmeta!.y + kutijaDugmeta!.height / 2,
+      );
+      const sadrzajKlipborda = await page.evaluate(() => navigator.clipboard.readText());
+      expect(sadrzajKlipborda).toBe("97 11-2026-0481");
+    });
+  }
 });
 
 test.describe("responsivnost i vizuelne provere (sveže rešenje, ništa plaćeno)", () => {

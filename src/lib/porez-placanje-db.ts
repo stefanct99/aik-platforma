@@ -28,10 +28,12 @@ export type PodaciPlacanja = {
 
 const SAMO_GODINA_MESEC = /^(\d{4})-(0[1-9]|1[0-2])$/;
 
-// Čita podatke za ekran plaćanja - null znači "nema šta da se prikaže" (neispravan format, nema rešenja,
-// mesec je VEĆ u celini plaćen) - page.tsx na null vraća korisnika na /porez (zadatak: "proveri da je
-// mesec među mesecima za plaćanje... inače 404 ili povratak na /porez" - biran je povratak, jednoobrazno
-// za sve ove slučajeve, umesto mešanja 404 i redirect-a).
+// Čita podatke za ekran plaćanja - null znači "nema šta da se prikaže" (neispravan format meseca, nema
+// rešenja za tu godinu, ili rešenju nedostaje neka stavka - odbrambeno) - page.tsx na null vraća
+// korisnika na /porez. Mesec KOJI JE VEĆ U CELINI PLAĆEN i dalje vraća podatke normalno (Korak 10c-2
+// popravka) - ekran mora da radi i tada, da se pogrešno označena uplata može poništiti direktno sa ove
+// rute (/porez karticu "Sledeća uplata" posle toga ne vodi ovamo - nema novog ulaza, samo ruta mora da
+// radi kad se otvori direktno, zadatak).
 export async function getPodaciZaPlacanje(
   userId: string,
   mesec: string,
@@ -77,7 +79,6 @@ export async function getPodaciZaPlacanje(
   }
 
   const brojPlacenih = stavke.filter((s) => s.placeno).length;
-  if (brojPlacenih === stavke.length) return null; // mesec je već plaćen u celini - nema šta da se plati
 
   return {
     mesec,

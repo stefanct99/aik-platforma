@@ -17,9 +17,9 @@ export default async function PlacanjePage({
   const { mesec } = await params;
   const danas = new Date();
   const podaci = await getPodaciZaPlacanje(session.user.id, mesec, danas);
-  // Neispravan format meseca, nema rešenja, obaveza nedostaje ili je mesec već plaćen u celini (zadatak:
-  // "proveri da je mesec među mesecima za plaćanje... inače 404 ili povratak na /porez" - biran povratak,
-  // jednoobrazno za sve ove slučajeve).
+  // Neispravan format meseca, nema rešenja za tu godinu ili obaveza nedostaje - povratak na /porez.
+  // Mesec koji je VEĆ U CELINI PLAĆEN se i dalje prikazuje normalno (Korak 10c-2 popravka) - ekran mora
+  // da radi i tad, da se pogrešno označena uplata može poništiti.
   if (!podaci) redirect("/porez");
 
   return <PlacanjeMeseca mesec={mesec} podaci={podaci} />;

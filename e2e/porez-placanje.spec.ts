@@ -132,7 +132,7 @@ test.describe("ekran plaćanja (rešenje sa mešovitim računom/pozivom na broj)
     await expect(page.getByText(/^Plaćeno \d od 4 uplate$/)).toHaveCount(0);
   });
 
-  test("posle 4. plaćene stavke, 'Sledeća uplata' na /porez prelazi na sledeći mesec", async ({
+  test("posle 4. plaćene stavke, ekran OSTAJE otvoren (Korak 10c-2 popravka) i /porez prelazi na sledeći mesec", async ({
     page,
   }) => {
     const mesecBroj = Number(mesec.slice(5, 7));
@@ -145,14 +145,47 @@ test.describe("ekran plaćanja (rešenje sa mešovitim računom/pozivom na broj)
     await page.goto(`/porez/placanje/${mesec}`);
     await dugmeOznaciPlaceno(kartica(page, "Porez na prihod od samostalne delatnosti")).click();
 
-    // Mesec je sad plaćen u celini - getPodaciZaPlacanje vraća null, page.tsx vraća na /porez.
-    await expect(page).toHaveURL(/\/porez$/);
+    // Mesec je sad plaćen u celini, ALI ekran ostaje otvoren (ne 'porez' redirect) - mora moći da se
+    // poništi pogrešno označena uplata direktno odavde (zadatak, popravka).
+    await expect(page).toHaveURL(new RegExp(`/porez/placanje/${mesec}$`));
+    await expect(page.getByText("Plaćeno 4 od 4 uplate")).toBeVisible();
+    await expect(
+      kartica(page, "Porez na prihod od samostalne delatnosti").getByText("Neplaćeno"),
+    ).toHaveCount(0);
+
+    // /porez (posebna navigacija) i dalje ispravno prelazi na sledeći mesec.
+    await page.goto("/porez");
     const sledeciKljuc = sledeciMeseciZaPlacanje(new Date(), (k) => k === mesec, 1)[0];
     // Isti naziv meseca se javlja i u "Sledeća uplata" i kao prvi red u "Rokovi" (zadatak/frejm PorH) -
     // .first() dovoljno, ovde se proverava da se PRIKAZUJE, ne na kojem od ta dva mesta.
     await expect(
       page.getByText(`Akontacija za ${nazivMesecaUsluge(sledeciKljuc)}`).first(),
     ).toBeVisible();
+  });
+
+  test("poništi jednu stavku iz meseca koji je VEĆ U CELINI PLAĆEN - ekran radi, /porez se vraća na taj mesec", async ({
+    page,
+  }) => {
+    // Oslanja se na stanje koje je OSTAVIO prethodni test (serial mode, isti opisni blok) - "mesec" je
+    // već plaćen u celini (4/4) na kraju tog testa. Ponovno markiranje ovde bi palo na jedinstvenom
+    // (obligationId, year, month) paru.
+
+    // Otvaranje rute DIREKTNO (ne klikom na "Plati" - zadatak eksplicitno kaže da za sada nema novog
+    // ulaza na ovaj ekran za već plaćen mesec) - mora da radi, ne sme da preusmeri na /porez.
+    await page.goto(`/porez/placanje/${mesec}`);
+    await expect(page).toHaveURL(new RegExp(`/porez/placanje/${mesec}$`));
+    await expect(page.getByText("Plaćeno 4 od 4 uplate")).toBeVisible();
+
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    await expect(dugmeOznaciPlaceno(porez)).toHaveText("Poništi");
+    await dugmeOznaciPlaceno(porez).click();
+
+    await expect(page.getByText("Plaćeno 3 od 4 uplate")).toBeVisible();
+    await expect(pilula(porez)).toHaveText("Neplaćeno");
+
+    // /porez opet prikazuje OVAJ mesec kao "Sledeća uplata" (nije više u celini plaćen, a najraniji je).
+    await page.goto("/porez");
+    await expect(page.getByText(`Akontacija za ${nazivMesecaUsluge(mesec)}`).first()).toBeVisible();
   });
 });
 

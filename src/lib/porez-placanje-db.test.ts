@@ -136,14 +136,24 @@ describe("oznaciStavkuPlacenom / ponistiStavkuPlacenu", () => {
     expect(konacno!.brojPlacenih).toBe(0);
   });
 
-  it("kad su SVE 4 stavke plaćene, getPodaciZaPlacanje vraća null (mesec je plaćen u celini)", async () => {
+  it("kad su SVE 4 stavke plaćene, ekran i dalje radi normalno (Korak 10c-2 popravka - ne redirect)", async () => {
     const { korisnik, resenje, godina } = await napraviKorisnikaSaFirmomIResenjem(
       "Placanje Test Firma 4",
     );
     for (const o of resenje.obligations) {
       await oznaciStavkuPlacenom(korisnik.id, o.id, godina, 11);
     }
-    expect(await getPodaciZaPlacanje(korisnik.id, `${godina}-11`, new Date(godina, 10, 20))).toBeNull();
+    const podaci = await getPodaciZaPlacanje(korisnik.id, `${godina}-11`, new Date(godina, 10, 20));
+    expect(podaci).not.toBeNull();
+    expect(podaci!.brojPlacenih).toBe(4);
+    expect(podaci!.stavke.every((s) => s.placeno)).toBe(true);
+
+    // Poništavanje JEDNE stavke iz potpuno plaćenog meseca vraća mesec u "nije u celini plaćeno".
+    const porezObligacija = resenje.obligations.find((o) => o.kind === "porez")!;
+    await ponistiStavkuPlacenu(korisnik.id, porezObligacija.id, godina, 11);
+    const posle = await getPodaciZaPlacanje(korisnik.id, `${godina}-11`, new Date(godina, 10, 20));
+    expect(posle!.brojPlacenih).toBe(3);
+    expect(posle!.stavke.find((s) => s.vrsta === "porez")!.placeno).toBe(false);
   });
 
   it("izolacija: korisnik A ne može da označi obavezu korisnika B kao plaćenu", async () => {

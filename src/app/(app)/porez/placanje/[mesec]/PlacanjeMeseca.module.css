@@ -312,4 +312,26 @@
   button.dugmeOznaciPlaceno {
     display: none;
   }
+  /* "Ukupno za <mesec>" je bila desno-ravnata (flex-end) unutar sopstvenog bloka, pa je labela (kraći
+     tekst) ispadala uvučena udesno u odnosu na iznos ispod nje (Korak 10c-2b, popravka #1) - na telefonu
+     ceo blok ide levo, u istoj liniji kao iznos i ostali sadržaj kartice. */
+  .ukupnoBlok {
+    align-items: flex-start;
+  }
+  /* Pilula je na telefonu jedina kontrola za (de)markiranje plaćenog, ali je vizuelno visoka samo 22px -
+     ispod preporučenog minimuma za dodir (Korak 10c-2b, popravka #2). Izgled i raspored ostaju nepromenjeni
+     - dodirna površina se širi NEVIDLJIVIM ::after (position:absolute, van protoka), 13px gore (ima 16px
+     razmaka do vrha kartice) i 9px dole (ima 12px razmaka - .kartica gap - do .redDetalja), 22+13+9=44px,
+     bez preklapanja sa nazivom stavke (širina ostaje ista, left:0/right:0) ili sa sadržajem ispod. */
+  .pilulaDodirljiva {
+    position: relative;
+  }
+  .pilulaDodirljiva::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -13px;
+    bottom: -9px;
+  }
 }

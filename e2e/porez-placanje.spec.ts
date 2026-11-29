@@ -213,6 +213,53 @@ test.describe("responsivnost i vizuelne provere (sveže rešenje, ništa plaćen
     });
   }
 
+  test("375px: 'Ukupno za' poravnato uz levu ivicu iznosa; dodirni cilj pilule min 44px bez preklapanja (Korak 10c-2b)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 1200 });
+    await page.goto(`/porez/placanje/${mesec}`);
+
+    const rezultat = await page.evaluate(() => {
+      const labela = document.querySelector<HTMLElement>('[class*="ukupnoLabela"]')!;
+      const iznos = document.querySelector<HTMLElement>('[class*="ukupnoIznos"]')!;
+      const poravnanje = Math.abs(
+        labela.getBoundingClientRect().left - iznos.getBoundingClientRect().left,
+      );
+
+      const pilule = Array.from(
+        document.querySelectorAll<HTMLElement>('button[class*="pilulaDodirljiva"]'),
+      );
+      const dodir = pilule.map((p) => {
+        const r = p.getBoundingClientRect();
+        const posle = getComputedStyle(p, "::after");
+        const gore = r.top + parseFloat(posle.top);
+        const dole = r.bottom - parseFloat(posle.bottom);
+        const kartica = p.closest('[class$="__kartica"]')!;
+        const karticaTop = kartica.getBoundingClientRect().top;
+        const redDetalja = kartica.querySelector<HTMLElement>('[class*="redDetalja"]')!;
+        const redDetaljaTop = redDetalja.getBoundingClientRect().top;
+        return {
+          visina: dole - gore,
+          preklapaGore: gore < karticaTop,
+          preklapaDole: dole > redDetaljaTop,
+        };
+      });
+
+      return { poravnanje, dodir };
+    });
+
+    // Labela i iznos u istoj vertikali (popravka #1) - tolerancija 1px za zaokruživanje.
+    expect(rezultat.poravnanje).toBeLessThanOrEqual(1);
+    // Dodirni cilj svake pilule bar 44px visok, bez preklapanja sa ivicom kartice iznad ili
+    // redom sa iznosom/računom ispod (popravka #2 - nevidljivo prošireno ::after).
+    expect(rezultat.dodir.length).toBeGreaterThan(0);
+    for (const d of rezultat.dodir) {
+      expect(d.visina).toBeGreaterThanOrEqual(44);
+      expect(d.preklapaGore).toBe(false);
+      expect(d.preklapaDole).toBe(false);
+    }
+  });
+
   const SIRINE = [1280, 1440, 1920, 2560];
   for (const tema of ["light", "dark"] as const) {
     for (const sirina of SIRINE) {

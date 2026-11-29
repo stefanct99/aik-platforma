@@ -11,7 +11,8 @@ import {
   nadjiNepotvrdjenUpload,
   oznaciUploadPotvrdjenim,
   potvrdiProcitanoResenje,
-  ucitajPregledZaPotvrdu,
+  ucitajStanjeDodajResenje,
+  zatvoriPogresnuFirmu,
 } from "./resenje-potvrda-db";
 import type { ProcitanoResenje, StavkaCitanja } from "./resenje-citanje";
 
@@ -89,17 +90,29 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: napravljeniKorisnici } } });
 });
 
+const PIB_FIRME_TEST = "999999999"; // bilo koja NE-null vrednost - jePregledPotpun ne poredi PIB-ove (to
+// je već odlučeno pre ovoga, resenje-citanje-db.ts), samo proverava da su OBA prisutna (Korak 10e-4).
+
 describe("jePregledPotpun", () => {
-  it("potpun pregled (sve 4 stavke + godina) je potpun", () => {
-    expect(jePregledPotpun(POTPUN_PREGLED)).toBe(true);
+  it("potpun pregled (sve 4 stavke + godina + oba PIB-a) je potpun", () => {
+    expect(jePregledPotpun(POTPUN_PREGLED, PIB_FIRME_TEST)).toBe(true);
   });
-  it("godina null nije potpun (zadatak tačka 6)", () => {
-    expect(jePregledPotpun({ ...POTPUN_PREGLED, godina: null })).toBe(false);
+  it("godina null nije potpun (zadatak 10e-3 tačka 6)", () => {
+    expect(jePregledPotpun({ ...POTPUN_PREGLED, godina: null }, PIB_FIRME_TEST)).toBe(false);
   });
   it("jedna prazna stavka nije potpun", () => {
-    expect(jePregledPotpun({ ...POTPUN_PREGLED, stavke: { ...POTPUN_PREGLED.stavke, pio: PRAZNA_STAVKA } })).toBe(
-      false,
-    );
+    expect(
+      jePregledPotpun(
+        { ...POTPUN_PREGLED, stavke: { ...POTPUN_PREGLED.stavke, pio: PRAZNA_STAVKA } },
+        PIB_FIRME_TEST,
+      ),
+    ).toBe(false);
+  });
+  it("PIB na rešenju nije pročitan - nepotpun, NIJE greška (zadatak 10e-4 tačka 2)", () => {
+    expect(jePregledPotpun({ ...POTPUN_PREGLED, pib: null }, PIB_FIRME_TEST)).toBe(false);
+  });
+  it("PIB firme nije postavljen - nepotpun (zadatak 10e-4 tačka 2)", () => {
+    expect(jePregledPotpun(POTPUN_PREGLED, null)).toBe(false);
   });
 });
 
@@ -180,6 +193,11 @@ describe("potvrdiProcitanoResenje", () => {
     expect(netaknut.status).toBe("procitano"); // NIJE obrisan fajl, NIJE markiran potvrđenim
   });
 
+  // "PIB firme nije postavljen" (server-side gate) je testirano integraciono u
+  // resenje-citanje-db.test.ts (gde je i otkriveno/upisano) i čisto u jePregledPotpun testovima iznad -
+  // namerno NE dupliramo ovde isti scenario sa fiksnim pib:"" (Business.pib je @unique - dva fajla koja
+  // oba prave red sa istim pib:"" mogu da se sudare kad vitest pokreće fajlove paralelno).
+
   it("odbija već potvrđen upload (ne dozvoljava dvostruku potvrdu)", async () => {
     const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Potvrda Test Firma 4");
     const upload = await napraviUpload(biznis.id, POTPUN_PREGLED);
@@ -222,16 +240,18 @@ describe("potvrdiProcitanoResenje", () => {
   });
 });
 
-describe("ucitajPregledZaPotvrdu", () => {
-  it("vraća poslednji nepotvrđen pročitan upload (osvežavanje stranice)", async () => {
+describe("ucitajStanjeDodajResenje", () => {
+  it("vraća poslednji nepotvrđen pročitan upload (osvežavanje stranice, Rez4c)", async () => {
     const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Test Firma 1");
     const upload = await napraviUpload(biznis.id, POTPUN_PREGLED);
 
-    const pregled = await ucitajPregledZaPotvrdu(korisnik.id);
-    expect(pregled?.uploadId).toBe(upload.id);
-    expect(pregled?.fileName).toBe("Resenje_2026.pdf");
-    expect(pregled?.svePotpuno).toBe(true);
-    expect(pregled?.vecPostojiZaGodinu).toBe(false);
+    const stanje = await ucitajStanjeDodajResenje(korisnik.id);
+    expect(stanje?.tip).toBe("provera");
+    if (stanje?.tip !== "provera") return;
+    expect(stanje.pregled.uploadId).toBe(upload.id);
+    expect(stanje.pregled.fileName).toBe("Resenje_2026.pdf");
+    expect(stanje.pregled.svePotpuno).toBe(true);
+    expect(stanje.pregled.vecPostojiZaGodinu).toBe(false);
   });
 
   it("vecPostojiZaGodinu je true kad firma već ima rešenje za pročitanu godinu", async () => {
@@ -239,28 +259,117 @@ describe("ucitajPregledZaPotvrdu", () => {
     await prisma.taxDecision.create({ data: { businessId: biznis.id, year: 2026, source: "rucno" } });
     await napraviUpload(biznis.id, POTPUN_PREGLED);
 
-    const pregled = await ucitajPregledZaPotvrdu(korisnik.id);
-    expect(pregled?.vecPostojiZaGodinu).toBe(true);
+    const stanje = await ucitajStanjeDodajResenje(korisnik.id);
+    expect(stanje?.tip === "provera" && stanje.pregled.vecPostojiZaGodinu).toBe(true);
   });
 
   it("svePotpuno je false kad je nešto obeleženo/prazno", async () => {
     const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Test Firma 3");
     await napraviUpload(biznis.id, { ...POTPUN_PREGLED, godina: null });
 
-    const pregled = await ucitajPregledZaPotvrdu(korisnik.id);
-    expect(pregled?.svePotpuno).toBe(false);
+    const stanje = await ucitajStanjeDodajResenje(korisnik.id);
+    expect(stanje?.tip === "provera" && stanje.pregled.svePotpuno).toBe(false);
   });
 
   it("vraća null kad nema nepotvrđenog pročitanog uploada", async () => {
     const { korisnik } = await napraviKorisnikaSaFirmom("Pregled Test Firma 4");
-    expect(await ucitajPregledZaPotvrdu(korisnik.id)).toBeNull();
+    expect(await ucitajStanjeDodajResenje(korisnik.id)).toBeNull();
   });
 
   it("vraća null posle potvrde (upload nije više 'procitano')", async () => {
     const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Test Firma 5");
     const upload = await napraviUpload(biznis.id, POTPUN_PREGLED);
     await potvrdiProcitanoResenje(korisnik.id, upload.id);
-    expect(await ucitajPregledZaPotvrdu(korisnik.id)).toBeNull();
+    expect(await ucitajStanjeDodajResenje(korisnik.id)).toBeNull();
+  });
+
+  it("vraća 'pogresna_firma' (Rez5) sa oba PIB-a kad je upload tog statusa", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Test Firma 6");
+    const storageKey = await fileStorage.save(Buffer.from("%PDF-1.4\n"), ".pdf");
+    const upload = await prisma.taxDocumentUpload.create({
+      data: {
+        businessId: biznis.id,
+        storageKey,
+        fileName: "resenje.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 10,
+        status: "pogresna_firma",
+        pibNaResenju: "111111111",
+        pibFirme: "222222222",
+      },
+    });
+    const stanje = await ucitajStanjeDodajResenje(korisnik.id);
+    expect(stanje).toEqual({
+      tip: "pogresna_firma",
+      uploadId: upload.id,
+      pibNaResenju: "111111111",
+      pibFirme: "222222222",
+    });
+    await fileStorage.delete(storageKey);
+  });
+
+  it("vraća null kad je upload 'zatvoreno' (posle 'Učitaj drugo rešenje')", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Test Firma 7");
+    const storageKey = await fileStorage.save(Buffer.from("%PDF-1.4\n"), ".pdf");
+    await prisma.taxDocumentUpload.create({
+      data: {
+        businessId: biznis.id,
+        storageKey,
+        fileName: "resenje.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 10,
+        status: "zatvoreno",
+        pibNaResenju: "111111111",
+        pibFirme: "222222222",
+      },
+    });
+    expect(await ucitajStanjeDodajResenje(korisnik.id)).toBeNull();
+    await fileStorage.delete(storageKey);
+  });
+});
+
+describe("zatvoriPogresnuFirmu", () => {
+  it("menja status u 'zatvoreno' SAMO za sopstveni upload", async () => {
+    const a = await napraviKorisnikaSaFirmom("Zatvori Firma A");
+    const b = await napraviKorisnikaSaFirmom("Zatvori Firma B");
+    const storageKeyA = await fileStorage.save(Buffer.from("%PDF-1.4\n"), ".pdf");
+    const storageKeyB = await fileStorage.save(Buffer.from("%PDF-1.4\n"), ".pdf");
+    const uploadA = await prisma.taxDocumentUpload.create({
+      data: {
+        businessId: a.biznis.id,
+        storageKey: storageKeyA,
+        fileName: "a.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 10,
+        status: "pogresna_firma",
+        pibNaResenju: "111111111",
+        pibFirme: "222222222",
+      },
+    });
+    const uploadB = await prisma.taxDocumentUpload.create({
+      data: {
+        businessId: b.biznis.id,
+        storageKey: storageKeyB,
+        fileName: "b.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 10,
+        status: "pogresna_firma",
+        pibNaResenju: "333333333",
+        pibFirme: "444444444",
+      },
+    });
+
+    // Korisnik A pokušava da zatvori upload korisnika B preko tuđeg id-a - nema efekta.
+    await zatvoriPogresnuFirmu(a.korisnik.id, uploadB.id);
+    const bNetaknut = await prisma.taxDocumentUpload.findUniqueOrThrow({ where: { id: uploadB.id } });
+    expect(bNetaknut.status).toBe("pogresna_firma");
+
+    await zatvoriPogresnuFirmu(a.korisnik.id, uploadA.id);
+    const aZatvoren = await prisma.taxDocumentUpload.findUniqueOrThrow({ where: { id: uploadA.id } });
+    expect(aZatvoren.status).toBe("zatvoreno");
+
+    await fileStorage.delete(storageKeyA);
+    await fileStorage.delete(storageKeyB);
   });
 });
 

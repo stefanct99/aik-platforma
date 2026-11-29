@@ -10,15 +10,17 @@ import { prisma } from "./prisma";
 import { fileStorage } from "./file-storage";
 import { otpremiResenje } from "./tax-document-upload-db";
 import { procitajResenje, type ProcitanoResenje } from "./resenje-citanje";
-import { ucitajPregledZaPotvrdu } from "./resenje-potvrda-db";
+import { sastaviPregled } from "./resenje-potvrda-db";
 
 export const NAJVISE_CITANJA_DNEVNO = 5;
 
 // Korak 10e-3: nakon čitanja klijentu treba i pregled za ekran provere (Rez4c), ne samo potvrda uploada -
-// isti oblik koji koristi i ucitajPregledZaPotvrdu (resenje-potvrda-db.ts) za slučaj osvežavanja stranice.
+// isti oblik koji gradi i sastaviPregled (resenje-potvrda-db.ts) za slučaj osvežavanja stranice.
+// Korak 10e-4: ako se pročitani PIB ne poklapa sa PIB-om firme, ide se na Rez5 ("pogresna_firma") umesto
+// na Rez4c - ovaj ishod se vraća ODMAH (bez čekanja na osvežavanje stranice).
 export type RezultatOtpremanjaICitanja =
   | {
-      ok: true;
+      tip: "procitano";
       uploadId: string;
       fileName: string;
       sizeBytes: number;
@@ -26,7 +28,8 @@ export type RezultatOtpremanjaICitanja =
       svePotpuno: boolean;
       vecPostojiZaGodinu: boolean;
     }
-  | { ok: false; razlog: string };
+  | { tip: "pogresna_firma"; uploadId: string; pibNaResenju: string; pibFirme: string }
+  | { tip: "greska"; razlog: string };
 
 function pocetakDanasnjegDana(): Date {
   const danas = new Date();
@@ -37,10 +40,28 @@ async function brojCitanjaDanas(businessId: string): Promise<number> {
   return prisma.taxDocumentUpload.count({
     where: {
       businessId,
-      status: { in: ["procitano", "greska_citanja"] },
+      // "pogresna_firma" (Korak 10e-4) TAKOĐE računa kao potrošeno čitanje (zadatak tačka 4) - model je
+      // pozvan i platio se bez obzira na ishod poređenja PIB-a.
+      status: { in: ["procitano", "greska_citanja", "pogresna_firma"] },
       createdAt: { gte: pocetakDanasnjegDana() },
     },
   });
+}
+
+// Samo cifre - isti princip kao normalizujRacunPrimaoca (racun-primaoca.ts), ali namerno odvojena
+// funkcija (PIB nema veze sa računima/pozivom na broj, ne treba im deliti modul zbog slučajne sličnosti).
+function normalizujPib(pib: string): string {
+  return pib.replace(/\D/g, "");
+}
+
+// true SAMO kad su OBA PIB-a stvarno pročitana/postavljena i njihove cifre se RAZLIKUJU (zadatak tačka
+// 2: nedostajući PIB na BILO KOJOJ strani NIJE neslaganje, samo "nepotvrđeno" - to ostaje na Rez4c).
+function jePibNeuskladjen(procitanPib: string | null, businessPib: string | null): boolean {
+  if (!procitanPib || !businessPib) return false;
+  const a = normalizujPib(procitanPib);
+  const b = normalizujPib(businessPib);
+  if (!a || !b) return false;
+  return a !== b;
 }
 
 export async function otpremiIProcitajResenje(
@@ -48,46 +69,66 @@ export async function otpremiIProcitajResenje(
   fajl: { ime: string; velicina: number; bajtovi: Buffer },
 ): Promise<RezultatOtpremanjaICitanja> {
   const biznis = await getBusinessForUser(userId);
-  if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
+  if (!biznis) return { tip: "greska", razlog: "Firma ne postoji." };
 
   if ((await brojCitanjaDanas(biznis.id)) >= NAJVISE_CITANJA_DNEVNO) {
     return {
-      ok: false,
+      tip: "greska",
       razlog: `Dostigao si dnevni limit od ${NAJVISE_CITANJA_DNEVNO} AI čitanja rešenja. Pokušaj ponovo sutra, ili unesi iznose ručno.`,
     };
   }
 
   const otpremljeno = await otpremiResenje(userId, fajl);
-  if (!otpremljeno.ok) return otpremljeno;
+  if (!otpremljeno.ok) return { tip: "greska", razlog: otpremljeno.razlog };
 
   const upload = await prisma.taxDocumentUpload.findUnique({ where: { id: otpremljeno.uploadId } });
-  if (!upload) return { ok: false, razlog: "Rešenje nije moglo da se učita." }; // ne treba da se desi
+  if (!upload) return { tip: "greska", razlog: "Rešenje nije moglo da se učita." }; // ne treba da se desi
 
   const procitano = await procitajResenje(await fileStorage.read(upload.storageKey), upload.mimeType);
 
-  if (procitano.ok) {
+  if (!procitano.ok) {
     await prisma.taxDocumentUpload.update({
       where: { id: upload.id },
-      data: { status: "procitano", parsedResult: procitano.rezultat },
+      data: { status: "greska_citanja" },
     });
-    // Korak 10e-3: isti pregled kao osvežavanje stranice (ucitajPregledZaPotvrdu) - jedan izvor istine za
-    // "da li je sve pročitano"/"već postoji rešenje za tu godinu", ne duplirana logika ovde.
-    const pregled = await ucitajPregledZaPotvrdu(userId);
-    if (!pregled) return { ok: false, razlog: "Rešenje nije moglo da se učita." }; // ne treba da se desi
+    return { tip: "greska", razlog: procitano.razlog };
+  }
+
+  // Korak 10e-4: poređenje PIB-a PRE nego što se bilo šta trajno upiše/ponudi za čuvanje. Nepoklapanje -
+  // fajl i pročitane vrednosti se ODMAH brišu (ostaju samo dva PIB-a, za Rez5), nikad status "procitano".
+  if (jePibNeuskladjen(procitano.rezultat.pib, biznis.pib)) {
+    await fileStorage.delete(upload.storageKey);
+    await prisma.taxDocumentUpload.update({
+      where: { id: upload.id },
+      // parsedResult NIKAD nije upisan pre ovoga (status je bio "ucitano") - ostaje null bez dodatne
+      // izmene (zadatak: "sve pročitane vrednosti" se brišu/ne upisuju, ne čuvaju se ni privremeno).
+      data: {
+        status: "pogresna_firma",
+        pibNaResenju: procitano.rezultat.pib,
+        pibFirme: biznis.pib,
+      },
+    });
     return {
-      ok: true,
-      uploadId: pregled.uploadId,
-      fileName: pregled.fileName,
-      sizeBytes: otpremljeno.sizeBytes,
-      parsedResult: pregled.parsedResult,
-      svePotpuno: pregled.svePotpuno,
-      vecPostojiZaGodinu: pregled.vecPostojiZaGodinu,
+      tip: "pogresna_firma",
+      uploadId: upload.id,
+      pibNaResenju: procitano.rezultat.pib as string,
+      pibFirme: biznis.pib,
     };
   }
 
   await prisma.taxDocumentUpload.update({
     where: { id: upload.id },
-    data: { status: "greska_citanja" },
+    data: { status: "procitano", parsedResult: procitano.rezultat },
   });
-  return { ok: false, razlog: procitano.razlog };
+  const pregled = await sastaviPregled(userId, upload.id);
+  if (!pregled) return { tip: "greska", razlog: "Rešenje nije moglo da se učita." }; // ne treba da se desi
+  return {
+    tip: "procitano",
+    uploadId: pregled.uploadId,
+    fileName: pregled.fileName,
+    sizeBytes: otpremljeno.sizeBytes,
+    parsedResult: pregled.parsedResult,
+    svePotpuno: pregled.svePotpuno,
+    vecPostojiZaGodinu: pregled.vecPostojiZaGodinu,
+  };
 }

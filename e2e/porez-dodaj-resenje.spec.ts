@@ -16,6 +16,8 @@ let laznoPdfPath: string;
 let velikoPdfPath: string;
 let nijeResenjePath: string;
 let greskaServisaPath: string;
+let pogresnaFirmaPath: string;
+let bezPibaPath: string;
 
 test.beforeAll(() => {
   e2eDb("delete-tax-document-uploads");
@@ -45,6 +47,12 @@ test.beforeAll(() => {
 
   greskaServisaPath = path.join(dir, "resenje-greska-servisa.pdf");
   writeFileSync(greskaServisaPath, Buffer.from("%PDF-1.4\nE2E_FAKE_GRESKA_SERVISA\n%%EOF"));
+
+  pogresnaFirmaPath = path.join(dir, "tudje-resenje.pdf");
+  writeFileSync(pogresnaFirmaPath, Buffer.from("%PDF-1.4\nE2E_FAKE_POGRESNA_FIRMA\n%%EOF"));
+
+  bezPibaPath = path.join(dir, "resenje-bez-piba.pdf");
+  writeFileSync(bezPibaPath, Buffer.from("%PDF-1.4\nE2E_FAKE_BEZ_PIBA\n%%EOF"));
 });
 
 test.afterAll(() => {
@@ -294,5 +302,98 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
         "Već imaš rešenje za 2028. Ako sačuvaš, iznosi za tu godinu se zamenjuju. Plaćeni meseci ostaju.",
       ),
     ).toBeVisible();
+  });
+});
+
+// Poređenje PIB-a (Korak 10e-4, frejm Rez5/PhRez5). Lažni servis podrazumevano vraća ISTI PIB kao "E2E
+// Probna Firma" (123456789, scripts/e2e-seed.ts) - markeri biraju drugačije ponašanje, videti
+// lazniRezultatCitanja (resenje-citanje.ts).
+test.describe("Korak 10e-4: poređenje PIB-a", () => {
+  test("PIB se poklapa - ponaša se kao do sada (Rez4c, status 'procitano')", async ({ page }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+
+    const upload = e2eDb("get-latest-tax-document-upload");
+    expect(upload.status).toBe("procitano");
+    expect(upload.pibNaResenju).toBeNull();
+  });
+
+  test("PIB se NE poklapa - Rez5, ništa nije upisano u TaxDecision, fajl i parsedResult su obrisani", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pogresnaFirmaPath);
+
+    await expect(page.getByRole("heading", { name: "Ovo rešenje nije za tvoju firmu" })).toBeVisible();
+    await expect(
+      page.getByText("PIB na rešenju se ne poklapa sa PIB-om firme koju si uneo. Zbog toga ga nisam upisao."),
+    ).toBeVisible();
+    await expect(page.getByText("999999999")).toBeVisible(); // PIB na rešenju
+    await expect(page.getByText("123456789")).toBeVisible(); // PIB tvoje firme
+    // Telefon nema desnu pomoćnu karticu (zadatak) - ovde je pane desktop širine, kartica OSTAJE.
+    await expect(page.getByText("Ili prosledi mejlom")).toBeVisible();
+
+    const upload = e2eDb("get-latest-tax-document-upload");
+    expect(upload.status).toBe("pogresna_firma");
+    expect(upload.parsedResult).toBeNull();
+    expect(upload.pibNaResenju).toBe("999999999");
+    expect(upload.pibFirme).toBe("123456789");
+
+    const resenje = e2eDb("get-tax-decision", { godina: 2026 });
+    expect(resenje).toBeNull();
+  });
+
+  test("PIB nije pročitan - NIJE neslaganje, ostaje Rez4c ali BEZ pilule/dugmeta za čuvanje (zadatak tačka 2)", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(bezPibaPath);
+    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+
+    await expect(page.getByText("Sve provere prošle")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Ispravi iznose" })).toBeVisible();
+
+    const upload = e2eDb("get-latest-tax-document-upload");
+    expect(upload.status).toBe("procitano");
+    expect(upload.parsedResult.pib).toBeNull();
+  });
+
+  test("osvežavanje stranice na Rez5 - ostaje prikazano dok korisnik ne izabere dugme", async ({ page }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pogresnaFirmaPath);
+    await expect(page.getByRole("heading", { name: "Ovo rešenje nije za tvoju firmu" })).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Ovo rešenje nije za tvoju firmu" })).toBeVisible();
+    await expect(page.getByText("999999999")).toBeVisible();
+  });
+
+  test("'Učitaj drugo rešenje' zatvara upload i vraća na Rez2 - ostaje zatvoren i posle osvežavanja", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pogresnaFirmaPath);
+    await expect(page.getByRole("heading", { name: "Ovo rešenje nije za tvoju firmu" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Učitaj drugo rešenje" }).click();
+    await expect(page.getByText("Prevuci rešenje ovde")).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText("Prevuci rešenje ovde")).toBeVisible();
+
+    const upload = e2eDb("get-latest-tax-document-upload");
+    expect(upload.status).toBe("zatvoreno");
+  });
+
+  test("'Proveri podatke firme' vodi na ekran profila firme (PIB)", async ({ page }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pogresnaFirmaPath);
+    await expect(page.getByRole("heading", { name: "Ovo rešenje nije za tvoju firmu" })).toBeVisible();
+
+    await page.getByRole("link", { name: "Proveri podatke firme" }).click();
+    await expect(page).toHaveURL(/\/podesavanja\/profil-i-firma$/);
+    await expect(page.getByRole("textbox", { name: "PIB" })).toBeVisible();
   });
 });

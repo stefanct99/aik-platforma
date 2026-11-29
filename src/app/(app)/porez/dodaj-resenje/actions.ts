@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { otpremiIProcitajResenje, type RezultatOtpremanjaICitanja } from "@/lib/resenje-citanje-db";
-import { potvrdiProcitanoResenje, type PotvrdiRezultat } from "@/lib/resenje-potvrda-db";
+import {
+  potvrdiProcitanoResenje,
+  zatvoriPogresnuFirmu,
+  type PotvrdiRezultat,
+} from "@/lib/resenje-potvrda-db";
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -21,7 +25,7 @@ export async function otpremiResenjeAction(formData: FormData): Promise<Rezultat
 
   const fajl = formData.get("fajl");
   if (!(fajl instanceof File)) {
-    return { ok: false, razlog: "Nije izabran fajl." };
+    return { tip: "greska", razlog: "Nije izabran fajl." };
   }
 
   const bajtovi = Buffer.from(await fajl.arrayBuffer());
@@ -39,4 +43,12 @@ export async function potvrdiResenjeAction(uploadId: string): Promise<PotvrdiRez
     redirect("/porez");
   }
   return rezultat;
+}
+
+// "Učitaj drugo rešenje" (Korak 10e-4, Rez5) - zatvara upload pogrešne firme (fajl/pročitane vrednosti su
+// već obrisani) i vraća klijenta na praznu zonu za prevlačenje (Rez2) - klijent samo resetuje svoje
+// stanje, nema redirect-a (ista ruta).
+export async function zatvoriPogresnuFirmuAction(uploadId: string): Promise<void> {
+  const korisnik = await trenutniKorisnik();
+  await zatvoriPogresnuFirmu(korisnik.id, uploadId);
 }

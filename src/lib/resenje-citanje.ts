@@ -408,7 +408,15 @@ function lazniRezultatCitanja(bajtovi: Buffer): RezultatCitanja {
     ok: true,
     rezultat: {
       godina: 2026,
-      pib: "999999999",
+      // "123456789" - ISTI PIB kao "E2E Probna Firma" (scripts/e2e-seed.ts) - podrazumevano se SLAŽE
+      // (Korak 10e-4 poređenje ne menja postojeće E2E testove iz 10e-1/10e-2/10e-3). Marker
+      // "E2E_FAKE_POGRESNA_FIRMA" namerno vraća DRUGAČIJI PIB (Rez5); "E2E_FAKE_BEZ_PIBA" vraća null
+      // (PIB nije pročitan - NIJE neslaganje, zadatak tačka 2).
+      pib: sadrzaj.includes("E2E_FAKE_POGRESNA_FIRMA")
+        ? "999999999"
+        : sadrzaj.includes("E2E_FAKE_BEZ_PIBA")
+          ? null
+          : "123456789",
       stavke: {
         porez: { ...PRAZNA_STAVKA_CITANJA, mesecniIznosPara: 495000 },
         pio: PRAZNA_STAVKA_CITANJA,

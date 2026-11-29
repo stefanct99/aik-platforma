@@ -458,7 +458,112 @@
   text-decoration: none;
 }
 
+/* Ovo rešenje nije za tvoju firmu (Korak 10e-4, Rez5/PhRez5) - boje potvrđene direktno iz oba primera
+   frejma (svetla/tamna tema) - "greška" paleta koja ne postoji kao token negde drugde u aplikaciji, zato
+   literalan heks/rgba (isti obrazac kao .dropzona iznad). Isti gabarit kao .dropzona/.fajlKartica (leva
+   kolona, flex:1.4, padding:40px/16px radijus). */
+.pogresnaFirmaKartica {
+  flex: 1.4;
+  box-sizing: border-box;
+  padding: 40px;
+  border-radius: 16px;
+  border: 1px solid #f3c9c4;
+  background: #fff7f6;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+:global(.appShell[data-theme="tamni"]) .pogresnaFirmaKartica {
+  border-color: rgba(240, 90, 80, 0.34);
+  background: rgba(240, 90, 80, 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .pogresnaFirmaKartica {
+    border-color: rgba(240, 90, 80, 0.34);
+    background: rgba(240, 90, 80, 0.08);
+  }
+}
+.pogresnaFirmaNaslov {
+  margin: 0;
+  font-weight: inherit;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #b4281e;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+:global(.appShell[data-theme="tamni"]) .pogresnaFirmaNaslov {
+  color: #ff8a80;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .pogresnaFirmaNaslov {
+    color: #ff8a80;
+  }
+}
+.pogresnaFirmaOpis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #4a524c;
+}
+:global(.appShell[data-theme="tamni"]) .pogresnaFirmaOpis {
+  color: #c4cac5;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .pogresnaFirmaOpis {
+    color: #c4cac5;
+  }
+}
+.pibTabela {
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  padding: 4px 16px;
+}
+.pibRed {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+.pibRed:first-child {
+  border-top: 0;
+}
+.pibLabela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.pibPogresan {
+  color: #b4281e;
+}
+:global(.appShell[data-theme="tamni"]) .pibPogresan {
+  color: #ff8a80;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .pibPogresan {
+    color: #ff8a80;
+  }
+}
+/* Telefon nema desnu pomoćnu karticu na Rez5 (zadatak) - za razliku od Rez2/Rez3 gde kartica ostaje
+   (samo pojednostavljena). Vidi media blok ispod. */
+.mejlKarticaSakrivenaNaTelefonu {
+}
+
 @media (max-width: 767px) {
+  .pogresnaFirmaKartica {
+    padding: 24px;
+    gap: 16px;
+  }
+  .pogresnaFirmaNaslov {
+    font-size: 1.25rem;
+    gap: 10px;
+  }
+  .mejlKarticaSakrivenaNaTelefonu {
+    display: none;
+  }
   .pregledKartica {
     padding: 16px;
     gap: 10px;

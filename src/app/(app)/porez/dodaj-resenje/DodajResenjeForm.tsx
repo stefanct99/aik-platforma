@@ -41,7 +41,8 @@ import { formatNovacPuno } from "@/lib/money";
 import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
 import { STAVKE_RESENJA } from "@/lib/porez-resenje";
 import type { ProcitanoResenje, StavkaCitanja } from "@/lib/resenje-citanje";
-import { otpremiResenjeAction, potvrdiResenjeAction } from "./actions";
+import type { StanjeDodajResenje } from "@/lib/resenje-potvrda-db";
+import { otpremiResenjeAction, potvrdiResenjeAction, zatvoriPogresnuFirmuAction } from "./actions";
 import styles from "./DodajResenjeForm.module.css";
 
 // Isti obrazac kao PorezPregled.tsx (dugmeLinkKlase) - Button.module.css klase su pisane za <button>
@@ -62,7 +63,19 @@ type Stanje =
   | { tip: "prazno" }
   | { tip: "greska"; poruka: string }
   | { tip: "ucitavanje"; naziv: string; velicinaBajtova: number }
-  | { tip: "provera"; pregled: Pregled };
+  | { tip: "provera"; pregled: Pregled }
+  | { tip: "pogresna_firma"; uploadId: string; pibNaResenju: string; pibFirme: string };
+
+function stanjeOd(pocetnoStanje: StanjeDodajResenje | null): Stanje {
+  if (!pocetnoStanje) return { tip: "prazno" };
+  if (pocetnoStanje.tip === "provera") return { tip: "provera", pregled: pocetnoStanje.pregled };
+  return {
+    tip: "pogresna_firma",
+    uploadId: pocetnoStanje.uploadId,
+    pibNaResenju: pocetnoStanje.pibNaResenju,
+    pibFirme: pocetnoStanje.pibFirme,
+  };
+}
 
 // Isti stil kao formatNovacPuno/formatNovacKompaktno (money.ts) za zarez kao decimalni separator - ovde
 // nema potrebe za punom tačnošću valute, samo čitljiva veličina fajla ("412 KB", "1,3 MB").
@@ -219,16 +232,70 @@ function EkranProvere({ pregled }: { pregled: Pregled }) {
   );
 }
 
+// Ovo rešenje nije za tvoju firmu (Korak 10e-4, Rez5/PhRez5) - PIB se NE poklapa sa PIB-om firme. Fajl i
+// pročitane vrednosti su VEĆ obrisani (resenje-citanje-db.ts, odmah posle čitanja) - ostaju samo dva PIB-a
+// za prikaz. Isti gabarit kao .dropzona/.fajlKartica (leva kolona, .red), isto mesto u layoutu.
+function EkranPogresnaFirma({
+  uploadId,
+  pibNaResenju,
+  pibFirme,
+  onZatvoreno,
+}: {
+  uploadId: string;
+  pibNaResenju: string;
+  pibFirme: string;
+  onZatvoreno: () => void;
+}) {
+  const [uToku, setUToku] = useState(false);
+
+  async function ucitajDrugo() {
+    setUToku(true);
+    await zatvoriPogresnuFirmuAction(uploadId);
+    onZatvoreno();
+  }
+
+  return (
+    <div className={styles.pogresnaFirmaKartica}>
+      <h2 className={styles.pogresnaFirmaNaslov}>
+        <IkonaUpozorenje size={28} />
+        Ovo rešenje nije za tvoju firmu
+      </h2>
+      <p className={styles.pogresnaFirmaOpis}>
+        PIB na rešenju se ne poklapa sa PIB-om firme koju si uneo. Zbog toga ga nisam upisao.
+      </p>
+      <div className={styles.pibTabela}>
+        <div className={styles.pibRed}>
+          <span className={styles.pibLabela}>PIB na rešenju</span>
+          <span className={styles.pibPogresan}>{pibNaResenju}</span>
+        </div>
+        <div className={styles.pibRed}>
+          <span className={styles.pibLabela}>PIB tvoje firme</span>
+          <span>{pibFirme}</span>
+        </div>
+      </div>
+      <div className={styles.dugmadPregled}>
+        <Button type="button" varijanta="primarno" disabled={uToku} onClick={() => void ucitajDrugo()}>
+          <IkonaUpload size={16} />
+          Učitaj drugo rešenje
+        </Button>
+        {/* "Proveri podatke firme" - PIB firme se menja na /podesavanja/profil-i-firma (jedini ekran sa
+            poljem "PIB", ProfilFirmaForm.tsx) - videti izveštaj. */}
+        <Link href="/podesavanja/profil-i-firma" className={dugmeLinkKlase("sekundarno")}>
+          Proveri podatke firme
+        </Link>
+      </div>
+    </div>
+  );
+}
+
 export function DodajResenjeForm({
   adresaZaPrijem,
-  pocetniPregled,
+  pocetnoStanje,
 }: {
   adresaZaPrijem: string;
-  pocetniPregled: Pregled | null;
+  pocetnoStanje: StanjeDodajResenje | null;
 }) {
-  const [stanje, setStanje] = useState<Stanje>(
-    pocetniPregled ? { tip: "provera", pregled: pocetniPregled } : { tip: "prazno" },
-  );
+  const [stanje, setStanje] = useState<Stanje>(() => stanjeOd(pocetnoStanje));
   const [prevlaci, setPrevlaci] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -237,7 +304,7 @@ export function DodajResenjeForm({
     const formData = new FormData();
     formData.set("fajl", fajl);
     const rezultat = await otpremiResenjeAction(formData);
-    if (rezultat.ok) {
+    if (rezultat.tip === "procitano") {
       setStanje({
         tip: "provera",
         pregled: {
@@ -247,6 +314,13 @@ export function DodajResenjeForm({
           svePotpuno: rezultat.svePotpuno,
           vecPostojiZaGodinu: rezultat.vecPostojiZaGodinu,
         },
+      });
+    } else if (rezultat.tip === "pogresna_firma") {
+      setStanje({
+        tip: "pogresna_firma",
+        uploadId: rezultat.uploadId,
+        pibNaResenju: rezultat.pibNaResenju,
+        pibFirme: rezultat.pibFirme,
       });
     } else {
       setStanje({ tip: "greska", poruka: rezultat.razlog });
@@ -283,7 +357,14 @@ export function DodajResenjeForm({
       </div>
 
       <div className={styles.red}>
-        {prikazujeZonu ? (
+        {stanje.tip === "pogresna_firma" ? (
+          <EkranPogresnaFirma
+            uploadId={stanje.uploadId}
+            pibNaResenju={stanje.pibNaResenju}
+            pibFirme={stanje.pibFirme}
+            onZatvoreno={() => setStanje({ tip: "prazno" })}
+          />
+        ) : prikazujeZonu ? (
           <div
             className={`${styles.dropzona} ${prevlaci ? styles.dropzonaAktivna : ""}`}
             onDrop={onDrop}
@@ -337,7 +418,12 @@ export function DodajResenjeForm({
           </div>
         )}
 
-        <div className={styles.mejlKartica}>
+        {/* Telefon nema desnu pomoćnu karticu na Rez5 (zadatak tačka - "Telefon nema desnu pomoćnu
+            karticu") - za razliku od Rez2/Rez3 gde ova kartica OSTAJE na telefonu (samo pojednostavljena).
+            Zato SAMO ovde dodatna klasa sakriva celu karticu do 767px. */}
+        <div
+          className={`${styles.mejlKartica} ${stanje.tip === "pogresna_firma" ? styles.mejlKarticaSakrivenaNaTelefonu : ""}`}
+        >
           <span className={styles.kartaNaslov}>Ili prosledi mejlom</span>
           <span className={styles.kartaOpis}>
             Prosledi mejl sa rešenjem u prilogu na svoju adresu za prijem, a ja ga pročitam.

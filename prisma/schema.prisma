@@ -580,11 +580,18 @@ model TaxDocumentUpload {
   mimeType   String // "application/pdf" | "image/jpeg" | "image/png" (utvrđeno iz SADRŽAJA fajla)
   sizeBytes  Int
 
-  status String @default("ucitano") // "ucitano" | "procitano" | "greska_citanja" (Korak 10e-2)
+  // "ucitano" | "procitano" | "greska_citanja" (Korak 10e-2) | "potvrdjeno" (10e-3) |
+  // "pogresna_firma" (10e-4, PIB na rešenju se ne poklapa sa PIB-om firme) | "zatvoreno" (10e-4,
+  // korisnik je kliknuo "Učitaj drugo rešenje" na pogrešnoj firmi - ništa više da se čuva/briše)
+  status String @default("ucitano")
 
   // Pročitane vrednosti (Korak 10e-2) - SAMO strukturirana polja iz src/lib/resenje-citanje.ts
   // (ProcitanoResenje), NIKAD sirov odgovor modela ni tekst rešenja. Null dok status nije "procitano".
+  // Korak 10e-4: kod "pogresna_firma" se OVO polje odmah briše (SQL null) - ne čuvaju se pročitani
+  // iznosi/računi iz pogrešnog rešenja - samo pibNaResenju/pibFirme ispod, SAMO za prikaz (Rez5).
   parsedResult Json?
+  pibNaResenju String?
+  pibFirme     String?
 
   createdAt DateTime @default(now())
 

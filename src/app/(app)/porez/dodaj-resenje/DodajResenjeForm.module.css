@@ -509,11 +509,41 @@
   white-space: nowrap;
 }
 
-@media (max-width: 767px) {
+/* Korak 10e-7: na 768-1023px dve kolone nemaju dovoljno mesta da stanu bez loma teksta (red sa računom i
+   pozivom je preuzak) - isti obrazac kao ostatak aplikacije (FaktureListTab/InvoiceDetailView/
+   PorezPregled i dr. koriste TAČNO ovu širinu za prelazak na jednu kolonu kad dve guste kolone ne staju),
+   zato .proveraKolone ovde prelazi u jednu kolonu umesto na 767px kao .red (dropzona/mejl, koje imaju
+   mnogo manje teksta i tamo nemaju problem). Frejm ne pokazuje ovu širinu (nema Rez4c varijante za
+   tablet) - navedeno u izveštaju. */
+@media (max-width: 1023px) {
   .proveraKolone {
     flex-direction: column;
     gap: 16px;
   }
+}
+/* 1024-1439px: dve kolone stoje jedna pored druge (iznad 1023px) ali leva (dokument) raste 1:1.15 sa
+   desnom bez obzira na sadržaj - na 1440px to je tačno frejmova širina (bez loma), ispod toga desnoj
+   koloni ostaje premalo mesta za red sa računom i pozivom (posebno na 1280px, gde je meni i dalje pun pa
+   je sadržaju dostupno MANJE mesta nego na 1024px, gde je meni već sveden na donju navigaciju). Leva
+   kolona je ČISTA dekoracija (ne mora da raste), zato joj ovde ograničavam širinu (uz manji razmak/
+   padding, isti recipe kao .dokRed na telefonu) - oslobođeni prostor automatski ide desnoj koloni
+   (flex-grow preraspodela), bez diranja fonta. Na 1440px i više ograničenje se ne aktivira (prirodna
+   širina je već manja od 340px), pa ostaje tačno frejmovski izgled. */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .dokKolona {
+    max-width: 340px;
+    padding: 16px;
+  }
+  .dokKartica {
+    padding: 20px;
+  }
+  .dokRed {
+    gap: 8px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 767px) {
   .dokKolona {
     gap: 10px;
     padding: 16px;

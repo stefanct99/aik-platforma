@@ -141,14 +141,15 @@ model Business {
   calendarToken       String  @unique
   calendarSyncEnabled Boolean @default(true)
 
-  bankAccounts      BankAccount[]
-  clients           Client[]
-  invoices          Invoice[]
-  incomes           Income[]
-  recurringInvoices RecurringInvoice[]
-  invoiceTemplates  InvoiceTemplate[]
-  taxDecisions      TaxDecision[]
-  taxPayments       TaxPayment[]
+  bankAccounts       BankAccount[]
+  clients            Client[]
+  invoices           Invoice[]
+  incomes            Income[]
+  recurringInvoices  RecurringInvoice[]
+  invoiceTemplates   InvoiceTemplate[]
+  taxDecisions       TaxDecision[]
+  taxPayments        TaxPayment[]
+  taxDocumentUploads TaxDocumentUpload[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -561,4 +562,28 @@ model TaxPayment {
   @@index([businessId, year, month])
   @@index([obligationId])
   @@map("tax_payment")
+}
+
+// Učitan fajl rešenja Poreske uprave (Korak 10e-1, frejm Rez2/Rez3) - SAMO upload i privremeno čuvanje,
+// BEZ čitanja sadržaja (to dolazi u 10e-2) i BEZ pisanja u TaxDecision/TaxObligation (to dolazi tek posle
+// potvrde u 10e-3). Originalni fajl se čuva privremeno - brisanje (posle potvrde ili napuštanja toka)
+// nije deo OVOG koraka (zadatak).
+// storageKey je NASUMIČAN ključ koji generiše server (src/lib/file-storage.ts), NIKAD izveden od
+// fileName (korisnikovo ime fajla se čuva samo za prikaz, nikad kao deo putanje na disku).
+model TaxDocumentUpload {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  storageKey String
+  fileName   String
+  mimeType   String // "application/pdf" | "image/jpeg" | "image/png" (utvrđeno iz SADRŽAJA fajla)
+  sizeBytes  Int
+
+  status String @default("ucitano") // jedina vrednost u 10e-1 - čitanje (10e-2) dodaje nove
+
+  createdAt DateTime @default(now())
+
+  @@index([businessId])
+  @@map("tax_document_upload")
 }

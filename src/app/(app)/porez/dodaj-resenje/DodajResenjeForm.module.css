@@ -1,0 +1,335 @@
+/* Dodaj rešenje Poreske uprave (Korak 10e-1, frejm Rez2/PhRez2 -> Rez3/PhRez3) - boje potvrđene direktno
+   iz oba frejma (svetla i tamna tema, raw HTML), isti obrazac kao ostali moduli u aplikaciji (literalni
+   heks + :global() pravilo za tamnu temu gde postojeći token ne pogađa frejm tačno). */
+
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.zaglavlje {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: 800;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+}
+@media (min-width: 1280px) {
+  .naslov {
+    font-size: 2rem;
+    font-weight: 400;
+    letter-spacing: -0.025em;
+  }
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  max-width: 640px;
+}
+
+.red {
+  display: flex;
+  gap: 24px;
+  align-items: stretch;
+}
+
+/* Zona za prevlačenje (Rez2/PhRez2) - isprekidan okvir, nešto drugačija (svetlija/tamnija) pozadina od
+   ostatka ekrana - frejm je zato literalan heks, ne postojeći token. */
+.dropzona {
+  flex: 1.4;
+  box-sizing: border-box;
+  padding: 40px;
+  border-radius: 16px;
+  border: 2px dashed rgba(22, 26, 23, 0.22);
+  background: #fbfbf7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  min-height: 420px;
+}
+:global(.appShell[data-theme="tamni"]) .dropzona {
+  border-color: rgba(255, 255, 255, 0.263);
+  background: #1d221f;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .dropzona {
+    border-color: rgba(255, 255, 255, 0.263);
+    background: #1d221f;
+  }
+}
+/* Diskretna istaknuta ivica dok korisnik prevlači fajl preko zone - NEMA frejm za ovo stanje (zadatak:
+   ne izmišljaj - navedeno u izveštaju), ovo je najmanja moguća izmena (samo boja ivice, isti token kao
+   fokus-prsten drugde u aplikaciji) da se prevlačenje oseti "živo". */
+.dropzonaAktivna {
+  border-color: var(--color-mark-bg);
+}
+
+.dropzonaIkona {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  background: var(--color-icon-chip-bg);
+  color: var(--color-forest-900);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:global(.appShell[data-theme="tamni"]) .dropzonaIkona {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .dropzonaIkona {
+    color: var(--color-text);
+  }
+}
+.dropzonaNaslov {
+  font-size: 1.25rem;
+}
+.dropzonaPomoc {
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+.skrivenInput {
+  display: none;
+}
+.greska {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-danger);
+}
+
+/* Fajl je izabran/sačuvan (Rez3/PhRez3) - ISTI gabarit kao .dropzona (padding/radijus/min-height), puna
+   (ne isprekidana) ivica, bela/surface pozadina. */
+.fajlKartica {
+  flex: 1.4;
+  box-sizing: border-box;
+  padding: 40px;
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  min-height: 420px;
+}
+.fajlRed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.fajlIkona {
+  display: flex;
+  flex: none;
+  color: var(--color-forest-900);
+}
+:global(.appShell[data-theme="tamni"]) .fajlIkona {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .fajlIkona {
+    color: var(--color-text);
+  }
+}
+.fajlInfo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.fajlNaziv {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.fajlVelicina {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.fajlPoruka {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.25rem;
+}
+.fajlNapomena {
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+.spiner {
+  flex: none;
+  animation: okretanje 0.9s linear infinite;
+}
+@keyframes okretanje {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* "Ili prosledi mejlom" (Rez2/Rez3/PhRez2/PhRez3) - OSTAJE na ekranu u oba stanja leve kartice (frejm). */
+.mejlKartica {
+  box-sizing: border-box;
+  padding: 28px;
+  background: var(--color-surface);
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+}
+.kartaNaslov {
+  font-size: 1.25rem;
+}
+.kartaOpis {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.mejlAdresaBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 12px 12px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(22, 26, 23, 0.18);
+  background: var(--color-bg);
+}
+:global(.appShell[data-theme="tamni"]) .mejlAdresaBox {
+  border-color: rgba(255, 255, 255, 0.217);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .mejlAdresaBox {
+    border-color: rgba(255, 255, 255, 0.217);
+  }
+}
+.mejlAdresaTekst {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.kopirajAdresaDugme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(22, 26, 23, 0.18);
+  background: var(--color-surface);
+  font-size: 0.875rem;
+  font-family: inherit;
+  color: var(--color-text);
+  cursor: pointer;
+}
+:global(.appShell[data-theme="tamni"]) .kopirajAdresaDugme {
+  border-color: rgba(255, 255, 255, 0.217);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .kopirajAdresaDugme {
+    border-color: rgba(255, 255, 255, 0.217);
+  }
+}
+.razdelnik {
+  height: 1px;
+  background: var(--color-border);
+}
+.linkoviKolona {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+/* Linkovi "Kako do rešenja"/"Unesi iznose ručno" - isti "forest-900 -> color-text" obrazac kao
+   .dodajPodatke u PlacanjeMeseca.module.css. */
+.link {
+  font-size: 0.875rem;
+  color: var(--color-forest-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:global(.appShell[data-theme="tamni"]) .link {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .link {
+    color: var(--color-text);
+  }
+}
+
+.tekstPuno {
+  display: inline;
+}
+.tekstKratko {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .red {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .dropzona {
+    padding: 24px;
+    gap: 14px;
+    min-height: 0;
+  }
+  .dropzonaIkona {
+    width: 48px;
+    height: 48px;
+  }
+  .dropzonaPomoc {
+    font-size: 0.875rem;
+  }
+  .fajlKartica {
+    padding: 24px;
+    gap: 14px;
+    min-height: 0;
+  }
+  .mejlKartica {
+    padding: 20px;
+    gap: 14px;
+  }
+  .mejlAdresaBox {
+    padding: 12px;
+  }
+  .kopirajAdresaDugme {
+    height: 36px;
+  }
+  /* PhRez2/PhRez3 ne prikazuju razdelnik ni "Nemaš rešenje pri ruci?" - idu direktno sa kutije adrese na
+     linkove (zadatak: samo ono što frejm pokazuje). */
+  .razdelnik,
+  .nemasResenjeNaslov {
+    display: none;
+  }
+  .tekstPuno {
+    display: none;
+  }
+  .tekstKratko {
+    display: inline;
+  }
+  /* Dugme "Izaberi fajl" je puna širina na telefonu (frejm), ostaje 44px visine (Button podrazumevano -
+     zadatak traži 44px, frejm doslovno crta 48px za ovo dugme, isto odstupanje kao u Koraku 10d-1). */
+  button.dugmeIzaberiFajl {
+    width: 100%;
+  }
+}

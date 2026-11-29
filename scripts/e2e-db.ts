@@ -548,6 +548,31 @@ async function main() {
       console.log(JSON.stringify({ placeno: obligacije.length }));
       break;
     }
+    case "get-latest-tax-document-upload": {
+      // Čitanje za proveru u testu (e2e/porez-dodaj-resenje.spec.ts, Korak 10e-1) - poslednji upload za
+      // "E2E Probna Firma", null ako nijedan ne postoji.
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const upload = await prisma.taxDocumentUpload.findFirst({
+        where: { businessId: biznis.id },
+        orderBy: { createdAt: "desc" },
+      });
+      console.log(JSON.stringify(upload));
+      break;
+    }
+    case "delete-tax-document-uploads": {
+      // Čišćenje za e2e/porez-dodaj-resenje.spec.ts - briše SAMO redove (ne i fajlove sa diska - test
+      // folder je izolovan, scripts/e2e-server.ts/UPLOAD_DIR_TEST, i ionako nestaje/preskače se).
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const rezultat = await prisma.taxDocumentUpload.deleteMany({
+        where: { businessId: biznis.id },
+      });
+      console.log(JSON.stringify({ obrisano: rezultat.count }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

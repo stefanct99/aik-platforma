@@ -49,3 +49,8 @@ next-env.d.ts
 
 # generisan Prisma klijent (pravi se komandom `npx prisma generate`)
 /generated
+
+# Učitani fajlovi (Korak 10e-1, src/lib/file-storage.ts) - podrazumevano van repozitorijuma (sistemski
+# tmp folder), ovo je samo odbrana ako neko postavi UPLOAD_DIR na putanju UNUTAR repozitorijuma.
+/uploads
+/.uploads

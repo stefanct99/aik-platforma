@@ -42,7 +42,11 @@ export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; dana
             <span className={styles.praznoOpis}>Bez rešenja ne mogu da računam iznose ni rokove.</span>
           </div>
         </div>
-        <Link href="/porez/unos" className={dugmeLinkKlase("primarno")}>
+        {/* Korak 10e-1: ulaz u tok uploada rešenja (spec 6.2 korak 1 - "Dodaj rešenje" vodi na upload,
+            ručni unos je sad SPOREDAN link UNUTAR tog ekrana, ne primarni ulaz). "Dodaj novo rešenje"
+            niže (kad rešenje već postoji) NAMERNO ostaje na /porez/unos - nijedan frejm ne pokazuje da i
+            taj put treba da vodi na upload (videti izveštaj). */}
+        <Link href="/porez/dodaj-resenje" className={dugmeLinkKlase("primarno")}>
           <IkonaUpload size={18} />
           Dodaj rešenje
         </Link>

@@ -2,6 +2,8 @@
 // (aik_test) - NIKAD nad aik_dev. Bezbednosna provera (proveriDaJeTestBaza) se radi OVDE, pre spawn-a, u
 // istom duhu kao scripts/pripremi-test-bazu.ts.
 import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { config } from "dotenv";
 import { proveriDaJeTestBaza } from "../src/lib/test-db-safety";
 
@@ -10,11 +12,16 @@ proveriDaJeTestBaza(process.env.DATABASE_URL_TEST);
 
 const port = process.env.E2E_PORT ?? "3100";
 
+// Korak 10e-1: isti princip kao DATABASE_URL ispod - E2E server NIKAD ne piše fajlove u pravi UPLOAD_DIR
+// (developerov disk), nego u izolovan folder (UPLOAD_DIR_TEST, podrazumevano van repozitorijuma).
+const uploadDirTest = process.env.UPLOAD_DIR_TEST || path.join(tmpdir(), "aik-platforma-uploads-e2e");
+
 const child = spawn("npx", ["next", "dev", "-p", port], {
   stdio: "inherit",
   env: {
     ...process.env,
     DATABASE_URL: process.env.DATABASE_URL_TEST,
+    UPLOAD_DIR: uploadDirTest,
     BETTER_AUTH_URL: `http://localhost:${port}`,
     NODE_ENV: "development",
   },

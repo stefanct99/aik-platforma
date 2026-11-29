@@ -1,3 +1,6 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { config } from "dotenv";
 import { proveriDaJeTestBaza } from "./src/lib/test-db-safety";
 
@@ -10,3 +13,9 @@ config({ path: ".env.local" });
 // baze ne završava na "_test" (videti src/lib/test-db-safety.ts).
 proveriDaJeTestBaza(process.env.DATABASE_URL_TEST);
 process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+
+// Korak 10e-1: isti princip kao baza iznad, ali za fajlove - testovi (src/lib/file-storage.test.ts) NIKAD
+// ne smeju da pišu u pravi UPLOAD_DIR (developerov disk). Nov, jedinstven privremeni folder po pokretanju
+// test paketa, van UPLOAD_DIR iz .env.local (čita se LENJO u file-storage.ts, pa ovo prepisivanje radi
+// pouzdano bez obzira na redosled importa).
+process.env.UPLOAD_DIR = mkdtempSync(path.join(tmpdir(), "aik-vitest-uploads-"));

@@ -36,10 +36,12 @@ test("prazno stanje: nema rešenja za tekuću godinu", async ({ page }) => {
   await expect(page.getByText("Dodaj rešenje Poreske uprave")).toBeVisible();
   await expect(page.getByText("Bez rešenja ne mogu da računam iznose ni rokove.")).toBeVisible();
 
+  // Korak 10e-1: "Dodaj rešenje" sad vodi na upload (/porez/dodaj-resenje), ne direktno na ručni unos -
+  // ručni unos je od sada SPOREDAN link UNUTAR tog ekrana (videti e2e/porez-dodaj-resenje.spec.ts).
   const dugme = page.getByRole("link", { name: "Dodaj rešenje" });
   await expect(dugme).toBeVisible();
   await dugme.click();
-  await expect(page).toHaveURL(/\/porez\/unos$/);
+  await expect(page).toHaveURL(/\/porez\/dodaj-resenje$/);
 });
 
 test.describe("sa rešenjem (E2E Probna Firma, tekuća godina)", () => {

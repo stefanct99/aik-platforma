@@ -37,6 +37,9 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
+    // Korak 10c-2: dugme "Kopiraj podatke" (Plaćanje za mesec) koristi navigator.clipboard.writeText -
+    // Chrome bez ove dozvole odbija upis ("Write permission denied") čak i u testu.
+    permissions: ["clipboard-read", "clipboard-write"],
   },
   projects: [
     // "setup" se prijavljuje JEDNOM (prava UI prijava, e2e/auth.setup.ts) i snima kolačić sesije - svi

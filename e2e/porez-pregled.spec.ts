@@ -1,7 +1,8 @@
 // Glavni ekran "Porez i rokovi" (Korak 10b-2, frejm PorH/PhPorH) - prazno stanje, stanje sa rešenjem
 // (sledeća uplata/ukupno/rokovi tačni prema porez-rokovi.ts), "Dodaj novo rešenje" ka /porez/unos
-// popunjen, "Plati" onemogućeno, nema kartice "Trajni nalozi" niti dugmeta "Pogledaj" (nema fajla), bez
-// horizontalnog skrola na 375px (obe teme). Rok/nazivi meseci su DINAMIČNI (zavise od stvarnog "danas"
+// popunjen, "Plati" vodi na ekran plaćanja (Korak 10c-2), nema kartice "Trajni nalozi" niti dugmeta
+// "Pogledaj" (nema fajla), bez horizontalnog skrola na 375px (obe teme). Rok/nazivi meseci su DINAMIČNI
+// (zavise od stvarnog "danas"
 // kad se paket pokrene) - zato ovaj fajl uvozi iste čiste funkcije iz porez-rokovi.ts (relativna putanja,
 // ne "@/lib" alias - ovaj paket testova inače ne uvozi src/lib direktno, ali ovde nema druge pouzdane
 // opcije za računanje OČEKIVANOG roka/naziva meseca bez dupliranja logike praznika/radnih dana).
@@ -117,9 +118,13 @@ test.describe("sa rešenjem (E2E Probna Firma, tekuća godina)", () => {
     await expect(page.getByRole("textbox", { name: "PIO za radni staž" })).toHaveValue("12.311,28");
   });
 
-  test("'Plati' je prikazano ali onemogućeno", async ({ page }) => {
+  test("'Plati' vodi na ekran plaćanja za tu uplatu (Korak 10c-2)", async ({ page }) => {
     await page.goto("/porez");
-    await expect(page.getByRole("button", { name: "Plati" })).toBeDisabled();
+    const [kljuc] = sledeciMeseciZaPlacanje(new Date(), () => false, 1);
+    await expect(page.getByRole("link", { name: "Plati" })).toHaveAttribute(
+      "href",
+      `/porez/placanje/${kljuc}`,
+    );
   });
 
   test("nema kartice 'Trajni nalozi' niti dugmeta 'Pogledaj' (rešenje je uneto ručno, bez fajla)", async ({
@@ -151,8 +156,12 @@ test.describe("sa rešenjem (E2E Probna Firma, tekuća godina)", () => {
     const sledeca = karticaSledecaUplata(page);
     await expect(sledeca.getByText("Kasni", { exact: true })).toBeVisible();
     await expect(sledeca.getByText("Treba platiti")).toHaveCount(0);
-    // Pozadina/obrub kartice i dugme "Plati" se NE menjaju (zadatak) - i dalje žućkasta "due" kartica.
-    await expect(page.getByRole("button", { name: "Plati" })).toBeDisabled();
+    // Pozadina/obrub kartice i dugme "Plati" se NE menjaju (zadatak) - i dalje žućkasta "due" kartica,
+    // "Plati" i dalje vodi na isti (kasni) mesec (Korak 10c-2).
+    await expect(page.getByRole("link", { name: "Plati" })).toHaveAttribute(
+      "href",
+      `/porez/placanje/${kljuc1}`,
+    );
   });
 
   test("pilula 'Treba platiti' kad je rok sledeće uplate u budućnosti (tekući mesec markiran plaćenim)", async ({

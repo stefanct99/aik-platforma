@@ -1,0 +1,162 @@
+// Plaćanje za mesec (Korak 10c-2) - integracioni test (aik_test), isti obrazac kao
+// porez-resenje-db.test.ts: svaki test pravi sopstvenog korisnika/firmu/rešenje, briše sve na kraju.
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "./prisma";
+import { saveOnboardingStep1 } from "./business";
+import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
+import {
+  getPodaciZaPlacanje,
+  oznaciStavkuPlacenom,
+  ponistiStavkuPlacenu,
+} from "./porez-placanje-db";
+
+const napravljeniKorisnici: string[] = [];
+
+function nasumicniPib() {
+  return String(Math.floor(100000000 + Math.random() * 899999999));
+}
+
+async function napraviKorisnikaSaFirmomIResenjem(nazivFirme: string) {
+  const korisnik = await prisma.user.create({
+    data: { id: randomUUID(), name: "Test korisnik", email: `test-${randomUUID()}@primer.rs` },
+  });
+  napravljeniKorisnici.push(korisnik.id);
+  await saveOnboardingStep1(korisnik.id, {
+    ownerName: "Test",
+    name: nazivFirme,
+    pib: nasumicniPib(),
+    mb: "11112222",
+    delatnostCode: "6201",
+    delatnostName: "Računarsko programiranje",
+    regDate: new Date("2024-01-01"),
+  });
+  const biznis = await prisma.business.findFirstOrThrow({ where: { ownerId: korisnik.id } });
+
+  const godina = new Date().getFullYear();
+  await sacuvajRucniUnosPoreza(
+    korisnik.id,
+    godina,
+    { porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 },
+    {
+      porez: { racun: "84071112284347", poziv: "97 11-2026-0481" },
+      pio: { racun: null, poziv: null }, // namerno bez podataka (test "Dodaj podatke")
+      zdravstveno: { racun: "84072131184319", poziv: "97 13-2026-0481" },
+      nezaposlenost: { racun: "84072141184312", poziv: "97 14-2026-0481" },
+    },
+  );
+  const resenje = await prisma.taxDecision.findUniqueOrThrow({
+    where: { businessId_year: { businessId: biznis.id, year: godina } },
+    include: { obligations: true },
+  });
+  return { korisnik, biznis, resenje, godina };
+}
+
+afterAll(async () => {
+  await prisma.taxDecision.deleteMany({
+    where: { business: { ownerId: { in: napravljeniKorisnici } } },
+  });
+  await prisma.business.deleteMany({ where: { ownerId: { in: napravljeniKorisnici } } });
+  await prisma.user.deleteMany({ where: { id: { in: napravljeniKorisnici } } });
+});
+
+describe("getPodaciZaPlacanje", () => {
+  it("vraća sve 4 stavke, sa i bez računa/poziva na broj, niko nije plaćen", async () => {
+    const { korisnik, godina } = await napraviKorisnikaSaFirmomIResenjem("Placanje Test Firma 1");
+    const mesec = `${godina}-11`;
+    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    expect(podaci).not.toBeNull();
+    expect(podaci!.stavke).toHaveLength(4);
+    expect(podaci!.brojPlacenih).toBe(0);
+    expect(podaci!.ukupno).toBe(495_000 + 1_231_128 + 528_359 + 38_473);
+
+    const poVrsti = Object.fromEntries(podaci!.stavke.map((s) => [s.vrsta, s]));
+    expect(poVrsti.porez.racun).toBe("84071112284347");
+    expect(poVrsti.porez.poziv).toBe("97 11-2026-0481");
+    expect(poVrsti.porez.placeno).toBe(false);
+    expect(poVrsti.pio.racun).toBeNull();
+    expect(poVrsti.pio.poziv).toBeNull();
+  });
+
+  it("neispravan format meseca vraća null", async () => {
+    const { korisnik, godina } = await napraviKorisnikaSaFirmomIResenjem("Placanje Test Firma 2");
+    expect(await getPodaciZaPlacanje(korisnik.id, "nije-mesec", new Date())).toBeNull();
+    expect(await getPodaciZaPlacanje(korisnik.id, `${godina}-13`, new Date())).toBeNull();
+  });
+
+  it("nema rešenja za tu godinu vraća null", async () => {
+    const korisnik = await prisma.user.create({
+      data: { id: randomUUID(), name: "Bez rešenja", email: `test-${randomUUID()}@primer.rs` },
+    });
+    napravljeniKorisnici.push(korisnik.id);
+    await saveOnboardingStep1(korisnik.id, {
+      ownerName: "Test",
+      name: "Placanje Test Firma Bez Resenja",
+      pib: nasumicniPib(),
+      mb: "11112222",
+      delatnostCode: "6201",
+      delatnostName: "Računarsko programiranje",
+      regDate: new Date("2024-01-01"),
+    });
+    const mesec = `${new Date().getFullYear()}-11`;
+    expect(await getPodaciZaPlacanje(korisnik.id, mesec, new Date())).toBeNull();
+  });
+});
+
+describe("oznaciStavkuPlacenom / ponistiStavkuPlacenu", () => {
+  it("označi menja brojPlacenih, poništi ga vraća na 0 (BRIŠE red, ne menja status)", async () => {
+    const { korisnik, resenje, godina } = await napraviKorisnikaSaFirmomIResenjem(
+      "Placanje Test Firma 3",
+    );
+    const mesec = `${godina}-11`;
+    const porezObligacija = resenje.obligations.find((o) => o.kind === "porez")!;
+
+    const oznaka = await oznaciStavkuPlacenom(korisnik.id, porezObligacija.id, godina, 11);
+    expect(oznaka).toEqual({ ok: true });
+
+    const posleOznake = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    expect(posleOznake!.brojPlacenih).toBe(1);
+    expect(posleOznake!.stavke.find((s) => s.vrsta === "porez")!.placeno).toBe(true);
+
+    const redUBazi = await prisma.taxPayment.findUnique({
+      where: { obligationId_year_month: { obligationId: porezObligacija.id, year: godina, month: 11 } },
+    });
+    expect(redUBazi?.status).toBe("placeno");
+    expect(redUBazi?.method).toBe("rucno");
+
+    const ponisteno = await ponistiStavkuPlacenu(korisnik.id, porezObligacija.id, godina, 11);
+    expect(ponisteno).toEqual({ ok: true });
+
+    const posleResetovanja = await prisma.taxPayment.findUnique({
+      where: { obligationId_year_month: { obligationId: porezObligacija.id, year: godina, month: 11 } },
+    });
+    expect(posleResetovanja).toBeNull(); // red obrisan, ne samo status promenjen
+
+    const konacno = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    expect(konacno!.brojPlacenih).toBe(0);
+  });
+
+  it("kad su SVE 4 stavke plaćene, getPodaciZaPlacanje vraća null (mesec je plaćen u celini)", async () => {
+    const { korisnik, resenje, godina } = await napraviKorisnikaSaFirmomIResenjem(
+      "Placanje Test Firma 4",
+    );
+    for (const o of resenje.obligations) {
+      await oznaciStavkuPlacenom(korisnik.id, o.id, godina, 11);
+    }
+    expect(await getPodaciZaPlacanje(korisnik.id, `${godina}-11`, new Date(godina, 10, 20))).toBeNull();
+  });
+
+  it("izolacija: korisnik A ne može da označi obavezu korisnika B kao plaćenu", async () => {
+    const a = await napraviKorisnikaSaFirmomIResenjem("Placanje Firma A");
+    const b = await napraviKorisnikaSaFirmomIResenjem("Placanje Firma B");
+    const obligacijaB = b.resenje.obligations[0];
+
+    const rezultat = await oznaciStavkuPlacenom(a.korisnik.id, obligacijaB.id, b.godina, 11);
+    expect(rezultat).toEqual({ ok: false, razlog: "Obaveza ne postoji." });
+
+    const redUBazi = await prisma.taxPayment.findUnique({
+      where: { obligationId_year_month: { obligationId: obligacijaB.id, year: b.godina, month: 11 } },
+    });
+    expect(redUBazi).toBeNull();
+  });
+});

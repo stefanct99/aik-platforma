@@ -451,6 +451,72 @@ async function main() {
       console.log(JSON.stringify({ placeno: obligacije.length }));
       break;
     }
+    case "create-tax-decision-sa-kontaktom": {
+      // Plaćanje za mesec (Korak 10c-2, e2e/porez-placanje.spec.ts) - isti iznosi kao "create-tax-
+      // decision", ali sa računom primaoca/pozivom na broj za SAMO dve od četiri stavke (porez,
+      // zdravstveno) - preostale dve (pio, nezaposlenost) namerno ostaju bez podataka, za test linka
+      // "Dodaj podatke".
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const resenje = await prisma.taxDecision.create({
+        data: {
+          businessId: biznis.id,
+          year: argumenti.godina as number,
+          source: "rucno",
+          obligations: {
+            create: [
+              {
+                kind: "porez",
+                monthlyAmount: 495_000,
+                recipientAccount: "84071112284347",
+                referenceNumber: "97 11-2026-0481",
+              },
+              { kind: "pio", monthlyAmount: 1_231_128 },
+              {
+                kind: "zdravstveno",
+                monthlyAmount: 528_359,
+                recipientAccount: "84072131184319",
+                referenceNumber: "97 13-2026-0481",
+              },
+              { kind: "nezaposlenost", monthlyAmount: 38_473 },
+            ],
+          },
+        },
+      });
+      console.log(JSON.stringify({ id: resenje.id }));
+      break;
+    }
+    case "mark-tax-obligations-paid": {
+      // Plaćanje za mesec (Korak 10c-2) - markira SAMO navedene vrste (argumenti.vrste, niz stringova)
+      // kao plaćene za dati mesec/godinu - za test "prelazak na sledeći mesec posle ČETVRTE plaćene"
+      // (markiraju se prve 3 ovde, četvrta se plaća preko UI-a u samom testu).
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const vrste = argumenti.vrste as string[];
+      const obligacije = await prisma.taxObligation.findMany({
+        where: {
+          decision: { businessId: biznis.id, year: argumenti.godina as number },
+          kind: { in: vrste },
+        },
+      });
+      for (const o of obligacije) {
+        await prisma.taxPayment.create({
+          data: {
+            businessId: biznis.id,
+            obligationId: o.id,
+            year: argumenti.godina as number,
+            month: argumenti.mesec as number,
+            status: "placeno",
+            paidDate: new Date(),
+            method: "rucno",
+          },
+        });
+      }
+      console.log(JSON.stringify({ placeno: obligacije.length }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

@@ -1,0 +1,149 @@
+// Plaćanje za jedan mesec (Korak 10c-2, frejm Pay1/Pay2/PhPay1/PhPay2, BEZ QR-a i šifre plaćanja - to
+// dolazi u sledećem koraku) - čita stavke rešenja + status plaćanja za dati "YYYY-MM" i označava/poništava
+// plaćeno. Logika rokova (sledeciMeseciZaPlacanje, rokPoreza, nazivMesecaUsluge) ostaje u porez-rokovi.ts,
+// nepromenjena - ova datoteka samo čita/piše bazu, isti obrazac kao porez-pregled-db.ts.
+import { getBusinessForUser } from "./business";
+import { prisma } from "./prisma";
+import { STAVKE_RESENJA, type VrstaStavke } from "./porez-resenje";
+import { nazivMesecaUsluge, rokPoreza } from "./porez-rokovi";
+
+export type StavkaPlacanja = {
+  vrsta: VrstaStavke;
+  naziv: string;
+  obligationId: string;
+  iznos: number; // para
+  racun: string | null; // normalizovane cifre (kao u bazi), null ako nije uneto na /porez/unos
+  poziv: string | null;
+  placeno: boolean;
+};
+
+export type PodaciPlacanja = {
+  mesec: string; // "YYYY-MM"
+  nazivMesecaUsluge: string;
+  rok: Date;
+  ukupno: number;
+  stavke: StavkaPlacanja[];
+  brojPlacenih: number;
+} | null;
+
+const SAMO_GODINA_MESEC = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+// Čita podatke za ekran plaćanja - null znači "nema šta da se prikaže" (neispravan format, nema rešenja,
+// mesec je VEĆ u celini plaćen) - page.tsx na null vraća korisnika na /porez (zadatak: "proveri da je
+// mesec među mesecima za plaćanje... inače 404 ili povratak na /porez" - biran je povratak, jednoobrazno
+// za sve ove slučajeve, umesto mešanja 404 i redirect-a).
+export async function getPodaciZaPlacanje(
+  userId: string,
+  mesec: string,
+  danas: Date,
+): Promise<PodaciPlacanja> {
+  const poklapanje = SAMO_GODINA_MESEC.exec(mesec);
+  if (!poklapanje) return null;
+
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+
+  // Rešenje je uvek za TEKUĆU (stvarnu) godinu, isto kao getPoreskiPregled - mesec URL-a može upasti u
+  // SLEDEĆU kalendarsku godinu (npr. akontacija za decembar dospeva u januaru), a i dalje ga pokriva
+  // rešenje tekuće godine (novo rešenje za narednu godinu još ne postoji dok ne stigne januar).
+  const resenje = await prisma.taxDecision.findUnique({
+    where: { businessId_year: { businessId: biznis.id, year: danas.getFullYear() } },
+    include: { obligations: true },
+  });
+  if (!resenje) return null;
+
+  const godina = Number(poklapanje[1]);
+  const mesecBroj = Number(poklapanje[2]);
+
+  const placeniRedovi = await prisma.taxPayment.findMany({
+    where: { businessId: biznis.id, year: godina, month: mesecBroj, status: "placeno" },
+    select: { obligationId: true },
+  });
+  const placeniSet = new Set(placeniRedovi.map((p) => p.obligationId));
+
+  const stavke: StavkaPlacanja[] = [];
+  for (const s of STAVKE_RESENJA) {
+    const obligation = resenje.obligations.find((o) => o.kind === s.vrsta);
+    if (!obligation) return null; // isto odbrambeno pravilo kao getPoreskiPregled/getTrenutnoResenje
+    stavke.push({
+      vrsta: s.vrsta,
+      naziv: s.naziv,
+      obligationId: obligation.id,
+      iznos: obligation.monthlyAmount,
+      racun: obligation.recipientAccount,
+      poziv: obligation.referenceNumber,
+      placeno: placeniSet.has(obligation.id),
+    });
+  }
+
+  const brojPlacenih = stavke.filter((s) => s.placeno).length;
+  if (brojPlacenih === stavke.length) return null; // mesec je već plaćen u celini - nema šta da se plati
+
+  return {
+    mesec,
+    nazivMesecaUsluge: nazivMesecaUsluge(mesec),
+    rok: rokPoreza(mesec),
+    ukupno: stavke.reduce((zbir, s) => zbir + s.iznos, 0),
+    stavke,
+    brojPlacenih,
+  };
+}
+
+export type RezultatOznake = { ok: true } | { ok: false; razlog: string };
+
+// Potvrđuje da TaxObligation stvarno pripada firmi OVOG korisnika (isti princip kao sve ostale akcije u
+// aplikaciji - id dolazi iz forme/dugmeta, nikad se ne veruje slepo).
+async function obligationBiznis(obligationId: string, userId: string) {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  const obligation = await prisma.taxObligation.findUnique({
+    where: { id: obligationId },
+    include: { decision: true },
+  });
+  if (!obligation || obligation.decision.businessId !== biznis.id) return null;
+  return { biznis, obligation };
+}
+
+// "Označi kao plaćeno" - upsert (ne create, da dvostruki klik ili ponovljen zahtev ne pukne na
+// jedinstvenom (obligationId, year, month) paru).
+export async function oznaciStavkuPlacenom(
+  userId: string,
+  obligationId: string,
+  godina: number,
+  mesecBroj: number,
+): Promise<RezultatOznake> {
+  const nadjeno = await obligationBiznis(obligationId, userId);
+  if (!nadjeno) return { ok: false, razlog: "Obaveza ne postoji." };
+
+  await prisma.taxPayment.upsert({
+    where: { obligationId_year_month: { obligationId, year: godina, month: mesecBroj } },
+    create: {
+      businessId: nadjeno.biznis.id,
+      obligationId,
+      year: godina,
+      month: mesecBroj,
+      status: "placeno",
+      paidDate: new Date(),
+      method: "rucno",
+    },
+    update: { status: "placeno", paidDate: new Date(), method: "rucno" },
+  });
+  return { ok: true };
+}
+
+// "Poništi" - BRIŠE red (ne menja status na "neplaceno") da TaxPayment postoji samo za ono što je stvarno
+// plaćeno (zadatak) - briše samo ako red postoji, inače tiho uspeva (već je neplaćeno).
+export async function ponistiStavkuPlacenu(
+  userId: string,
+  obligationId: string,
+  godina: number,
+  mesecBroj: number,
+): Promise<RezultatOznake> {
+  const nadjeno = await obligationBiznis(obligationId, userId);
+  if (!nadjeno) return { ok: false, razlog: "Obaveza ne postoji." };
+
+  await prisma.taxPayment.deleteMany({
+    where: { obligationId, year: godina, month: mesecBroj },
+  });
+  return { ok: true };
+}

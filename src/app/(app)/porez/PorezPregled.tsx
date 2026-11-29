@@ -1,12 +1,9 @@
 // Glavni ekran "Porez i rokovi" (Korak 10b-2, frejm PorH desktop / PhPorH telefon) - čisto prikazna
 // komponenta (nema sopstvenog stanja, zato bez "use client" - cela stranica ostaje server-rendered).
-// Dugmad koja samo NAVIGIRAJU (Dodaj rešenje/Dodaj novo rešenje) su Next.js <Link> sa klasama iz
+// Sva dugmad (uključujući "Plati", od Koraka 10c-2) samo NAVIGIRAJU, zato su Next.js <Link> sa klasama iz
 // Button.module.css (ne sâm <Button>, koji ne ume da bude link) - vizuelno identično pravom dugmetu, bez
-// potrebe za klijentskom komponentom. "Plati" nema navigaciju (samo onemogućeno), zato koristi pravi
-// <Button> (bez "use client" problema - prosleđuje se samo "disabled", nijedna funkcija ne prelazi
-// server/klijent granicu).
+// potrebe za klijentskom komponentom.
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { StatusZnacka } from "@/components/fakture/StatusZnacka";
 import { IkonaFajl, IkonaUpload } from "@/components/ui/icons";
@@ -91,9 +88,13 @@ export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; dana
                 </span>
               </div>
             </div>
-            <Button varijanta="primarno" disabled className={styles.dugmePlati}>
+            {/* Korak 10c-2: "Plati" sad vodi na ekran plaćanja za taj mesec (ranije uvek onemogućeno). */}
+            <Link
+              href={`/porez/placanje/${sledeca.kljucMeseca}`}
+              className={`${dugmeLinkKlase("primarno")} ${styles.dugmePlati}`}
+            >
               Plati
-            </Button>
+            </Link>
           </div>
           {napomenaRoka && <span className={styles.napomenaRoka}>{napomenaRoka}</span>}
         </div>

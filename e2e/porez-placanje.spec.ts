@@ -1,0 +1,219 @@
+// Plaćanje za mesec (Korak 10c-2, frejm Pay1/Pay2/PhPay1/PhPay2, BEZ QR-a) - ulaz sa "Plati", kartice sa
+// i bez računa/poziva na broj ("Dodaj podatke"), označi/poništi plaćeno (desktop dugmad i telefon
+// pilula), traka napretka, prelazak "Sledeća uplata" na sledeći mesec posle 4. plaćene, kopiranje u
+// clipboard, 375px bez horizontalnog skrola (obe teme), vizuelne provere 1280-2560 (obe teme).
+import { test, expect, type Locator, type Page } from "@playwright/test";
+import { e2eDb } from "./db";
+import { nazivMesecaUsluge, sledeciMeseciZaPlacanje } from "../src/lib/porez-rokovi";
+
+test.describe.configure({ mode: "serial" });
+
+const GODINA = new Date().getFullYear();
+
+// Isti mesec koji bi "Plati" na /porez dao DANAS (ništa nije plaćeno u trenutku kad se ovo pozove) -
+// isti obrazac kao e2e/porez-pregled.spec.ts (uvozi čiste funkcije direktno, nema drugog pouzdanog
+// načina da se zna OČEKIVANI mesec bez dupliranja logike praznika/radnih dana).
+function sledeciMesec(): string {
+  return sledeciMeseciZaPlacanje(new Date(), () => false, 1)[0];
+}
+
+function kartica(page: Page, naziv: string): Locator {
+  // Suffiks "__kartica" (ne obično [class*="kartica"]) - CSS modul ima i .karticaZaglavlje/.karticaNaziv,
+  // koji TAKOĐE sadrže "kartica" kao podniz; suffiks tačno pogađa SAMO .kartica (spoljna kartica stavke).
+  return page.locator('[class$="__kartica"]', { hasText: naziv });
+}
+function pilula(red: Locator): Locator {
+  return red.locator('button[class*="pilulaDodirljiva"]');
+}
+function dugmeOznaciPlaceno(red: Locator): Locator {
+  return red.locator('button[class*="dugmeOznaciPlaceno"]');
+}
+
+test.beforeAll(() => {
+  e2eDb("delete-tax-decisions");
+});
+test.afterAll(() => {
+  e2eDb("delete-tax-decisions");
+});
+
+test("ulaz sa 'Plati' na /porez vodi na ekran plaćanja za taj mesec", async ({ page }) => {
+  e2eDb("create-tax-decision", { godina: GODINA });
+  const mesec = sledeciMesec();
+
+  await page.goto("/porez");
+  await page.getByRole("link", { name: "Plati" }).click();
+  await expect(page).toHaveURL(new RegExp(`/porez/placanje/${mesec}$`));
+  await expect(
+    page.getByRole("heading", { name: `Plaćanje za ${nazivMesecaUsluge(mesec)}` }),
+  ).toBeVisible();
+
+  e2eDb("delete-tax-decisions");
+});
+
+test.describe("ekran plaćanja (rešenje sa mešovitim računom/pozivom na broj)", () => {
+  let mesec: string;
+
+  test.beforeAll(() => {
+    e2eDb("create-tax-decision-sa-kontaktom", { godina: GODINA });
+    mesec = sledeciMesec();
+  });
+  test.afterAll(() => {
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("kartica SA podacima prikazuje račun/poziv i 'Kopiraj podatke'; kopiranje puni clipboard", async ({
+    page,
+  }) => {
+    await page.goto(`/porez/placanje/${mesec}`);
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    await expect(porez.getByText("840-711122843-47")).toBeVisible();
+    await expect(porez.getByText("97 11-2026-0481")).toBeVisible();
+
+    const dugmeKopiraj = porez.getByRole("button", { name: "Kopiraj podatke" });
+    await expect(dugmeKopiraj).toBeVisible();
+    await dugmeKopiraj.click();
+    // "Kopirano" postoji DVA PUTA u DOM-u (pun i kratak tekst dugmeta, CSS bira koji se vidi na kojoj
+    // širini - isti obrazac kao PorezPregled.module.css .dodajNovoPuniTekst/.dodajNovoKratakTekst),
+    // zato .first() - ne dvosmisleno, oba su "Kopirano" u ISTOM dugmetu.
+    await expect(porez.getByText("Kopirano").first()).toBeVisible();
+
+    const sadrzajKlipborda = await page.evaluate(() => navigator.clipboard.readText());
+    expect(sadrzajKlipborda).toContain("97 11-2026-0481");
+  });
+
+  test("kartica BEZ podataka prikazuje 'Dodaj podatke' (ne 'Kopiraj'), link vodi na /porez/unos", async ({
+    page,
+  }) => {
+    await page.goto(`/porez/placanje/${mesec}`);
+    const pio = kartica(page, "PIO za radni staž");
+    await expect(pio.getByRole("button", { name: "Kopiraj podatke" })).toHaveCount(0);
+    const dodajPodatke = pio.getByRole("link", { name: "Dodaj podatke" });
+    await expect(dodajPodatke).toBeVisible();
+    await dodajPodatke.click();
+    await expect(page).toHaveURL(/\/porez\/unos$/);
+  });
+
+  test("mesto QR-a prikazuje 'Dolazi uskoro'; tab 'Trajni nalog u banci' takođe", async ({ page }) => {
+    await page.goto(`/porez/placanje/${mesec}`);
+    await expect(page.getByText("Dolazi uskoro").first()).toBeVisible();
+    await page.getByRole("button", { name: "Trajni nalog u banci" }).click();
+    await expect(
+      page.getByText("Ovaj deo aplikacije još nije napravljen. Javiće se u jednom od sledećih koraka."),
+    ).toBeVisible();
+  });
+
+  test("'Označi kao plaćeno'/'Poništi' (desktop dugmad) menjaju pilulu i traku napretka", async ({
+    page,
+  }) => {
+    await page.goto(`/porez/placanje/${mesec}`);
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    await expect(page.getByText(/^Plaćeno \d od 4 uplate$/)).toHaveCount(0);
+
+    await dugmeOznaciPlaceno(porez).click();
+    await expect(page.getByText("Plaćeno 1 od 4 uplate")).toBeVisible();
+    await expect(pilula(porez)).toHaveText(/Plaćeno/);
+
+    await dugmeOznaciPlaceno(porez).click(); // isto dugme, sad piše "Poništi"
+    await expect(page.getByText(/^Plaćeno \d od 4 uplate$/)).toHaveCount(0);
+    await expect(pilula(porez)).toHaveText("Neplaćeno");
+  });
+
+  test("375px: pilula je jedina kontrola (dugme 'Označi kao plaćeno' sakriveno), i dalje menja status", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 1200 });
+    await page.goto(`/porez/placanje/${mesec}`);
+    const porez = kartica(page, "Porez na prihod od samostalne delatnosti");
+    await expect(dugmeOznaciPlaceno(porez)).toBeHidden();
+
+    await pilula(porez).click();
+    await expect(page.getByText("Plaćeno 1 od 4 uplate")).toBeVisible();
+    await pilula(porez).click(); // vrati na neplaćeno za sledeći test
+    await expect(page.getByText(/^Plaćeno \d od 4 uplate$/)).toHaveCount(0);
+  });
+
+  test("posle 4. plaćene stavke, 'Sledeća uplata' na /porez prelazi na sledeći mesec", async ({
+    page,
+  }) => {
+    const mesecBroj = Number(mesec.slice(5, 7));
+    e2eDb("mark-tax-obligations-paid", {
+      godina: GODINA,
+      mesec: mesecBroj,
+      vrste: ["pio", "zdravstveno", "nezaposlenost"],
+    });
+
+    await page.goto(`/porez/placanje/${mesec}`);
+    await dugmeOznaciPlaceno(kartica(page, "Porez na prihod od samostalne delatnosti")).click();
+
+    // Mesec je sad plaćen u celini - getPodaciZaPlacanje vraća null, page.tsx vraća na /porez.
+    await expect(page).toHaveURL(/\/porez$/);
+    const sledeciKljuc = sledeciMeseciZaPlacanje(new Date(), (k) => k === mesec, 1)[0];
+    // Isti naziv meseca se javlja i u "Sledeća uplata" i kao prvi red u "Rokovi" (zadatak/frejm PorH) -
+    // .first() dovoljno, ovde se proverava da se PRIKAZUJE, ne na kojem od ta dva mesta.
+    await expect(
+      page.getByText(`Akontacija za ${nazivMesecaUsluge(sledeciKljuc)}`).first(),
+    ).toBeVisible();
+  });
+});
+
+test.describe("responsivnost i vizuelne provere (sveže rešenje, ništa plaćeno)", () => {
+  let mesec: string;
+
+  test.beforeAll(() => {
+    e2eDb("create-tax-decision-sa-kontaktom", { godina: GODINA });
+    mesec = sledeciMesec();
+  });
+  test.afterAll(() => {
+    e2eDb("delete-tax-decisions");
+  });
+
+  for (const tema of ["light", "dark"] as const) {
+    test(`${tema}/375px: bez horizontalnog skrola stranice`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: tema });
+      await page.setViewportSize({ width: 375, height: 1400 });
+      await page.goto(`/porez/placanje/${mesec}`);
+      const { skrol, klijent } = await page.evaluate(() => ({
+        skrol: document.documentElement.scrollWidth,
+        klijent: document.documentElement.clientWidth,
+      }));
+      expect(skrol).toBeLessThanOrEqual(klijent + 1);
+    });
+  }
+
+  const SIRINE = [1280, 1440, 1920, 2560];
+  for (const tema of ["light", "dark"] as const) {
+    for (const sirina of SIRINE) {
+      test(`${tema}/${sirina}px: bez horizontalnog skrola, bez elemenata van ekrana`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme: tema });
+        await page.setViewportSize({ width: sirina, height: 900 });
+        await page.goto(`/porez/placanje/${mesec}`);
+        const rezultat = await page.evaluate(() => {
+          const sirinaProzora = document.documentElement.clientWidth;
+          const problemi: string[] = [];
+          document.querySelectorAll<HTMLElement>("body *").forEach((el) => {
+            if (el.tagName === "NEXTJS-PORTAL" || el.closest("nextjs-portal")) return;
+            const stil = getComputedStyle(el);
+            if (el.offsetParent === null && stil.position !== "fixed") return;
+            if (stil.display === "none" || stil.visibility === "hidden") return;
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 && r.height === 0) return;
+            if (r.right > sirinaProzora + 1) {
+              problemi.push(`${el.tagName}.${String(el.className).slice(0, 50)}`);
+            }
+          });
+          return {
+            skrol: document.documentElement.scrollWidth,
+            klijent: document.documentElement.clientWidth,
+            problemi: problemi.slice(0, 5),
+          };
+        });
+        expect(rezultat.skrol, `elementi van ekrana: ${rezultat.problemi.join(", ")}`).toBeLessThanOrEqual(
+          rezultat.klijent + 1,
+        );
+        expect(rezultat.problemi).toEqual([]);
+      });
+    }
+  }
+});

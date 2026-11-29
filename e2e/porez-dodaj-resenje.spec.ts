@@ -74,8 +74,8 @@ test("prihvata ispravan PDF, čita ga (lažan servis) i odmah prikazuje ekran pr
   await page.locator('input[type="file"]').setInputFiles(pdfPath);
 
   // Posle čitanja ide SE DIREKTNO na Rez4c (Korak 10e-3) - nema više međuporuke "Provera stiže u
-  // sledećem koraku" niti prikaza imena fajla (videti izveštaj 10e-3, leva kolona je izostavljena).
-  await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+  // sledećem koraku". Leva kolona (ime fajla, oznake 1-4) je vraćena u Koraku 10e-6.
+  await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
   await expect(page.getByText("Porez na prihod od samostalne delatnosti")).toBeVisible();
 
   const upload = e2eDb("get-latest-tax-document-upload");
@@ -86,13 +86,26 @@ test("prihvata ispravan PDF, čita ga (lažan servis) i odmah prikazuje ekran pr
   expect(upload.parsedResult.godina).toBe(2026);
   // Ključ fajla NIKAD ne sme da sadrži originalno ime (zadatak).
   expect(upload.storageKey).not.toContain("Resenje");
+
+  // Leva kolona - stilizovan dokument sa 4 numerisane oznake (Korak 10e-6, frejm Rez4c) - ime fajla i
+  // oznake 1-4 su prikazane; olovka pored svakog reda desne liste vodi na /porez/unos?uploadId=....
+  await expect(page.getByText("Resenje.pdf")).toBeVisible();
+  const oznake = page.locator('[class*="dokBedz"]:visible');
+  await expect(oznake).toHaveCount(4);
+  await expect(oznake).toHaveText(["1", "2", "3", "4"]);
+
+  const olovke = page.locator('[class*="redOlovka"]');
+  await expect(olovke).toHaveCount(4);
+  for (const olovka of await olovke.all()) {
+    await expect(olovka).toHaveAttribute("href", `/porez/unos?uploadId=${upload.id}`);
+  }
 });
 
 test("prihvata i PNG, ne samo PDF", async ({ page }) => {
   await page.goto("/porez/dodaj-resenje");
   await page.locator('input[type="file"]').setInputFiles(pngPath);
 
-  await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
 
   const upload = e2eDb("get-latest-tax-document-upload");
   expect(upload.mimeType).toBe("image/png");
@@ -150,7 +163,7 @@ test("korisnik ne vidi tuđe fajlove - upload pripada ISKLJUČIVO firmi ulogovan
 }) => {
   await page.goto("/porez/dodaj-resenje");
   await page.locator('input[type="file"]').setInputFiles(pdfPath);
-  await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
 
   const upload = e2eDb("get-latest-tax-document-upload");
   const drugaFirma = e2eDb("create-other-business");
@@ -213,7 +226,7 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
   }) => {
     await page.goto("/porez/dodaj-resenje");
     await page.locator('input[type="file"]').setInputFiles(pdfPath);
-    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
 
     e2eDb("set-latest-upload-parsed-result", { parsedResult: POTPUN_PREGLED_2029 });
     await page.reload();
@@ -244,7 +257,7 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
     await page.goto("/porez/dodaj-resenje");
     // Bilo koji validan fajl - lažni servis (bez markera) uvek vraća ISTI nepotpun odgovor (Korak 10e-2).
     await page.locator('input[type="file"]').setInputFiles(pngPath);
-    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
 
     await expect(page.getByText("Sve provere prošle")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);
@@ -280,10 +293,10 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
   test("osvežavanje stranice ponovo prikazuje ekran provere za poslednji nepotvrđen fajl", async ({ page }) => {
     await page.goto("/porez/dodaj-resenje");
     await page.locator('input[type="file"]').setInputFiles(pdfPath);
-    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
 
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
     await expect(page.getByText("Porez na prihod od samostalne delatnosti")).toBeVisible();
   });
 
@@ -312,7 +325,7 @@ test.describe("Korak 10e-4: poređenje PIB-a", () => {
   test("PIB se poklapa - ponaša se kao do sada (Rez4c, status 'procitano')", async ({ page }) => {
     await page.goto("/porez/dodaj-resenje");
     await page.locator('input[type="file"]').setInputFiles(pdfPath);
-    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
 
     const upload = e2eDb("get-latest-tax-document-upload");
     expect(upload.status).toBe("procitano");
@@ -349,7 +362,7 @@ test.describe("Korak 10e-4: poređenje PIB-a", () => {
   }) => {
     await page.goto("/porez/dodaj-resenje");
     await page.locator('input[type="file"]').setInputFiles(bezPibaPath);
-    await expect(page.getByRole("heading", { name: "Proveri rešenje" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
 
     await expect(page.getByText("Sve provere prošle")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);

@@ -8,15 +8,17 @@
 // doprinosa" (tačan tekst iz frejma Rez3). Kad čitanje uspe, ekran ODMAH prelazi na proveru (Rez4c) - 10e-2
 // je imao privremenu poruku "Provera stiže u sledećem koraku", OVDE je ta provera stvarno izgrađena.
 //
-// Rez4c/PhRez4c crtaju LEVU kolonu (stilizovan dokument sa numerisanim oznakama 1-4 koje pokazuju odakle
-// je uzet svaki iznos) - te oznake dolaze tek u Koraku 10e-6, zato je LEVA kolona OVDE IZOSTAVLJENA
-// (zadatak dozvoljava "izostavi ili ostavi prazno" + da se javi odluka - izveštaj). Ostaje SAMO desna
-// kolona ("Šta sam pročitao"), koja ne zavisi od te numeracije. Posledica: ime fajla (koje je levа kolona
-// prikazivala) i opisna rečenica "Označio sam na rešenju..." (koja opisuje BAŠ levu kolonu) se OVDE ne
-// prikazuju - zadatak traži SAMO "Ako se nešto ne poklapa, ispravi pre čuvanja." od tog teksta, ostatak
-// prve rečenice bi bio lažno obećanje bez leve kolone. Red brojevi 1-4 ispred svake stavke u desnoj listi
-// OSTAJU (prosto nabrajanje te liste, ne cross-referenca sa dokumentom) - isto i olovka/"edit" ikonica iz
-// frejma pored svakog reda je izostavljena (deo iste odložene funkcionalnosti).
+// Rez4c/PhRez4c crtaju LEVU kolonu (stilizovan dokument sa sivim trakama teksta i 4 numerisane oznake
+// koje pokazuju odakle je uzet svaki iznos) - u 10e-3 je ta kolona bila izostavljena (odložena odluka),
+// OVDE (Korak 10e-6) je izgrađena: DokumentPanel (ispod). Trake/razmaci su ČISTA dekoracija (frejm:
+// "NE pravi sadržaj fajla, ne renderuj PDF ni sliku") - širine/redosled su literalno iz frejma (dva
+// ODVOJENA niza, desktop i telefon - PhRez4c crta DRUGAČIJI, prostiji redosled trake, ne samo skraćen
+// desktop niz), DVA puna bloka (.dokKartica/.dokKarticaKratka) se biraju CSS-om po širini ekrana (isti
+// obrazac kao .tekstPuno/.tekstKratko, ovde na ceo blok). Oznake 1-4 i njihove skraćene nazive ("Porez na
+// prihod"/"Nezaposlenost" - KRAĆE od STAVKE_RESENJA.naziv koje koristi desna lista) i iznose vuku isti
+// parsedResult kao desna lista (DokRed, deljen između oba bloka). Ime fajla i opisna rečenica "Označio
+// sam na rešenju odakle sam uzeo svaki iznos." su vraćeni (bili izostavljeni u 10e-3 iz istog razloga).
+// Olovka pored svakog reda desne liste (ista destinacija kao "Ispravi iznose") je takođe vraćena.
 //
 // Svaka greška (loš tip/veličina FAJLA iz 10e-1, neuspelo ČITANJE iz 10e-2, ili neuspela POTVRDA iz 10e-3)
 // prikazuje se NA ISTOM mestu kao u 10e-1/10e-2 (kratka poruka ispod zone za prevlačenje) KADA se vraća na
@@ -33,13 +35,14 @@ import {
   IkonaFajl,
   IkonaKopiraj,
   IkonaKvacica,
+  IkonaOlovka,
   IkonaUpload,
   IkonaUpozorenje,
 } from "@/components/ui/icons";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { formatNovacPuno } from "@/lib/money";
 import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
-import { STAVKE_RESENJA } from "@/lib/porez-resenje";
+import { STAVKE_RESENJA, type VrstaStavke } from "@/lib/porez-resenje";
 import type { ProcitanoResenje, StavkaCitanja } from "@/lib/resenje-citanje";
 import type { StanjeDodajResenje } from "@/lib/resenje-potvrda-db";
 import { otpremiResenjeAction, potvrdiResenjeAction, zatvoriPogresnuFirmuAction } from "./actions";
@@ -85,6 +88,25 @@ function formatVelicinu(bajtova: number): string {
   return `${(kb / 1024).toFixed(1).replace(".", ",")} MB`;
 }
 
+// Isti format kao formatNovacPuno (money.ts), ali BEZ simbola valute - levi panel (DokRed) prikazuje samo
+// broj (frejm Rez4c/PhRez4c: "4.950,00", ne "4.950,00 din").
+function formatBrojPuno(iznosUNajmanjojJedinici: number): string {
+  return (iznosUNajmanjojJedinici / 100).toLocaleString("sr-RS", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+// Levi panel (DokRed) koristi KRAĆE nazive od STAVKE_RESENJA.naziv (desna lista) - potvrđeno direktno iz
+// frejma (Rez4c/PhRez4c): "Porez na prihod" (ne "...od samostalne delatnosti"), "Nezaposlenost" (ne
+// "Osiguranje za slučaj nezaposlenosti"); "PIO za radni staž"/"Zdravstveno osiguranje" su ista u oba.
+const DOK_NAZIVI: Record<VrstaStavke, string> = {
+  porez: "Porez na prihod",
+  pio: "PIO za radni staž",
+  zdravstveno: "Zdravstveno osiguranje",
+  nezaposlenost: "Nezaposlenost",
+};
+
 function KopirajAdresuDugme({ adresa }: { adresa: string }) {
   const [kopirano, setKopirano] = useState(false);
   function kopiraj() {
@@ -115,7 +137,17 @@ function ProveriRucno() {
   );
 }
 
-function RedStavke({ broj, naziv, stavka }: { broj: number; naziv: string; stavka: StavkaCitanja }) {
+function RedStavke({
+  broj,
+  naziv,
+  stavka,
+  uploadId,
+}: {
+  broj: number;
+  naziv: string;
+  stavka: StavkaCitanja;
+  uploadId: string;
+}) {
   const racunFormatiran = stavka.racunPrimaoca ? formatirajRacunPrimaoca(stavka.racunPrimaoca) : null;
   return (
     <div className={styles.redPregleda}>
@@ -135,13 +167,91 @@ function RedStavke({ broj, naziv, stavka }: { broj: number; naziv: string; stavk
           <ProveriRucno />
         )}
       </div>
-      <span className={styles.redPregledaIznos}>
+      {/* Iznos i olovka su u ZAJEDNIČKOM omotaču (desktop: red, telefon: kolona desno - frejm
+          Rez4c/PhRez4c, zadatak tačka 2) - olovka vodi na isto mesto kao "Ispravi iznose". */}
+      <div className={styles.redPregledaDesno}>
+        <span className={styles.redPregledaIznos}>
+          {stavka.mesecniIznosPara !== null ? (
+            `${formatNovacPuno(stavka.mesecniIznosPara, "RSD")}`
+          ) : (
+            <ProveriRucno />
+          )}
+        </span>
+        <Link
+          href={`/porez/unos?uploadId=${encodeURIComponent(uploadId)}`}
+          className={styles.redOlovka}
+          aria-label={`Ispravi: ${naziv}`}
+        >
+          <IkonaOlovka size={16} />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+// Levi panel (Korak 10e-6, frejm Rez4c/PhRez4c) - jedan red "dokumenta" (oznaka 1-4 + skraćen naziv +
+// iznos bez valute), deljen između .dokKartica (desktop) i .dokKarticaKratka (telefon) jer je sam red
+// identičan u oba - razlikuju se samo trake/razmaci oko njega (vidi DokumentPanel).
+function DokRed({ broj, naziv, stavka }: { broj: number; naziv: string; stavka: StavkaCitanja }) {
+  return (
+    <div className={styles.dokRed}>
+      <span className={styles.dokBedz}>{broj}</span>
+      <span className={styles.dokRedNaziv}>{naziv}</span>
+      <span className={styles.dokRedIznos}>
         {stavka.mesecniIznosPara !== null ? (
-          `${formatNovacPuno(stavka.mesecniIznosPara, "RSD")}`
+          formatBrojPuno(stavka.mesecniIznosPara)
         ) : (
           <ProveriRucno />
         )}
       </span>
+    </div>
+  );
+}
+
+// Stilizovan dokument sa sivim trakama teksta i 4 numerisane oznake (Korak 10e-6, frejm Rez4c/PhRez4c) -
+// NE pravi sadržaj fajla (zadatak), trake su čista dekoracija, širine/redosled su literalno iz frejma.
+// PhRez4c crta DRUGAČIJI (prostiji) redosled trake nego Rez4c, ne samo skraćen desktop niz - zato su DVA
+// odvojena, puna bloka (.dokKartica/.dokKarticaKratka), birana CSS-om po širini ekrana.
+function DokumentPanel({ pregled }: { pregled: Pregled }) {
+  const { parsedResult } = pregled;
+  const redovi = STAVKE_RESENJA.map((s, i) => (
+    <DokRed key={s.vrsta} broj={i + 1} naziv={DOK_NAZIVI[s.vrsta]} stavka={parsedResult.stavke[s.vrsta]} />
+  ));
+  return (
+    <div className={styles.dokKolona}>
+      <div className={styles.dokNazivFajla}>
+        <IkonaFajl size={18} />
+        {pregled.fileName}
+      </div>
+      <div className={styles.dokKartica}>
+        <span className={styles.dokTrakaNaslov} style={{ width: "45%" }} />
+        <span className={styles.dokTraka} style={{ width: "90%" }} />
+        <span className={styles.dokTraka} style={{ width: "78%" }} />
+        <span className={styles.dokTraka} style={{ width: "84%" }} />
+        <div className={styles.dokRazmak} />
+        {redovi[0]}
+        <span className={styles.dokTraka} style={{ width: "70%" }} />
+        <span className={styles.dokTraka} style={{ width: "88%" }} />
+        {redovi[1]}
+        {redovi[2]}
+        <span className={styles.dokTraka} style={{ width: "82%" }} />
+        <span className={styles.dokTraka} style={{ width: "60%" }} />
+        {redovi[3]}
+        <div className={styles.dokRazmak} />
+        <span className={styles.dokTraka} style={{ width: "90%" }} />
+        <span className={styles.dokTraka} style={{ width: "76%" }} />
+        <span className={styles.dokTraka} style={{ width: "55%" }} />
+      </div>
+      <div className={styles.dokKarticaKratka}>
+        <span className={styles.dokTraka} style={{ width: "45%" }} />
+        <span className={styles.dokTraka} style={{ width: "88%" }} />
+        {redovi[0]}
+        {redovi[1]}
+        {redovi[2]}
+        <span className={styles.dokTraka} style={{ width: "70%" }} />
+        {redovi[3]}
+        <span className={styles.dokTraka} style={{ width: "80%" }} />
+      </div>
     </div>
   );
 }
@@ -170,62 +280,71 @@ function EkranProvere({ pregled }: { pregled: Pregled }) {
     <div className={styles.sadrzaj}>
       <Mrvice stavke={[{ naziv: "Porez i rokovi", href: "/porez" }, { naziv: "Proveri rešenje" }]} />
       <div className={styles.zaglavlje}>
-        <h1 className={styles.naslov}>
-          <span className={styles.tekstPuno}>Proveri rešenje</span>
-          <span className={styles.tekstKratko}>Proveri šta sam pročitao</span>
-        </h1>
-        <p className={styles.opis}>Ako se nešto ne poklapa, ispravi pre čuvanja.</p>
+        <h1 className={styles.naslov}>Proveri šta sam pročitao</h1>
+        <p className={styles.opis}>
+          Označio sam na rešenju odakle sam uzeo svaki iznos. Ako se nešto ne poklapa, ispravi pre čuvanja.
+        </p>
       </div>
 
-      <div className={styles.pregledKartica}>
-        <div className={styles.pregledZaglavlje}>
-          <span className={styles.pregledNaslov}>Šta sam pročitao</span>
-          {pregled.svePotpuno && (
-            <span className={styles.piluSveProsle}>
-              <IkonaKvacica size={12} />
-              Sve provere prošle
+      <div className={styles.proveraKolone}>
+        <DokumentPanel pregled={pregled} />
+
+        <div className={styles.pregledKartica}>
+          <div className={styles.pregledZaglavlje}>
+            <span className={styles.pregledNaslov}>Šta sam pročitao</span>
+            {pregled.svePotpuno && (
+              <span className={styles.piluSveProsle}>
+                <IkonaKvacica size={12} />
+                Sve provere prošle
+              </span>
+            )}
+          </div>
+          <div>
+            {STAVKE_RESENJA.map((s, i) => (
+              <RedStavke
+                key={s.vrsta}
+                broj={i + 1}
+                naziv={s.naziv}
+                stavka={parsedResult.stavke[s.vrsta]}
+                uploadId={pregled.uploadId}
+              />
+            ))}
+          </div>
+          <div className={styles.ukupnoKartica}>
+            <span className={styles.ukupnoLabela}>Ukupno mesečno</span>
+            <span className={styles.ukupnoIznos}>
+              {ukupnoPara !== null ? formatNovacPuno(ukupnoPara, "RSD") : <ProveriRucno />}
+            </span>
+          </div>
+
+          {/* Upozorenje o zameni (DODATAK koji frejm nema, zadatak tačka 5) - samo tekst, bez novog elementa. */}
+          {pregled.vecPostojiZaGodinu && (
+            <p className={styles.upozorenjeZamena}>
+              Već imaš rešenje za {parsedResult.godina}. Ako sačuvaš, iznosi za tu godinu se zamenjuju.
+              Plaćeni meseci ostaju.
+            </p>
+          )}
+
+          {greska && (
+            <span className={styles.greska}>
+              <IkonaUpozorenje size={16} />
+              {greska}
             </span>
           )}
-        </div>
-        <div>
-          {STAVKE_RESENJA.map((s, i) => (
-            <RedStavke key={s.vrsta} broj={i + 1} naziv={s.naziv} stavka={parsedResult.stavke[s.vrsta]} />
-          ))}
-        </div>
-        <div className={styles.ukupnoKartica}>
-          <span className={styles.ukupnoLabela}>Ukupno mesečno</span>
-          <span className={styles.ukupnoIznos}>
-            {ukupnoPara !== null ? formatNovacPuno(ukupnoPara, "RSD") : <ProveriRucno />}
-          </span>
-        </div>
 
-        {/* Upozorenje o zameni (DODATAK koji frejm nema, zadatak tačka 5) - samo tekst, bez novog elementa. */}
-        {pregled.vecPostojiZaGodinu && (
-          <p className={styles.upozorenjeZamena}>
-            Već imaš rešenje za {parsedResult.godina}. Ako sačuvaš, iznosi za tu godinu se zamenjuju. Plaćeni
-            meseci ostaju.
-          </p>
-        )}
-
-        {greska && (
-          <span className={styles.greska}>
-            <IkonaUpozorenje size={16} />
-            {greska}
-          </span>
-        )}
-
-        <div className={styles.dugmadPregled}>
-          {pregled.svePotpuno && (
-            <Button type="button" varijanta="primarno" disabled={uToku} onClick={() => void potvrdi()}>
-              {uToku ? "Čuvam..." : "Sve je tačno, sačuvaj"}
-            </Button>
-          )}
-          <Link
-            href={`/porez/unos?uploadId=${encodeURIComponent(pregled.uploadId)}`}
-            className={dugmeLinkKlase(pregled.svePotpuno ? "sekundarno" : "primarno")}
-          >
-            Ispravi iznose
-          </Link>
+          <div className={styles.dugmadPregled}>
+            {pregled.svePotpuno && (
+              <Button type="button" varijanta="primarno" disabled={uToku} onClick={() => void potvrdi()}>
+                {uToku ? "Čuvam..." : "Sve je tačno, sačuvaj"}
+              </Button>
+            )}
+            <Link
+              href={`/porez/unos?uploadId=${encodeURIComponent(pregled.uploadId)}`}
+              className={dugmeLinkKlase(pregled.svePotpuno ? "sekundarno" : "primarno")}
+            >
+              Ispravi iznose
+            </Link>
+          </div>
         </div>
       </div>
     </div>

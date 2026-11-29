@@ -283,11 +283,17 @@
   display: none;
 }
 
-/* Provera pročitanog rešenja (Korak 10e-3, frejm Rez4c/PhRez4c) - SAMO desna kolona ("Šta sam
-   pročitao"); leva kolona (stilizovan dokument sa numerisanim oznakama) je izostavljena (videti izveštaj
-   10e-3) - zato ova kartica nema .red/dve kolone, ide direktno ispod zaglavlja. Isti gabarit kao
-   .kartica u PorezPregled.module.css (28px/12px/border), isti obrazac kao svuda u aplikaciji. */
+/* Provera pročitanog rešenja (Korak 10e-3/10e-6, frejm Rez4c/PhRez4c) - DVE kolone (.proveraKolone):
+   levi stilizovan dokument (DokumentPanel) + ova kartica ("Šta sam pročitao"), flex:1.15 (frejm) umesto
+   max-width (10e-3, kad kolona nije postojala). Isti gabarit kao .kartica u PorezPregled.module.css
+   (28px/12px/border), isti obrazac kao svuda u aplikaciji. */
+.proveraKolone {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
 .pregledKartica {
+  flex: 1.15;
   box-sizing: border-box;
   padding: 28px;
   background: var(--color-surface);
@@ -296,7 +302,6 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-width: 720px;
 }
 .pregledZaglavlje {
   display: flex;
@@ -357,10 +362,28 @@
   font-size: 0.875rem;
   color: var(--color-text-muted);
 }
-.redPregledaIznos {
+/* Iznos + olovka (Korak 10e-6) - ZAJEDNIČKI omotač jer frejm na telefonu stavlja olovku ISPOD iznosa (ne
+   pored), desktop ih crta jedno pored drugog sa istim razmakom (14px) kao ostatak reda. */
+.redPregledaDesno {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+@media (max-width: 767px) {
+  .redPregledaDesno {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+}
+.redPregledaIznos {
   font-size: 1rem;
   white-space: nowrap;
+}
+.redOlovka {
+  display: flex;
+  color: var(--color-text-muted);
 }
 /* Polje koje nedostaje/nije prošlo validaciju - isti vizuelni jezik kao .greska (upozorenje), samo
    manje (za ugradnju u red liste). */
@@ -371,6 +394,145 @@
   font-size: 0.8125rem;
   color: var(--color-danger);
   white-space: nowrap;
+}
+
+/* Levi panel - stilizovan dokument sa sivim trakama i 4 numerisane oznake (Korak 10e-6, frejm
+   Rez4c/PhRez4c). Spoljni omotač koristi --color-bg (isti token kao .appShell pozadina stranice) na
+   desktopu - potvrđeno direktno iz OBA primera frejma (svetla #F4F2F0/tamna #0D0F0E = tačno te vrednosti
+   tokena), ne literalan heks. Telefon je DRUGAČIJI (frejm): bela/surface pozadina + ivica (kao kartica),
+   ne --color-bg - videti media blok. */
+.dokKolona {
+  flex: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--color-bg);
+}
+.dokNazivFajla {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.dokNazivFajla svg {
+  flex: none;
+}
+/* "Dokument" kartica - potvrđeno iz oba primera frejma: senka (rgba(15,42,34,.35)) se NE menja po temi
+   (isti recipe kao BottomNav.module.css .centralniKrug, koristi istu boju bez tamne varijante), pozadina/
+   ivica su --color-surface/--color-border (token, auto menja temu). */
+.dokKartica {
+  flex: 1;
+  box-sizing: border-box;
+  padding: 28px;
+  border-radius: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 20px 40px -24px rgba(15, 42, 34, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+/* PhRez4c crta DRUGAČIJI (prostiji) redosled trake nego Rez4c (manje traka, druge širine) - NE samo
+   skraćen desktop niz - zato je ovo PUN, odvojen blok (isti sadržaj redova kao .dokKartica, deljen kroz
+   DokRed), CSS ga bira po širini ekrana (isti obrazac kao .tekstPuno/.tekstKratko, ovde na ceo blok). */
+.dokKarticaKratka {
+  composes: dokKartica;
+  display: none;
+}
+.dokTraka {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: #e4e2dd;
+}
+:global(.appShell[data-theme="tamni"]) .dokTraka {
+  background: #262c28;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .dokTraka {
+    background: #262c28;
+  }
+}
+/* Prva traka je nešto tamnija ("naslovna" linija dokumenta) - potvrđeno iz oba primera frejma da se NE
+   menja po temi (ista #C9D6CF vrednost i u svetloj i u tamnoj verziji Rez4c) - PhRez4c je nema (prva
+   traka je tamo ista kao ostale), zato se koristi SAMO u .dokKartica (desktop), ne u .dokKarticaKratka. */
+.dokTrakaNaslov {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: #c9d6cf;
+}
+.dokRazmak {
+  height: 6px;
+}
+.dokRed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(200, 241, 105, 0.45);
+  border: 1px solid #c8f169;
+}
+/* Oznaka 1-4 u levom panelu - MANJA (20px) verzija .bedzBroj (28px, desna lista) - potvrđeno iz oba
+   primera frejma da boje OVDE invertuju po temi (suprotno od .bedzBroj, koji se ne menja): svetla
+   bg #0F2A22/#C8F169, tamna bg #C8F169/#0F2A22. */
+.dokBedz {
+  composes: bedzBroj;
+  width: 20px;
+  height: 20px;
+  font-size: 0.75rem;
+}
+:global(.appShell[data-theme="tamni"]) .dokBedz {
+  background: #c8f169;
+  color: #0f2a22;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .dokBedz {
+    background: #c8f169;
+    color: #0f2a22;
+  }
+}
+/* Naziv u redu levog panela - potvrđeno iz oba primera frejma: TAČNO --color-nav-text (#4A524C svetla/
+   #C4CAC5 tamna), ne --color-text-muted (druga nijansa). */
+.dokRedNaziv {
+  flex: 1;
+  font-size: 0.75rem;
+  color: var(--color-nav-text);
+}
+.dokRedIznos {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .proveraKolone {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .dokKolona {
+    gap: 10px;
+    padding: 16px;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+  }
+  .dokKartica {
+    display: none;
+  }
+  .dokKarticaKratka {
+    display: flex;
+    padding: 16px;
+    gap: 10px;
+    box-shadow: none;
+  }
+  .dokRed {
+    gap: 8px;
+    padding: 6px 8px;
+  }
 }
 
 /* "Ukupno mesečno" - IDENTIČAN recipe kao .ukupnoKartica u PorezPregled.module.css (potvrđeno piksel po

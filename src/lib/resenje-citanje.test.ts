@@ -66,6 +66,166 @@ describe("procitajResenje", () => {
       expect(stavka.pozivNaBroj).toBe("1234567");
       expect(stavka.trebaRucnuProveru).toBe(false);
     }
+    // Sve je pročitano iz PRVOG poziva - ponovni poziv se NE pokreće (nema potrebe).
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  describe("pouzdanost čitanja - ponovni pokušaj i spajanje po polju", () => {
+    const VAZECI_POZIV_97 = "97 2322690000007108682"; // tačan primer (racun-primaoca.ts)
+    const NEVAZECI_POZIV_97 = "97 2322690000007108683"; // pogrešan kontrolni broj (tačan je ...682)
+
+    it("prvi pokušaj loš (nevažeći poziv), drugi dobar - koristi vrednost iz drugog, ne obeležava", async () => {
+      mockCreate
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            godina: 2026,
+            pib: "123456789",
+            stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: NEVAZECI_POZIV_97 }),
+          }),
+        )
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            godina: 2026,
+            pib: "123456789",
+            stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: VAZECI_POZIV_97 }),
+          }),
+        );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBe(VAZECI_POZIV_97);
+      expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(false);
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("oba pokušaja dobra i ISTA vrednost - koristi je, ne obeležava (ponovni pokušaj pokrenut zbog godine)", async () => {
+      const stavkaOk = { mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: VAZECI_POZIV_97 };
+      mockCreate
+        .mockResolvedValueOnce(
+          odgovor({ jeResenje: true, godina: null, pib: "123456789", stavke: sveStavke(stavkaOk) }),
+        )
+        .mockResolvedValueOnce(
+          odgovor({ jeResenje: true, godina: 2026, pib: "123456789", stavke: sveStavke(stavkaOk) }),
+        );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.godina).toBe(2026); // drugi pokušaj je popunio godinu
+      expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBe(VAZECI_POZIV_97); // ista vrednost iz oba
+      expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(false);
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("oba pokušaja dobra, ali RAZLIČITA - ne biramo, obeležava se za ručnu proveru", async () => {
+      mockCreate
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            godina: null, // nedostaje - pokreće ponovni pokušaj
+            pib: "123456789",
+            stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: "11112222" }),
+          }),
+        )
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            godina: 2026,
+            pib: "123456789",
+            stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: "33334444" }),
+          }),
+        );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      // Obe vrednosti su VAŽEĆE (format OK, ne počinju sa 97) ali RAZLIČITE - ne biramo, ostaje prazno.
+      expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBeNull();
+      expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(true);
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("oba pokušaja loša - ostaje prazno i obeleženo, vrednosti se NIKAD ne mešaju", async () => {
+      mockCreate
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            godina: 2026,
+            pib: "123456789",
+            stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: NEVAZECI_POZIV_97 }),
+          }),
+        )
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            godina: 2026,
+            pib: "123456789",
+            stavke: sveStavke({
+              mesecniIznosTekst: "4.950,00",
+              racunPrimaoca: null,
+              model: null,
+              pozivNaBroj: "97 2322690000007108684", // drugačiji, i dalje POGREŠAN kontrolni broj
+            }),
+          }),
+        );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBeNull();
+      expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(true);
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("drugi pokušaj ne uspe (greška servisa) - ostaje rezultat prvog pokušaja, ne baca izuzetak", async () => {
+      mockCreate
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            godina: 2026,
+            pib: "123456789",
+            stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: null }),
+          }),
+        )
+        .mockRejectedValueOnce(new Error("500 greška servisa"));
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true); // prvi pokušaj je ok:true (samo nepotpun) - ukupan rezultat ostaje ok
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBeNull();
+      expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(false); // "ne znam", nije greška
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("drugi poziv ide sa PREOSTALIM vremenom do roka, ne punih 60s", async () => {
+      vi.useFakeTimers();
+      const sadaPocetni = Date.now();
+      mockCreate.mockImplementationOnce(async () => {
+        vi.advanceTimersByTime(40_000); // prvi poziv "traje" 40s
+        return odgovor({
+          jeResenje: true,
+          godina: null,
+          pib: "123456789",
+          stavke: sveStavke(PRAZNA_STAVKA),
+        });
+      });
+      mockCreate.mockResolvedValueOnce(
+        odgovor({ jeResenje: true, godina: 2026, pib: "123456789", stavke: sveStavke(PRAZNA_STAVKA) }),
+      );
+
+      const posao = procitajResenje(PDF, "application/pdf");
+      await vi.runAllTimersAsync();
+      await posao;
+
+      const drugiPozivOpcije = mockCreate.mock.calls[1][1];
+      expect(drugiPozivOpcije.timeout).toBeLessThan(60_000);
+      expect(drugiPozivOpcije.timeout).toBeGreaterThan(15_000); // ~20s preostalo (60-40), sa tolerancijom
+      vi.useRealTimers();
+      void sadaPocetni;
+    });
   });
 
   it("uplatnica sa ZASEBNIM poljem za model - model i poziv se spajaju u isti oblik kao ručni unos", async () => {

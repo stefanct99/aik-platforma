@@ -15,8 +15,14 @@ function modelZaCitanje(): string {
   return process.env.ANTHROPIC_MODEL_RESENJE || PODRAZUMEVANI_MODEL;
 }
 
-// Ograničenje trajanja jednog čitanja (zadatak: "npr. 60 sekundi").
+// Ograničenje trajanja JEDNOG ČITANJA (zadatak: "npr. 60 sekundi") - UKUPNO, ne po pozivu. Popravka
+// pouzdanosti (ovaj korak): ako posle prvog poziva neko polje ostane prazno/obeleženo, radi se JOŠ JEDAN
+// poziv, ali u preostalom vremenu do ovog istog roka (videti procitajResenje) - korisnik nikad ne čeka
+// duže od ROK_CITANJA_MS ukupno, bez obzira na broj pokušaja.
 export const ROK_CITANJA_MS = 60_000;
+// Ako je od prvog poziva ostalo manje od ovoga, drugi poziv se NE pokreće (nema realne šanse da završi
+// na vreme) - ostaje se na rezultatu prvog pokušaja.
+const NAJMANJE_PREOSTALO_ZA_PONOVNI_MS = 5_000;
 
 // Anthropic API ograničenje za SLIKE je 10 MB BASE64-kodiranih podataka (build-with-claude/vision) - PDF
 // nema ovaj problem (limit zahteva je 128 MB, mnogo veći od našeg opšteg limita od 20 MB po fajlu).
@@ -168,72 +174,99 @@ function spojiModelIPoziv(model: string | null, poziv: string | null): string | 
   return `${model} ${poziv}`;
 }
 
-// Pročitana vrednost prolazi POSTOJEĆU validaciju (ista kao ručni unos) - ako ne prođe, polje ostaje
-// prazno i dobija oznaku "treba ručna provera" (zadatak, odluka potvrđena). Model NIKAD se ne ispravlja.
-// Praznu nisku ("") od modela tretiramo isto kao null (nema vrednosti) - NIJE greška koja traži proveru,
-// šema traži null za "ne znam", ali odbrambeno pokrivamo i ovaj slučaj.
-function obradiStavku(sirova: SirovStavka): StavkaCitanja {
-  let trebaRucnuProveru = false;
+// Pouzdanost čitanja (ovaj korak): svako polje se čita iz JEDNOG ili DVA pokušaja (procitajResenje
+// ponavlja čitanje kad nešto nedostaje - videti ispod). "Ishod" opisuje šta je JEDAN pokušaj dao za JEDNO
+// polje, PRE spajanja sa eventualnim drugim pokušajem:
+// - "nepoznato": model nije dao vrednost (null) - NIJE greška, samo "ne znam".
+// - "nevazece": model je dao vrednost, ali ona NE PROLAZI našu validaciju (mod 97, format iznosa...).
+// - "vazece": model je dao vrednost koja prolazi validaciju - vrednost je već NORMALIZOVANA (ista
+//   funkcija kao ručni unos).
+type IshodPolja<T> = { stanje: "nepoznato" } | { stanje: "nevazece" } | { stanje: "vazece"; vrednost: T };
 
-  let mesecniIznosPara: number | null = null;
-  if (sirova.mesecniIznosTekst) {
-    const rezultat = parsirajIznosRucnogUnosa(sirova.mesecniIznosTekst);
-    if (rezultat.ok) mesecniIznosPara = rezultat.iznosPara;
-    else trebaRucnuProveru = true;
-  }
+function ishodIznosa(sirovoTekst: string | null): IshodPolja<number> {
+  if (!sirovoTekst) return { stanje: "nepoznato" };
+  const rezultat = parsirajIznosRucnogUnosa(sirovoTekst);
+  return rezultat.ok ? { stanje: "vazece", vrednost: rezultat.iznosPara } : { stanje: "nevazece" };
+}
 
-  let racunPrimaoca: string | null = null;
-  if (sirova.racunPrimaoca) {
-    const rezultat = validirajRacunPrimaoca(sirova.racunPrimaoca);
-    if (rezultat.ok && rezultat.cifre !== "") racunPrimaoca = rezultat.cifre;
-    else trebaRucnuProveru = true;
-  }
+function ishodRacuna(sirovRacun: string | null): IshodPolja<string> {
+  if (!sirovRacun) return { stanje: "nepoznato" };
+  const rezultat = validirajRacunPrimaoca(sirovRacun);
+  if (rezultat.ok && rezultat.cifre !== "") return { stanje: "vazece", vrednost: rezultat.cifre };
+  return { stanje: "nevazece" };
+}
 
-  let pozivNaBroj: string | null = null;
-  const pozivCeo = spojiModelIPoziv(sirova.model, sirova.pozivNaBroj);
-  if (pozivCeo) {
-    const rezultat = validirajPozivNaBroj(pozivCeo);
-    if (rezultat.ok && rezultat.vrednost !== "") pozivNaBroj = rezultat.vrednost;
-    else trebaRucnuProveru = true;
-  }
+function ishodPoziva(model: string | null, poziv: string | null): IshodPolja<string> {
+  const ceo = spojiModelIPoziv(model, poziv);
+  if (!ceo) return { stanje: "nepoznato" };
+  const rezultat = validirajPozivNaBroj(ceo);
+  if (rezultat.ok && rezultat.vrednost !== "") return { stanje: "vazece", vrednost: rezultat.vrednost };
+  return { stanje: "nevazece" };
+}
 
-  return { mesecniIznosPara, racunPrimaoca, pozivNaBroj, trebaRucnuProveru };
+// Spaja ishode SVIH pokušaja (1 ili 2) za JEDNO polje - zadatak: "uzmi vrednost iz bilo kog pokušaja koja
+// je prošla... Ako su oba pokušaja dala RAZLIČITE vrednosti koje obe prolaze validaciju, ne biraj ti,
+// nego polje obeleži 'treba ručna provera'." Nikad se ne mešaju DELOVI vrednosti - uzima se CELA vrednost
+// iz jednog pokušaja ili se odustaje.
+function spojiIshode<T>(ishodi: IshodPolja<T>[]): { vrednost: T | null; trebaRucnuProveru: boolean } {
+  const vazeci = ishodi.filter((i): i is { stanje: "vazece"; vrednost: T } => i.stanje === "vazece");
+  const jedinstvene = [...new Set(vazeci.map((v) => v.vrednost))];
+  if (jedinstvene.length === 1) return { vrednost: jedinstvene[0], trebaRucnuProveru: false };
+  if (jedinstvene.length > 1) return { vrednost: null, trebaRucnuProveru: true }; // konflikt - ne biramo
+  const imaNevazecu = ishodi.some((i) => i.stanje === "nevazece");
+  return { vrednost: null, trebaRucnuProveru: imaNevazecu };
+}
+
+// Isto spajanje, ali za prosto polje bez sopstvene validacije (godina, pib) - samo "ima vrednost" ili
+// "nema". Konflikt (dva pokušaja, dve RAZLIČITE vrednosti) ovde nema sopstvenu oznaku "treba ručna
+// provera" (ProcitanoResenje to polje ne nosi) - ostaje null, ista odluka kao za ostala polja (ne biramo
+// sami), samo bez vizuelne oznake (navedeno u izveštaju).
+function spojiJednostavnoPolje<T>(vrednosti: (T | null)[]): T | null {
+  const jedinstvene = [...new Set(vrednosti.filter((v): v is T => v !== null))];
+  return jedinstvene.length === 1 ? jedinstvene[0] : null;
+}
+
+// Pročitana vrednost prolazi POSTOJEĆU validaciju (ista kao ručni unos) - ako ne prođe/nedostaje nakon
+// spajanja svih pokušaja, polje ostaje prazno i dobija oznaku "treba ručna provera" (zadatak, odluka
+// potvrđena). Model NIKAD se ne ispravlja - sirove vrednosti se samo PRIHVATAJU ili ODBACUJU u celini.
+function obradiStavke(siroveStavke: SirovStavka[]): StavkaCitanja {
+  const iznos = spojiIshode(siroveStavke.map((s) => ishodIznosa(s.mesecniIznosTekst)));
+  const racun = spojiIshode(siroveStavke.map((s) => ishodRacuna(s.racunPrimaoca)));
+  const poziv = spojiIshode(siroveStavke.map((s) => ishodPoziva(s.model, s.pozivNaBroj)));
+
+  return {
+    mesecniIznosPara: iznos.vrednost,
+    racunPrimaoca: racun.vrednost,
+    pozivNaBroj: poziv.vrednost,
+    trebaRucnuProveru: iznos.trebaRucnuProveru || racun.trebaRucnuProveru || poziv.trebaRucnuProveru,
+  };
+}
+
+// Da li IJEDNO polje (račun, poziv, iznos - za bilo koju od 4 stavke - ili godina) nedostaje nakon
+// spajanja do sada - zadatak: "ako posle prvog čitanja bilo koje polje... ostane prazno ili obeleženo
+// 'treba ručna provera', pokreni čitanje JOŠ JEDNOM". U ovom modelu podataka "obeleženo" ⟺ vrednost je
+// null (videti obradiStavke) - zato je provera jednostavno "ima li null" (pib NIJE u ovoj proveri, zadatak
+// ga ne navodi - videti izveštaj).
+function imaNepotpunoPolje(godina: number | null, stavke: Record<VrstaStavke, StavkaCitanja>): boolean {
+  if (godina === null) return true;
+  return STAVKE_RESENJA.some((s) => {
+    const stavka = stavke[s.vrsta];
+    return stavka.mesecniIznosPara === null || stavka.racunPrimaoca === null || stavka.pozivNaBroj === null;
+  });
 }
 
 function noviKlijent(): Anthropic {
   return new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 }
 
-// Čita sadržaj učitanog fajla preko AI modela. mimeType dolazi iz TaxDocumentUpload (već utvrđen iz
-// STVARNOG sadržaja fajla pri otpremanju, Korak 10e-1 - ne provera se ponovo ovde).
-export async function procitajResenje(bajtovi: Buffer, mimeType: string): Promise<RezultatCitanja> {
-  // Lažni servis čitanja za E2E testove (zadatak: "da se ne troši novac i ne zavisi od interneta") -
-  // postavlja ga ISKLJUČIVO scripts/e2e-server.ts (isti princip kao DATABASE_URL/UPLOAD_DIR), nikad u
-  // razvoju/produkciji. Markeri unutar sadržaja fajla biraju ishod - videti e2e/porez-dodaj-resenje.spec.ts.
-  if (process.env.FAKE_RESENJE_CITANJE === "1") {
-    return lazniRezultatCitanja(bajtovi);
-  }
+type RezultatPokusaja = { ok: true; sirovo: SirovOdgovor } | { ok: false; razlog: string };
 
-  let sadrzajBlok: Anthropic.DocumentBlockParam | Anthropic.ImageBlockParam;
-
-  if (mimeType === "application/pdf") {
-    sadrzajBlok = {
-      type: "document",
-      source: { type: "base64", media_type: "application/pdf", data: bajtovi.toString("base64") },
-    };
-  } else if (mimeType === "image/jpeg" || mimeType === "image/png") {
-    const base64 = bajtovi.toString("base64");
-    if (base64.length > NAJVECA_VELICINA_SLIKE_BASE64) {
-      return {
-        ok: false,
-        razlog: "Slika je previše velika za AI čitanje. Otpremi rešenje kao PDF ili kao manju sliku.",
-      };
-    }
-    sadrzajBlok = { type: "image", source: { type: "base64", media_type: mimeType, data: base64 } };
-  } else {
-    return { ok: false, razlog: "Nepodržan tip fajla za čitanje." };
-  }
-
+// JEDAN poziv modelu (bez spajanja/retry logike - to radi procitajResenje ispod). rokMs je PREOSTALO
+// vreme do ROK_CITANJA_MS (ne uvek punih 60s - videti procitajResenje za drugi pokušaj).
+async function jedanPokusajCitanja(
+  sadrzajBlok: Anthropic.DocumentBlockParam | Anthropic.ImageBlockParam,
+  rokMs: number,
+): Promise<RezultatPokusaja> {
   let poruka: Anthropic.Message;
   try {
     poruka = await noviKlijent().messages.create(
@@ -243,7 +276,7 @@ export async function procitajResenje(bajtovi: Buffer, mimeType: string): Promis
         messages: [{ role: "user", content: [sadrzajBlok, { type: "text", text: PROMPT_TEKST }] }],
         output_config: { format: { type: "json_schema", schema: SEMA_ODGOVORA } },
       },
-      { timeout: ROK_CITANJA_MS },
+      { timeout: rokMs },
     );
   } catch (greska) {
     if (greska instanceof APIConnectionTimeoutError) {
@@ -284,11 +317,70 @@ export async function procitajResenje(bajtovi: Buffer, mimeType: string): Promis
     };
   }
 
-  const stavke = Object.fromEntries(
-    STAVKE_RESENJA.map((s) => [s.vrsta, obradiStavku(sirovo.stavke[s.vrsta])]),
-  ) as Record<VrstaStavke, StavkaCitanja>;
+  return { ok: true, sirovo };
+}
 
-  return { ok: true, rezultat: { godina: sirovo.godina, pib: sirovo.pib, stavke } };
+function spojiPokusaje(sirovi: SirovOdgovor[]): ProcitanoResenje {
+  const godina = spojiJednostavnoPolje(sirovi.map((s) => s.godina));
+  const pib = spojiJednostavnoPolje(sirovi.map((s) => s.pib));
+  const stavke = Object.fromEntries(
+    STAVKE_RESENJA.map((s) => [s.vrsta, obradiStavke(sirovi.map((x) => x.stavke[s.vrsta]))]),
+  ) as Record<VrstaStavke, StavkaCitanja>;
+  return { godina, pib, stavke };
+}
+
+// Čita sadržaj učitanog fajla preko AI modela. mimeType dolazi iz TaxDocumentUpload (već utvrđen iz
+// STVARNOG sadržaja fajla pri otpremanju, Korak 10e-1 - ne provera se ponovo ovde).
+//
+// Pouzdanost čitanja (ovaj korak): ako posle prvog poziva bilo koje polje (račun/poziv/iznos za bilo koju
+// stavku, ili godina) ostane prazno ili obeleženo, radi se JOŠ JEDAN poziv (najviše dva ukupno), u
+// preostalom vremenu do ROK_CITANJA_MS. Ovaj drugi poziv NE računa se kao novo čitanje u dnevnom limitu
+// (resenje-citanje-db.ts broji ČITANJA - jedan upload = jedno čitanje, bez obzira na broj API poziva).
+export async function procitajResenje(bajtovi: Buffer, mimeType: string): Promise<RezultatCitanja> {
+  // Lažni servis čitanja za E2E testove (zadatak: "da se ne troši novac i ne zavisi od interneta") -
+  // postavlja ga ISKLJUČIVO scripts/e2e-server.ts (isti princip kao DATABASE_URL/UPLOAD_DIR), nikad u
+  // razvoju/produkciji. Markeri unutar sadržaja fajla biraju ishod - videti e2e/porez-dodaj-resenje.spec.ts.
+  if (process.env.FAKE_RESENJE_CITANJE === "1") {
+    return lazniRezultatCitanja(bajtovi);
+  }
+
+  let sadrzajBlok: Anthropic.DocumentBlockParam | Anthropic.ImageBlockParam;
+
+  if (mimeType === "application/pdf") {
+    sadrzajBlok = {
+      type: "document",
+      source: { type: "base64", media_type: "application/pdf", data: bajtovi.toString("base64") },
+    };
+  } else if (mimeType === "image/jpeg" || mimeType === "image/png") {
+    const base64 = bajtovi.toString("base64");
+    if (base64.length > NAJVECA_VELICINA_SLIKE_BASE64) {
+      return {
+        ok: false,
+        razlog: "Slika je previše velika za AI čitanje. Otpremi rešenje kao PDF ili kao manju sliku.",
+      };
+    }
+    sadrzajBlok = { type: "image", source: { type: "base64", media_type: mimeType, data: base64 } };
+  } else {
+    return { ok: false, razlog: "Nepodržan tip fajla za čitanje." };
+  }
+
+  const pocetak = Date.now();
+  const prvi = await jedanPokusajCitanja(sadrzajBlok, ROK_CITANJA_MS);
+  if (!prvi.ok) return prvi;
+
+  let rezultat = spojiPokusaje([prvi.sirovo]);
+
+  if (imaNepotpunoPolje(rezultat.godina, rezultat.stavke)) {
+    const preostaloMs = ROK_CITANJA_MS - (Date.now() - pocetak);
+    if (preostaloMs > NAJMANJE_PREOSTALO_ZA_PONOVNI_MS) {
+      const drugi = await jedanPokusajCitanja(sadrzajBlok, preostaloMs);
+      // Neuspeo drugi pokušaj (timeout/greška servisa/nije rešenje) se ODBACUJE u celini - ostaje se na
+      // rezultatu prvog pokušaja, nikad se ne mešaju delovi iz neuspelog pokušaja (zadatak).
+      if (drugi.ok) rezultat = spojiPokusaje([prvi.sirovo, drugi.sirovo]);
+    }
+  }
+
+  return { ok: true, rezultat };
 }
 
 const PRAZNA_STAVKA_CITANJA: StavkaCitanja = {
@@ -300,6 +392,7 @@ const PRAZNA_STAVKA_CITANJA: StavkaCitanja = {
 
 // Isti oblik rezultata kao pravi poziv, ali BEZ mreže - određen markerima u sadržaju fajla (čisti tekst
 // u testnim fajlovima, e2e/porez-dodaj-resenje.spec.ts), da E2E testovi mogu da biraju ishod čitanja.
+// NEMA retry logiku (nema šta da se ponavlja - rezultat je unapred određen markerom).
 function lazniRezultatCitanja(bajtovi: Buffer): RezultatCitanja {
   const sadrzaj = bajtovi.toString("latin1");
   if (sadrzaj.includes("E2E_FAKE_NIJE_RESENJE")) {

@@ -4,8 +4,17 @@
 
 "use client";
 
+import { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
 import styles from "./Modal.module.css";
+
+function fokusabilniElementi(kontejner: HTMLElement): HTMLElement[] {
+  return Array.from(
+    kontejner.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ),
+  );
+}
 
 export function Modal({
   naslov,
@@ -19,14 +28,57 @@ export function Modal({
   /** Širina kartice u px (podrazumevano 440, iz CSS-a) - npr. Korak 8d-6, dijalog "Raspored" (840px, Fak24). */
   sirina?: number;
 }) {
+  const naslovId = useId();
+  const karticaRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const prethodniFokus = document.activeElement as HTMLElement | null;
+    karticaRef.current?.focus();
+
+    function naTaster(dogadjaj: KeyboardEvent) {
+      if (dogadjaj.key === "Escape") {
+        onClose?.();
+        return;
+      }
+      if (dogadjaj.key !== "Tab" || !karticaRef.current) return;
+      const elementi = fokusabilniElementi(karticaRef.current);
+      if (elementi.length === 0) {
+        dogadjaj.preventDefault();
+        return;
+      }
+      const prvi = elementi[0];
+      const zadnji = elementi[elementi.length - 1];
+      if (dogadjaj.shiftKey && document.activeElement === prvi) {
+        dogadjaj.preventDefault();
+        zadnji.focus();
+      } else if (!dogadjaj.shiftKey && document.activeElement === zadnji) {
+        dogadjaj.preventDefault();
+        prvi.focus();
+      }
+    }
+
+    document.addEventListener("keydown", naTaster);
+    return () => {
+      document.removeEventListener("keydown", naTaster);
+      prethodniFokus?.focus();
+    };
+  }, [onClose]);
+
   return (
     <div className={styles.senka} onMouseDown={onClose}>
       <div
+        ref={karticaRef}
         className={styles.kartica}
         style={sirina ? { maxWidth: sirina } : undefined}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={naslovId}
+        tabIndex={-1}
         onMouseDown={(dogadjaj) => dogadjaj.stopPropagation()}
       >
-        <span className={styles.naslov}>{naslov}</span>
+        <h2 id={naslovId} className={styles.naslov}>
+          {naslov}
+        </h2>
         {children}
       </div>
     </div>

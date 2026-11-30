@@ -203,6 +203,24 @@ test("link 'Kako do rešenja' otvara modal sa uputstvom i zatvara se", async ({ 
   await expect(page.getByText("Otvori aplikaciju mPorezi, prijavi se i pritisni ePorezi.")).not.toBeVisible();
 });
 
+// Korak 10e-5b: pristupačnost modala "Kako do rešenja" - dodata u deljenoj komponenti Modal.tsx,
+// zato ova provera posredno pokriva role/aria/fokus/Escape za svaki modal u aplikaciji.
+test("modal 'Kako do rešenja' je pristupačan: dialog, fokus pri otvaranju, Escape i povratak fokusa", async ({
+  page,
+}) => {
+  await page.goto("/porez/dodaj-resenje");
+  const dugmeOtvori = page.getByRole("button", { name: "Kako do rešenja" });
+  await dugmeOtvori.click();
+
+  const dijalog = page.getByRole("dialog", { name: "Kako do rešenja" });
+  await expect(dijalog).toBeVisible();
+  await expect(dijalog).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(dijalog).not.toBeVisible();
+  await expect(dugmeOtvori).toBeFocused();
+});
+
 test("link 'Unesi iznose ručno' vodi na postojeću formu /porez/unos", async ({ page }) => {
   await page.goto("/porez/dodaj-resenje");
   await page.getByRole("link", { name: "Unesi iznose ručno" }).click();

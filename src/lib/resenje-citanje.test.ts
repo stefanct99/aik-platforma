@@ -458,11 +458,11 @@ describe("procitajResenje", () => {
       expect(mockCreate).toHaveBeenCalledTimes(1);
     });
 
-    it("dokument sa OBA rešenja zajedno (stariji format) - vrstaDokumenta 'porez', SVE 4 stavke se čuvaju", async () => {
+    it("dokument sa OBA rešenja zajedno (stariji format), sve 4 stavke potpune - vrstaDokumenta 'oba', NE pravi drugi poziv", async () => {
       mockCreate.mockResolvedValue(
         odgovor({
           jeResenje: true,
-          vrstaDokumenta: "porez", // model klasifikuje "oba zajedno" kao "porez" (zadatak, ovaj korak)
+          vrstaDokumenta: "oba",
           godina: 2026,
           pib: "123456789",
           stavke: {
@@ -477,14 +477,56 @@ describe("procitajResenje", () => {
       const rezultat = await procitajResenje(PDF, "application/pdf");
       expect(rezultat.ok).toBe(true);
       if (!rezultat.ok) return;
-      expect(rezultat.rezultat.vrstaDokumenta).toBe("porez");
-      // Klasifikacija kao "porez" NE gubi doprinose - sve 4 stavke se i dalje čitaju/čuvaju normalno,
-      // samo odluka o ponovnom pozivu (imaNepotpunoPolje) prati samo "porez" grupu.
+      expect(rezultat.rezultat.vrstaDokumenta).toBe("oba");
       expect(rezultat.rezultat.stavke.porez.mesecniIznosPara).toBe(320000);
       expect(rezultat.rezultat.stavke.pio.mesecniIznosPara).toBe(1_231_128);
       expect(rezultat.rezultat.stavke.zdravstveno.mesecniIznosPara).toBe(550000);
       expect(rezultat.rezultat.stavke.nezaposlenost.mesecniIznosPara).toBe(191832);
       expect(mockCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("dokument sa OBA rešenja zajedno, ali JEDNA stavka doprinosa prazna - vrstaDokumenta 'oba' PRAVI drugi poziv i obeležava je (ispravka, Korak 10e-7b)", async () => {
+      mockCreate
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            vrstaDokumenta: "oba",
+            godina: 2026,
+            pib: "123456789",
+            stavke: {
+              porez: POTPUNA_STAVKA_TEKST("3.200,00"),
+              pio: POTPUNA_STAVKA_TEKST("12.311,28"),
+              zdravstveno: PRAZNA_STAVKA, // nije pročitano u prvom pokušaju
+              nezaposlenost: POTPUNA_STAVKA_TEKST("1.918,32"),
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            vrstaDokumenta: "oba",
+            godina: 2026,
+            pib: "123456789",
+            stavke: {
+              porez: POTPUNA_STAVKA_TEKST("3.200,00"),
+              pio: POTPUNA_STAVKA_TEKST("12.311,28"),
+              zdravstveno: PRAZNA_STAVKA, // i drugi pokušaj ne uspeva da ga pročita
+              nezaposlenost: POTPUNA_STAVKA_TEKST("1.918,32"),
+            },
+          }),
+        );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.vrstaDokumenta).toBe("oba");
+      // "oba" prati SVE 4 stavke za kompletnost (ne samo "porez") - prazna "zdravstveno" OKIDA drugi poziv,
+      // isto ponašanje kao pre Koraka 10e-7b, kad bi se ovakav dokument tretirao kao jedna celina.
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+      expect(rezultat.rezultat.stavke.zdravstveno.mesecniIznosPara).toBeNull();
+      expect(rezultat.rezultat.stavke.porez.mesecniIznosPara).toBe(320000);
+      expect(rezultat.rezultat.stavke.pio.mesecniIznosPara).toBe(1_231_128);
+      expect(rezultat.rezultat.stavke.nezaposlenost.mesecniIznosPara).toBe(191832);
     });
 
     it("dokument SAMO sa porezom, ali NEPOTPUN (nedostaje račun) - ipak pravi drugi poziv (porez JE nepotpun)", async () => {

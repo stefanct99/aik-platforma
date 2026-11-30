@@ -40,23 +40,27 @@ export type StavkaCitanja = {
 };
 
 // Korak 10e-7b: Poreska uprava šalje DVA ODVOJENA rešenja - "porez" (samo stavka porez) i "doprinosi"
-// (pio/zdravstveno/nezaposlenost) - a stariji format može imati oba u istom dokumentu (tad se tretira
-// kao "porez", vidi spojiPokusaje). "drugo" (npr. Izveštaj o načinu utvrđivanja paušalnog prihoda) NIKAD
-// ne stiže do ProcitanoResenje - jedanPokusajCitanja ga odbija kao grešku, isto kao jeResenje:false.
-export type VrstaDokumentaCitanja = "porez" | "doprinosi" | "drugo";
-const VRSTE_DOKUMENTA_CITANJA: readonly VrstaDokumentaCitanja[] = ["porez", "doprinosi", "drugo"];
+// (pio/zdravstveno/nezaposlenost). Korak 10e-7b (ispravka): stariji format može imati OBA u istom
+// dokumentu - to je "oba" (NE "porez", prvobitna odluka je bila pogrešna: gubila je proveru kompletnosti
+// za doprinose, videti STAVKE_ZA_VRSTU_DOKUMENTA ispod). "drugo" (npr. Izveštaj o načinu utvrđivanja
+// paušalnog prihoda) NIKAD ne stiže do ProcitanoResenje - jedanPokusajCitanja ga odbija kao grešku, isto
+// kao jeResenje:false.
+export type VrstaDokumentaCitanja = "porez" | "doprinosi" | "oba" | "drugo";
+const VRSTE_DOKUMENTA_CITANJA: readonly VrstaDokumentaCitanja[] = ["porez", "doprinosi", "oba", "drugo"];
 
 // Koje stavke PRIPADAJU kojoj vrsti dokumenta - koristi imaNepotpunoPolje da ne traži (i ne pokreće
-// ponovni pokušaj za) stavke koje dati dokument i ne treba da sadrži.
-const STAVKE_ZA_VRSTU_DOKUMENTA: Record<"porez" | "doprinosi", readonly VrstaStavke[]> = {
+// ponovni pokušaj za) stavke koje dati dokument i ne treba da sadrži. "oba" traži SVE 4 - isto ponašanje
+// kao pre Koraka 10e-7b, kad se jedan dokument sa obe grupe nije razlikovao od običnog slučaja.
+const STAVKE_ZA_VRSTU_DOKUMENTA: Record<"porez" | "doprinosi" | "oba", readonly VrstaStavke[]> = {
   porez: ["porez"],
   doprinosi: ["pio", "zdravstveno", "nezaposlenost"],
+  oba: STAVKE_RESENJA.map((s) => s.vrsta),
 };
 
 export type ProcitanoResenje = {
   godina: number | null;
   pib: string | null;
-  vrstaDokumenta: "porez" | "doprinosi";
+  vrstaDokumenta: "porez" | "doprinosi" | "oba";
   stavke: Record<VrstaStavke, StavkaCitanja>;
 };
 
@@ -114,9 +118,9 @@ const SEMA_ODGOVORA = {
     // parametara, jer nije tipa ["string","null"]).
     vrstaDokumenta: {
       type: "string",
-      enum: ["porez", "doprinosi", "drugo"],
+      enum: ["porez", "doprinosi", "oba", "drugo"],
       description:
-        "Vrsta dokumenta: 'porez' ako sadrži rešenje o porezu na dohodak (stavka porez) - UKLJUČUJUĆI slučaj kad isti dokument sadrži i porez i doprinose zajedno (stariji format); 'doprinosi' ako sadrži SAMO rešenje o doprinosima (pio/zdravstveno/nezaposlenost), bez poreza; 'drugo' ako jeResenje je false.",
+        "Vrsta dokumenta: 'porez' ako sadrži SAMO rešenje o porezu na dohodak (stavka porez), bez doprinosa; 'doprinosi' ako sadrži SAMO rešenje o doprinosima (pio/zdravstveno/nezaposlenost), bez poreza; 'oba' ako isti dokument sadrži i porez i BAR JEDNU od stavki doprinosa (stariji format, oba rešenja u jednom dokumentu); 'drugo' ako jeResenje je false.",
     },
     godina: {
       type: ["integer", "null"],
@@ -139,7 +143,7 @@ const SEMA_ODGOVORA = {
 const PROMPT_TEKST = `Ovo je dokument koji može biti rešenje Poreske uprave Republike Srbije o akontaciji poreza na dohodak od samostalne delatnosti, rešenje o akontaciji doprinosa za obavezno socijalno osiguranje, ili neki drugi dokument. Poreska uprava ova dva rešenja šalje kao DVA ODVOJENA dokumenta - dokument obično sadrži SAMO jednu od te dve vrste, ali stariji format može sadržati obe zajedno u istom dokumentu. Pažljivo pročitaj sadržaj i popuni TAČNO sledeća polja, ništa više:
 
 - jeResenje: true za rešenje poreza, rešenje doprinosa, ili dokument koji sadrži oba - false za bilo koji drugi dokument.
-- vrstaDokumenta: "porez" ako dokument sadrži rešenje o porezu (stavka porez), UKLJUČUJUĆI slučaj kad sadrži i porez i doprinose zajedno; "doprinosi" ako sadrži SAMO rešenje o doprinosima (pio/zdravstveno/nezaposlenost), bez poreza; "drugo" ako jeResenje je false.
+- vrstaDokumenta: "porez" ako dokument sadrži SAMO rešenje o porezu (stavka porez), bez doprinosa; "doprinosi" ako sadrži SAMO rešenje o doprinosima (pio/zdravstveno/nezaposlenost), bez poreza; "oba" ako isti dokument sadrži i porez i BAR JEDNU od stavki doprinosa (stariji format, oba rešenja zajedno); "drugo" ako jeResenje je false.
 - godina: godina za koju je rešenje izdato.
 - pib: PIB naveden u rešenju.
 - stavke.porez / stavke.pio / stavke.zdravstveno / stavke.nezaposlenost: za SVAKU od ove četiri stavke koja je STVARNO NAVEDENA u dokumentu - mesečni iznos (mesecniIznosTekst), broj računa primaoca (racunPrimaoca), model poziva na broj (model) i poziv na broj (pozivNaBroj), tačno kako su napisani u rešenju. Ako dokument NE sadrži neku od ove četiri stavke (npr. rešenje o doprinosima ne sadrži porez), upiši null za SVA njena polja - ne izmišljaj i ne nagađaj vrednost koja nije u dokumentu.
@@ -278,10 +282,11 @@ function obradiStavke(siroveStavke: SirovStavka[]): StavkaCitanja {
 // je provera jednostavno "ima li null" (pib NIJE u ovoj proveri, zadatak ga ne navodi - videti izveštaj).
 // Korak 10e-7b: provera SAMO stavki koje PRIPADAJU vrstaDokumenta (STAVKE_ZA_VRSTU_DOKUMENTA) - stavke
 // koje dokument i ne treba da sadrži (npr. "pio" na dokumentu vrste "porez") se ignorišu, NE okidaju
-// ponovni poziv i ne trebaju ručnu proveru, bez obzira na to što ostaju null.
+// ponovni poziv i ne trebaju ručnu proveru, bez obzira na to što ostaju null. "oba" traži SVE 4 stavke -
+// isto ponašanje kao pre ovog koraka za dokument koji sadrži oba rešenja zajedno.
 function imaNepotpunoPolje(
   godina: number | null,
-  vrstaDokumenta: "porez" | "doprinosi",
+  vrstaDokumenta: "porez" | "doprinosi" | "oba",
   stavke: Record<VrstaStavke, StavkaCitanja>,
 ): boolean {
   if (godina === null) return true;
@@ -363,14 +368,20 @@ async function jedanPokusajCitanja(
   return { ok: true, sirovo };
 }
 
-// Stariji format (oba u istom dokumentu) klasifikuje se kao "porez" (zadatak, Korak 10e-7b) - uzima se
-// vrstaDokumenta iz PRVOG pokušaja (isti fajl se čita u oba pokušaja, vrsta dokumenta se ne menja između
-// njih; eventualno neslaganje drugog pokušaja se ignoriše, isti princip kao kod ostalih polja gde se prvi
-// pokušaj ne preispituje bez razloga).
+// "drugo" ovde ne treba da se desi (jedanPokusajCitanja ga već odbija kao grešku kad je jeResenje:true) -
+// defanzivno se svodi na "porez" (najkonzervativnije: SAMO porez stavka se provera za kompletnost, ne
+// gubi se ništa jer se sve 4 stavke uvek čitaju/čuvaju nezavisno od ovog polja, videti ispod).
+function vrstaDokumentaOcena(vrsta: VrstaDokumentaCitanja): "porez" | "doprinosi" | "oba" {
+  return vrsta === "drugo" ? "porez" : vrsta;
+}
+
+// Uzima se vrstaDokumenta iz PRVOG pokušaja (isti fajl se čita u oba pokušaja, vrsta dokumenta se ne menja
+// između njih; eventualno neslaganje drugog pokušaja se ignoriše, isti princip kao kod ostalih polja gde
+// se prvi pokušaj ne preispituje bez razloga).
 function spojiPokusaje(sirovi: SirovOdgovor[]): ProcitanoResenje {
   const godina = spojiJednostavnoPolje(sirovi.map((s) => s.godina));
   const pib = spojiJednostavnoPolje(sirovi.map((s) => s.pib));
-  const vrstaDokumenta = sirovi[0].vrstaDokumenta === "doprinosi" ? "doprinosi" : "porez";
+  const vrstaDokumenta = vrstaDokumentaOcena(sirovi[0].vrstaDokumenta);
   const stavke = Object.fromEntries(
     STAVKE_RESENJA.map((s) => [s.vrsta, obradiStavke(sirovi.map((x) => x.stavke[s.vrsta]))]),
   ) as Record<VrstaStavke, StavkaCitanja>;

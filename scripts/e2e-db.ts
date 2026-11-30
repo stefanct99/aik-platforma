@@ -7,6 +7,7 @@
 //
 // Upotreba: npx tsx --env-file=.env.local scripts/e2e-db.ts <komanda> '<json argumenti>'
 // Ispisuje TAČNO JEDAN red JSON-a na stdout (rezultat), ili grešku na stderr + exit 1.
+import { randomUUID } from "node:crypto";
 import { config } from "dotenv";
 import { proveriDaJeTestBaza } from "../src/lib/test-db-safety";
 
@@ -559,6 +560,45 @@ async function main() {
         orderBy: { createdAt: "desc" },
       });
       console.log(JSON.stringify(upload));
+      break;
+    }
+    case "create-tax-document-upload": {
+      // Korak 10e-7c: pravi DODATAN red direktno u bazi (simulira drugi otpremljen fajl) - ekran provere
+      // u ovom koraku nema način da otpremi drugi fajl dok je već prikazan (to je Korak 10e-7d), isti
+      // princip kao set-latest-upload-parsed-result (direktan upis stanja koje UI sam ne pokazuje kako
+      // da izazove). storageKey je izmišljen (nema stvarnog fajla na disku) - dovoljno za proveru
+      // spajanja/čuvanja, fileStorage.delete ignoriše nepostojeći fajl (rm sa force:true).
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const upload = await prisma.taxDocumentUpload.create({
+        data: {
+          businessId: biznis.id,
+          storageKey: `${randomUUID()}.pdf`,
+          fileName: argumenti.fileName as string,
+          mimeType: "application/pdf",
+          sizeBytes: 100,
+          status: "procitano",
+          parsedResult: argumenti.parsedResult as object,
+          createdAt: argumenti.createdAt ? new Date(argumenti.createdAt as string) : undefined,
+        },
+      });
+      console.log(JSON.stringify({ id: upload.id }));
+      break;
+    }
+    case "list-tax-document-uploads": {
+      // Korak 10e-7c: provera da čuvanje spojenog stanja zatvori SVE uključene uploade (ne samo onaj
+      // čiji je id poslat sa klijenta) - e2e/porez-dodaj-resenje.spec.ts, scenario "otpremi porez pa
+      // doprinose".
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const uploadi = await prisma.taxDocumentUpload.findMany({
+        where: { businessId: biznis.id },
+        select: { id: true, fileName: true, status: true },
+        orderBy: { createdAt: "desc" },
+      });
+      console.log(JSON.stringify(uploadi));
       break;
     }
     case "delete-tax-document-uploads": {

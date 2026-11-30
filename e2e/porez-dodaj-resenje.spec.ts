@@ -234,7 +234,12 @@ test("link 'Unesi iznose ručno' vodi na postojeću formu /porez/unos", async ({
 test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
   const POTPUN_PREGLED_2029 = {
     godina: 2029,
-    pib: "100200300",
+    // Korak 10e-7c: čuva se PIB FIRME (potvrđen preko spojenog stanja), ne sirova vrednost iz
+    // parsedResult - zato mora biti ISTI kao PIB "E2E Probna Firma" (scripts/e2e-seed.ts).
+    pib: "123456789",
+    // Korak 10e-7c: resenje-potvrda-db.ts sad čita ovo polje pri spajanju (čak i za jedan upload) -
+    // "oba" odgovara stvarnom sadržaju ove fiksture (sve 4 stavke popunjene).
+    vrstaDokumenta: "oba",
     stavke: {
       porez: {
         mesecniIznosPara: 495_000,
@@ -284,7 +289,7 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
     await expect(page).toHaveURL(/\/porez$/);
 
     const resenje = e2eDb("get-tax-decision", { godina: 2029 });
-    expect(resenje.pib).toBe("100200300");
+    expect(resenje.pib).toBe("123456789");
     expect(resenje.fileName).toBe("Resenje.pdf");
     expect(resenje.source).toBe("procitano");
     const poVrsti = Object.fromEntries(
@@ -362,6 +367,103 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
         "Već imaš rešenje za 2028. Ako sačuvaš, iznosi za tu godinu se zamenjuju. Plaćeni meseci ostaju.",
       ),
     ).toBeVisible();
+  });
+});
+
+// Spajanje dva rešenja (porez i doprinosi, otpremljena ZASEBNO) u jednu celinu (Korak 10e-7c). Ekran
+// provere u OVOM koraku nema način da otpremi drugi fajl dok je već prikazan (to je Korak 10e-7d) - zato
+// se drugi upload pravi DIREKTNO u bazi (create-tax-document-upload), isti princip kao
+// set-latest-upload-parsed-result iznad.
+test.describe("Korak 10e-7c: spajanje dva rešenja otpremljena zasebno", () => {
+  test.afterAll(() => {
+    e2eDb("delete-tax-document-uploads");
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("otpremi porez, pa doprinose (drugi direktno u bazi) - spojene vrednosti, čuvanje upisuje sve četiri i zatvara oba uploada", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    // Prvi upload: lažni servis bez markera vraća SAMO porez, ali NEPOTPUN (samo mesečni iznos, bez
+    // računa/poziva - Korak 10e-2) - zato se odmah menja na POTPUN porez (set-latest-upload-parsed-
+    // result), isti princip kao "uspešan tok" test iznad.
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", {
+      parsedResult: {
+        godina: 2026,
+        pib: "123456789",
+        vrstaDokumenta: "porez",
+        stavke: {
+          porez: {
+            mesecniIznosPara: 495_000,
+            racunPrimaoca: "84071112284332",
+            pozivNaBroj: "97 2322690000007108682",
+            trebaRucnuProveru: false,
+          },
+          pio: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+          zdravstveno: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+          nezaposlenost: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+        },
+      },
+    });
+
+    // Drugi upload (doprinosi) - direktno u bazi, noviji od prvog.
+    e2eDb("create-tax-document-upload", {
+      fileName: "Resenje-doprinosi.pdf",
+      createdAt: new Date(Date.now() + 2000).toISOString(),
+      parsedResult: {
+        godina: 2026,
+        pib: "123456789",
+        vrstaDokumenta: "doprinosi",
+        stavke: {
+          porez: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+          pio: {
+            mesecniIznosPara: 1_231_128,
+            racunPrimaoca: "84071112284332",
+            pozivNaBroj: "97 2322690000007108682",
+            trebaRucnuProveru: false,
+          },
+          zdravstveno: {
+            mesecniIznosPara: 528_359,
+            racunPrimaoca: "84071112284332",
+            pozivNaBroj: "97 2322690000007108682",
+            trebaRucnuProveru: false,
+          },
+          nezaposlenost: {
+            mesecniIznosPara: 38_473,
+            racunPrimaoca: "84071112284332",
+            pozivNaBroj: "97 2322690000007108682",
+            trebaRucnuProveru: false,
+          },
+        },
+      },
+    });
+    await page.reload();
+
+    // Spojeno stanje: sve četiri stavke tu, "Sve provere prošle" i dugme za čuvanje se nude (isto
+    // ponašanje kao jedan potpun dokument, zadatak tačka H).
+    await expect(page.getByText("Sve provere prošle")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toBeVisible();
+    await expect(page.getByText("4.950,00 din")).toBeVisible(); // porez - iz PRVOG uploada
+    await expect(page.getByText("12.311,28 din")).toBeVisible(); // pio - iz DRUGOG uploada
+
+    await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
+    await expect(page).toHaveURL(/\/porez$/);
+
+    const resenje = e2eDb("get-tax-decision", { godina: 2026 });
+    const poVrsti = Object.fromEntries(
+      (resenje.obligations as { kind: string; monthlyAmount: number }[]).map((o) => [o.kind, o.monthlyAmount]),
+    );
+    expect(poVrsti).toEqual({ porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 });
+
+    // OBA uploada su zatvorena (ne samo onaj čiji je id poslat sa klijenta, Korak 10e-7c odluka F) - ni
+    // jedan ne ostaje "procitano" (fajlovi su obrisani preko storage sloja, provereno jedinično).
+    const uploadi = e2eDb("list-tax-document-uploads") as { fileName: string; status: string }[];
+    expect(uploadi).toHaveLength(2);
+    for (const upload of uploadi) {
+      expect(upload.status).toBe("potvrdjeno");
+    }
   });
 });
 

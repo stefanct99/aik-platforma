@@ -51,7 +51,9 @@ const VRSTE_DOKUMENTA_CITANJA: readonly VrstaDokumentaCitanja[] = ["porez", "dop
 // Koje stavke PRIPADAJU kojoj vrsti dokumenta - koristi imaNepotpunoPolje da ne traži (i ne pokreće
 // ponovni pokušaj za) stavke koje dati dokument i ne treba da sadrži. "oba" traži SVE 4 - isto ponašanje
 // kao pre Koraka 10e-7b, kad se jedan dokument sa obe grupe nije razlikovao od običnog slučaja.
-const STAVKE_ZA_VRSTU_DOKUMENTA: Record<"porez" | "doprinosi" | "oba", readonly VrstaStavke[]> = {
+// IZVEZENO (Korak 10e-7c) - resenje-potvrda-db.ts koristi ISTU mapu da odredi koji upload "pokriva" koju
+// stavku pri spajanju dva dokumenta, da se ne duplira ista logika na dva mesta.
+export const STAVKE_ZA_VRSTU_DOKUMENTA: Record<"porez" | "doprinosi" | "oba", readonly VrstaStavke[]> = {
   porez: ["porez"],
   doprinosi: ["pio", "zdravstveno", "nezaposlenost"],
   oba: STAVKE_RESENJA.map((s) => s.vrsta),
@@ -463,13 +465,32 @@ function lazniRezultatCitanja(bajtovi: Buffer): RezultatCitanja {
       razlog: "Rešenje nije moglo da se pročita (greška servisa). Pokušaj ponovo ili unesi iznose ručno.",
     };
   }
+  // Korak 10e-7c: drugi dokument (doprinosi), za E2E spajanje dva zasebna otpremanja - isti PIB kao
+  // podrazumevano (ispod), poklapa se sa "E2E Probna Firma".
+  if (sadrzaj.includes("E2E_FAKE_SAMO_DOPRINOSI")) {
+    return {
+      ok: true,
+      rezultat: {
+        godina: 2026,
+        vrstaDokumenta: "doprinosi",
+        pib: "123456789",
+        stavke: {
+          porez: PRAZNA_STAVKA_CITANJA,
+          pio: { ...PRAZNA_STAVKA_CITANJA, mesecniIznosPara: 1_231_128 },
+          zdravstveno: { ...PRAZNA_STAVKA_CITANJA, mesecniIznosPara: 528_359 },
+          nezaposlenost: { ...PRAZNA_STAVKA_CITANJA, mesecniIznosPara: 38_473 },
+        },
+      },
+    };
+  }
   return {
     ok: true,
     rezultat: {
       godina: 2026,
       // Korak 10e-7b: ova lažna fiksna vrednost ima SAMO "porez" popunjen - odgovara vrstaDokumenta
       // "porez" (ne menja ponašanje postojećih E2E testova - jePregledPotpun/resenje-potvrda-db.ts ne
-      // zavisi od ovog polja, provera kompletnosti za čuvanje je i dalje ista kao do sada).
+      // zavisi od ovog polja, provera kompletnosti za čuvanje je i dalje ista kao do sada). Korak 10e-7c:
+      // ovo je i "prvi dokument" za E2E spajanje - vidi E2E_FAKE_SAMO_DOPRINOSI iznad za drugi.
       vrstaDokumenta: "porez",
       // "123456789" - ISTI PIB kao "E2E Probna Firma" (scripts/e2e-seed.ts) - podrazumevano se SLAŽE
       // (Korak 10e-4 poređenje ne menja postojeće E2E testove iz 10e-1/10e-2/10e-3). Marker

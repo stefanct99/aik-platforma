@@ -7,7 +7,13 @@ import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
 
 const mockProcitajResenje = vi.fn();
-vi.mock("./resenje-citanje", () => ({ procitajResenje: mockProcitajResenje }));
+// Korak 10e-7c: resenje-potvrda-db.ts (pozvan posredno preko otpremiIProcitajResenje -> sastaviPregled)
+// uvozi i STAVKE_ZA_VRSTU_DOKUMENTA iz ./resenje-citanje - partial mock (importOriginal) umesto potpune
+// zamene, da se ne mora ručno održavati kopija te mape ovde.
+vi.mock("./resenje-citanje", async (importOriginal) => {
+  const stvarno = await importOriginal<typeof import("./resenje-citanje")>();
+  return { ...stvarno, procitajResenje: mockProcitajResenje };
+});
 
 const { otpremiIProcitajResenje, NAJVISE_CITANJA_DNEVNO } = await import("./resenje-citanje-db");
 
@@ -42,6 +48,9 @@ const PDF_BAJTOVI = Buffer.from("%PDF-1.7\nprobno rešenje\n");
 const PROCITANO_PRAZNO = {
   godina: 2026,
   pib: null,
+  // Korak 10e-7b: polje dodato nakon ovog testa - "oba" je bezopasan placeholder (sve stavke su ovde
+  // prazne, ne testira se klasifikacija po vrsti dokumenta u ovom fajlu).
+  vrstaDokumenta: "oba" as const,
   stavke: {
     porez: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
     pio: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },

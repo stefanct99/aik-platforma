@@ -5,8 +5,7 @@ import { formatNovacPuno } from "@/lib/money";
 import { getTrenutnoResenje } from "@/lib/porez-resenje-db";
 import { STAVKE_RESENJA, type VrstaStavke } from "@/lib/porez-resenje";
 import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
-import { nadjiNepotvrdjenUpload } from "@/lib/resenje-potvrda-db";
-import type { ProcitanoResenje } from "@/lib/resenje-citanje";
+import { nadjiSpojenoZaUpload } from "@/lib/resenje-potvrda-db";
 import { UnosIznosaForma } from "./UnosIznosaForma";
 
 export const instant = false;
@@ -26,14 +25,17 @@ export default async function UnosIznosaPage({
 
   const uploadIdSirov = (await searchParams).uploadId;
   const uploadId = typeof uploadIdSirov === "string" ? uploadIdSirov : null;
-  const upload = uploadId ? await nadjiNepotvrdjenUpload(session.user.id, uploadId) : null;
-  const procitano = upload?.parsedResult as unknown as ProcitanoResenje | null;
+  // Korak 10e-7c: server sam spoji eventualno VIŠE nepotvrđenih uploada (porez + doprinosi otpremljeni
+  // zasebno) - klijent šalje samo id uploada, isto ponašanje kao i do sada za jedan dokument.
+  const rezultat = uploadId ? await nadjiSpojenoZaUpload(session.user.id, uploadId) : null;
+  const spojeno = rezultat?.spojeno ?? null;
 
-  // Godina pročitanog rešenja se koristi kao godina rešenja (zadatak tačka 6) - ako nije pročitana, nema
-  // polja za godinu u ovoj formi (frejm Rez6b/UnosIznosaForma ga nema), zato se koristi tekuća godina kao
-  // razuman podrazumevan izbor (navedeno u izveštaju - ograničenje, ne nešto frejm pokazuje).
-  const godina = procitano?.godina ?? new Date().getFullYear();
-  const postojece = procitano ? null : await getTrenutnoResenje(session.user.id, godina);
+  // Godina pročitanog (spojenog) rešenja se koristi kao godina rešenja (zadatak tačka 6) - ako nije
+  // pročitana, nema polja za godinu u ovoj formi (frejm Rez6b/UnosIznosaForma ga nema), zato se koristi
+  // tekuća godina kao razuman podrazumevan izbor (navedeno u izveštaju - ograničenje, ne nešto frejm
+  // pokazuje).
+  const godina = spojeno?.godina ?? new Date().getFullYear();
+  const postojece = spojeno ? null : await getTrenutnoResenje(session.user.id, godina);
 
   // Popunjeno polje prikazuje srpski zapis (mobilna popravka: "4.950,00", ne "4950.00") - isti
   // formatter kao svuda u aplikaciji. parsirajIznosRucnogUnosa (porez-resenje.ts) sad ume da pročita
@@ -44,8 +46,8 @@ export default async function UnosIznosaPage({
   const racuni = {} as Record<VrstaStavke, string>;
   const pozivi = {} as Record<VrstaStavke, string>;
   for (const stavka of STAVKE_RESENJA) {
-    if (procitano) {
-      const s = procitano.stavke[stavka.vrsta];
+    if (spojeno) {
+      const s = spojeno.stavke[stavka.vrsta];
       vrednosti[stavka.vrsta] = s.mesecniIznosPara !== null
         ? formatNovacPuno(s.mesecniIznosPara, "RSD").replace(" din", "")
         : "";
@@ -63,6 +65,6 @@ export default async function UnosIznosaPage({
   }
 
   return (
-    <UnosIznosaForma initial={{ vrednosti, racuni, pozivi, uploadId: upload ? uploadId : null }} />
+    <UnosIznosaForma initial={{ vrednosti, racuni, pozivi, uploadId: rezultat ? uploadId : null }} />
   );
 }

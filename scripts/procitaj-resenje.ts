@@ -33,6 +33,7 @@ async function main() {
   }
 
   console.log("Pročitano:");
+  console.log(`  Vrsta dokumenta: ${rezultat.rezultat.vrstaDokumenta}`);
   console.log(`  Godina: ${rezultat.rezultat.godina ?? "(nije pročitano)"}`);
   console.log(`  PIB: ${rezultat.rezultat.pib ?? "(nije pročitano)"}`);
   for (const [vrsta, stavka] of Object.entries(rezultat.rezultat.stavke)) {

@@ -59,6 +59,9 @@ const STAVKE_RESENJA_ZA_TEST = ["porez", "pio", "zdravstveno", "nezaposlenost"] 
 const POTPUN_PREGLED: ProcitanoResenje = {
   godina: 2026,
   pib: "123456789",
+  // Korak 10e-7b: sve 4 stavke popunjene (stariji kombinovani oblik) - po pravilu klasifikacije, to je
+  // "porez". Ovaj test ne provera vrstaDokumenta, polje se dodaje samo da tip odgovara.
+  vrstaDokumenta: "porez",
   stavke: {
     porez: POTPUNA_STAVKA(495_000, "84071112284347", "97 11-2026-0481"),
     pio: POTPUNA_STAVKA(1_231_128, "84072121184326", "97 12-2026-0481"),

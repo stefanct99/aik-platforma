@@ -39,9 +39,24 @@ export type StavkaCitanja = {
   trebaRucnuProveru: boolean;
 };
 
+// Korak 10e-7b: Poreska uprava šalje DVA ODVOJENA rešenja - "porez" (samo stavka porez) i "doprinosi"
+// (pio/zdravstveno/nezaposlenost) - a stariji format može imati oba u istom dokumentu (tad se tretira
+// kao "porez", vidi spojiPokusaje). "drugo" (npr. Izveštaj o načinu utvrđivanja paušalnog prihoda) NIKAD
+// ne stiže do ProcitanoResenje - jedanPokusajCitanja ga odbija kao grešku, isto kao jeResenje:false.
+export type VrstaDokumentaCitanja = "porez" | "doprinosi" | "drugo";
+const VRSTE_DOKUMENTA_CITANJA: readonly VrstaDokumentaCitanja[] = ["porez", "doprinosi", "drugo"];
+
+// Koje stavke PRIPADAJU kojoj vrsti dokumenta - koristi imaNepotpunoPolje da ne traži (i ne pokreće
+// ponovni pokušaj za) stavke koje dati dokument i ne treba da sadrži.
+const STAVKE_ZA_VRSTU_DOKUMENTA: Record<"porez" | "doprinosi", readonly VrstaStavke[]> = {
+  porez: ["porez"],
+  doprinosi: ["pio", "zdravstveno", "nezaposlenost"],
+};
+
 export type ProcitanoResenje = {
   godina: number | null;
   pib: string | null;
+  vrstaDokumenta: "porez" | "doprinosi";
   stavke: Record<VrstaStavke, StavkaCitanja>;
 };
 
@@ -69,6 +84,9 @@ const STAVKA_SEMA = {
     // broj nullable/union polja u šemi na 16; sa 4 stavke x 4 nullable polja + godina/pib bilo bi 18).
     // Prazna niska "" (ne null) znači "nema posebnog polja za model" - "" je i inače FALSY u JS-u, isti
     // tretman kao null u spojiModelIPoziv ispod.
+    // Korak 10e-7b: vrstaDokumenta (gore) je string enum, NE ["string","null"] - isti princip, ne računa
+    // se u ovaj limit. Ukupan broj union/nullable polja u celoj šemi ostaje 14 od 16 (godina, pib, i po
+    // 3 nullable polja za svaku od 4 stavke) - provereno, ima mesta za 2 dodatna da bude potrebno kasnije.
     model: {
       type: "string",
       description:
@@ -85,12 +103,20 @@ const STAVKA_SEMA = {
 const SEMA_ODGOVORA = {
   type: "object",
   additionalProperties: false,
-  required: ["jeResenje", "godina", "pib", "stavke"],
+  required: ["jeResenje", "vrstaDokumenta", "godina", "pib", "stavke"],
   properties: {
     jeResenje: {
       type: "boolean",
       description:
-        "true ako je ovo rešenje Poreske uprave Republike Srbije o visini akontacije poreza na prihod od samostalne delatnosti i doprinosa za obavezno socijalno osiguranje; false za bilo koji drugi dokument.",
+        "true ako je ovo rešenje Poreske uprave Republike Srbije o akontaciji poreza na dohodak od samostalne delatnosti, ili rešenje o akontaciji doprinosa za obavezno socijalno osiguranje, ili dokument koji sadrži OBA (stariji format) - true čak i kad dokument sadrži SAMO jednu od te dve vrste. false za bilo koji drugi dokument (npr. Izveštaj o načinu utvrđivanja paušalnog prihoda, uplatnica, nešto treće).",
+    },
+    // NIJE nullable (isti razlog kao "model" ispod - string enum ne računa se u limit od 16 union
+    // parametara, jer nije tipa ["string","null"]).
+    vrstaDokumenta: {
+      type: "string",
+      enum: ["porez", "doprinosi", "drugo"],
+      description:
+        "Vrsta dokumenta: 'porez' ako sadrži rešenje o porezu na dohodak (stavka porez) - UKLJUČUJUĆI slučaj kad isti dokument sadrži i porez i doprinose zajedno (stariji format); 'doprinosi' ako sadrži SAMO rešenje o doprinosima (pio/zdravstveno/nezaposlenost), bez poreza; 'drugo' ako jeResenje je false.",
     },
     godina: {
       type: ["integer", "null"],
@@ -110,18 +136,19 @@ const SEMA_ODGOVORA = {
   },
 };
 
-const PROMPT_TEKST = `Ovo je dokument koji može biti rešenje Poreske uprave Republike Srbije o visini akontacije poreza na prihod od samostalne delatnosti i doprinosa za obavezno socijalno osiguranje, ili neki drugi dokument. Pažljivo pročitaj sadržaj i popuni TAČNO sledeća polja, ništa više:
+const PROMPT_TEKST = `Ovo je dokument koji može biti rešenje Poreske uprave Republike Srbije o akontaciji poreza na dohodak od samostalne delatnosti, rešenje o akontaciji doprinosa za obavezno socijalno osiguranje, ili neki drugi dokument. Poreska uprava ova dva rešenja šalje kao DVA ODVOJENA dokumenta - dokument obično sadrži SAMO jednu od te dve vrste, ali stariji format može sadržati obe zajedno u istom dokumentu. Pažljivo pročitaj sadržaj i popuni TAČNO sledeća polja, ništa više:
 
-- jeResenje: da li je ovo zaista takvo rešenje.
+- jeResenje: true za rešenje poreza, rešenje doprinosa, ili dokument koji sadrži oba - false za bilo koji drugi dokument.
+- vrstaDokumenta: "porez" ako dokument sadrži rešenje o porezu (stavka porez), UKLJUČUJUĆI slučaj kad sadrži i porez i doprinose zajedno; "doprinosi" ako sadrži SAMO rešenje o doprinosima (pio/zdravstveno/nezaposlenost), bez poreza; "drugo" ako jeResenje je false.
 - godina: godina za koju je rešenje izdato.
 - pib: PIB naveden u rešenju.
-- stavke.porez / stavke.pio / stavke.zdravstveno / stavke.nezaposlenost: za SVAKU od ove četiri stavke (porez na prihod, PIO, zdravstveno osiguranje, osiguranje za slučaj nezaposlenosti) - mesečni iznos (mesecniIznosTekst), broj računa primaoca (racunPrimaoca), model poziva na broj (model) i poziv na broj (pozivNaBroj), tačno kako su napisani u rešenju.
+- stavke.porez / stavke.pio / stavke.zdravstveno / stavke.nezaposlenost: za SVAKU od ove četiri stavke koja je STVARNO NAVEDENA u dokumentu - mesečni iznos (mesecniIznosTekst), broj računa primaoca (racunPrimaoca), model poziva na broj (model) i poziv na broj (pozivNaBroj), tačno kako su napisani u rešenju. Ako dokument NE sadrži neku od ove četiri stavke (npr. rešenje o doprinosima ne sadrži porez), upiši null za SVA njena polja - ne izmišljaj i ne nagađaj vrednost koja nije u dokumentu.
 
 VAŽNO za poziv na broj: na nekim dokumentima (naročito uplatnicama) model (dvocifreni broj, npr. "97") je napisan u SVOJOJ ZASEBNOJ kućici/polju, odvojeno od ostatka poziva na broj - pažljivo proveri da li postoji takvo zasebno polje. Ako postoji, upiši ga u "model", a u "pozivNaBroj" upiši SAMO ostatak (bez modela). Ako NE postoji zasebno polje za model (ceo poziv na broj je napisan kao JEDAN tekst), upiši praznu nisku "" u "model" i upiši CEO tekst (uključujući eventualni model, ako je deo istog teksta) u "pozivNaBroj".
 
 NE izvlači JMBG, adresu, ime vlasnika, naziv firme ni bilo šta drugo osim navedenih polja.
 Ako neko polje ne možeš da pročitaš SIGURNO (nejasno, nedostaje, nerazumljivo), vrati null za to polje - NIKAD ne nagađaj i ne izmišljaj vrednost.
-Ako dokument NIJE rešenje Poreske uprave o akontaciji poreza i doprinosa, postavi jeResenje na false i ostavi ostala polja na null.`;
+Ako dokument NIJE rešenje Poreske uprave o akontaciji poreza i/ili doprinosa, postavi jeResenje na false, vrstaDokumenta na "drugo" i ostavi ostala polja na null.`;
 
 // Sirov (neprovalidiran) oblik odgovora modela - PRIVATNO, nikad se ne izlaže van ove datoteke (zadatak:
 // "parsira se i validira pre bilo čega drugog").
@@ -133,6 +160,7 @@ type SirovStavka = {
 };
 type SirovOdgovor = {
   jeResenje: boolean;
+  vrstaDokumenta: VrstaDokumentaCitanja;
   godina: number | null;
   pib: string | null;
   stavke: Record<VrstaStavke, SirovStavka>;
@@ -153,6 +181,8 @@ function jeSirovOdgovor(x: unknown): x is SirovOdgovor {
   if (typeof x !== "object" || x === null) return false;
   const o = x as Record<string, unknown>;
   if (typeof o.jeResenje !== "boolean") return false;
+  if (typeof o.vrstaDokumenta !== "string" || !VRSTE_DOKUMENTA_CITANJA.includes(o.vrstaDokumenta as VrstaDokumentaCitanja))
+    return false;
   if (o.godina !== null && typeof o.godina !== "number") return false;
   if (o.pib !== null && typeof o.pib !== "string") return false;
   if (typeof o.stavke !== "object" || o.stavke === null) return false;
@@ -242,15 +272,21 @@ function obradiStavke(siroveStavke: SirovStavka[]): StavkaCitanja {
   };
 }
 
-// Da li IJEDNO polje (račun, poziv, iznos - za bilo koju od 4 stavke - ili godina) nedostaje nakon
-// spajanja do sada - zadatak: "ako posle prvog čitanja bilo koje polje... ostane prazno ili obeleženo
-// 'treba ručna provera', pokreni čitanje JOŠ JEDNOM". U ovom modelu podataka "obeleženo" ⟺ vrednost je
-// null (videti obradiStavke) - zato je provera jednostavno "ima li null" (pib NIJE u ovoj proveri, zadatak
-// ga ne navodi - videti izveštaj).
-function imaNepotpunoPolje(godina: number | null, stavke: Record<VrstaStavke, StavkaCitanja>): boolean {
+// Da li IJEDNO polje (račun, poziv, iznos - ili godina) nedostaje nakon spajanja do sada - zadatak: "ako
+// posle prvog čitanja bilo koje polje... ostane prazno ili obeleženo 'treba ručna provera', pokreni
+// čitanje JOŠ JEDNOM". U ovom modelu podataka "obeleženo" ⟺ vrednost je null (videti obradiStavke) - zato
+// je provera jednostavno "ima li null" (pib NIJE u ovoj proveri, zadatak ga ne navodi - videti izveštaj).
+// Korak 10e-7b: provera SAMO stavki koje PRIPADAJU vrstaDokumenta (STAVKE_ZA_VRSTU_DOKUMENTA) - stavke
+// koje dokument i ne treba da sadrži (npr. "pio" na dokumentu vrste "porez") se ignorišu, NE okidaju
+// ponovni poziv i ne trebaju ručnu proveru, bez obzira na to što ostaju null.
+function imaNepotpunoPolje(
+  godina: number | null,
+  vrstaDokumenta: "porez" | "doprinosi",
+  stavke: Record<VrstaStavke, StavkaCitanja>,
+): boolean {
   if (godina === null) return true;
-  return STAVKE_RESENJA.some((s) => {
-    const stavka = stavke[s.vrsta];
+  return STAVKE_ZA_VRSTU_DOKUMENTA[vrstaDokumenta].some((vrsta) => {
+    const stavka = stavke[vrsta];
     return stavka.mesecniIznosPara === null || stavka.racunPrimaoca === null || stavka.pozivNaBroj === null;
   });
 }
@@ -317,16 +353,28 @@ async function jedanPokusajCitanja(
     };
   }
 
+  // Odbrambeno (Korak 10e-7b): jeResenje:true PRETPOSTAVLJA vrstaDokumenta "porez" ili "doprinosi" -
+  // "drugo" ovde bi bio nekonzistentan odgovor modela (ne treba da se desi, prompt ih vezuje), tretira se
+  // isto kao svaki drugi neočekivan oblik odgovora, ne kao "nije rešenje" (ta poruka je za jeResenje:false).
+  if (sirovo.vrstaDokumenta === "drugo") {
+    return { ok: false, razlog: "Rešenje nije moglo da se pročita. Pokušaj ponovo ili unesi iznose ručno." };
+  }
+
   return { ok: true, sirovo };
 }
 
+// Stariji format (oba u istom dokumentu) klasifikuje se kao "porez" (zadatak, Korak 10e-7b) - uzima se
+// vrstaDokumenta iz PRVOG pokušaja (isti fajl se čita u oba pokušaja, vrsta dokumenta se ne menja između
+// njih; eventualno neslaganje drugog pokušaja se ignoriše, isti princip kao kod ostalih polja gde se prvi
+// pokušaj ne preispituje bez razloga).
 function spojiPokusaje(sirovi: SirovOdgovor[]): ProcitanoResenje {
   const godina = spojiJednostavnoPolje(sirovi.map((s) => s.godina));
   const pib = spojiJednostavnoPolje(sirovi.map((s) => s.pib));
+  const vrstaDokumenta = sirovi[0].vrstaDokumenta === "doprinosi" ? "doprinosi" : "porez";
   const stavke = Object.fromEntries(
     STAVKE_RESENJA.map((s) => [s.vrsta, obradiStavke(sirovi.map((x) => x.stavke[s.vrsta]))]),
   ) as Record<VrstaStavke, StavkaCitanja>;
-  return { godina, pib, stavke };
+  return { godina, pib, vrstaDokumenta, stavke };
 }
 
 // Čita sadržaj učitanog fajla preko AI modela. mimeType dolazi iz TaxDocumentUpload (već utvrđen iz
@@ -370,7 +418,7 @@ export async function procitajResenje(bajtovi: Buffer, mimeType: string): Promis
 
   let rezultat = spojiPokusaje([prvi.sirovo]);
 
-  if (imaNepotpunoPolje(rezultat.godina, rezultat.stavke)) {
+  if (imaNepotpunoPolje(rezultat.godina, rezultat.vrstaDokumenta, rezultat.stavke)) {
     const preostaloMs = ROK_CITANJA_MS - (Date.now() - pocetak);
     if (preostaloMs > NAJMANJE_PREOSTALO_ZA_PONOVNI_MS) {
       const drugi = await jedanPokusajCitanja(sadrzajBlok, preostaloMs);
@@ -408,6 +456,10 @@ function lazniRezultatCitanja(bajtovi: Buffer): RezultatCitanja {
     ok: true,
     rezultat: {
       godina: 2026,
+      // Korak 10e-7b: ova lažna fiksna vrednost ima SAMO "porez" popunjen - odgovara vrstaDokumenta
+      // "porez" (ne menja ponašanje postojećih E2E testova - jePregledPotpun/resenje-potvrda-db.ts ne
+      // zavisi od ovog polja, provera kompletnosti za čuvanje je i dalje ista kao do sada).
+      vrstaDokumenta: "porez",
       // "123456789" - ISTI PIB kao "E2E Probna Firma" (scripts/e2e-seed.ts) - podrazumevano se SLAŽE
       // (Korak 10e-4 poređenje ne menja postojeće E2E testove iz 10e-1/10e-2/10e-3). Marker
       // "E2E_FAKE_POGRESNA_FIRMA" namerno vraća DRUGAČIJI PIB (Rez5); "E2E_FAKE_BEZ_PIBA" vraća null

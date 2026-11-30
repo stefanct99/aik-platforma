@@ -44,6 +44,7 @@ describe("procitajResenje", () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
+        vrstaDokumenta: "porez",
         godina: 2026,
         pib: "123456789",
         stavke: sveStavke({
@@ -79,6 +80,7 @@ describe("procitajResenje", () => {
         .mockResolvedValueOnce(
           odgovor({
             jeResenje: true,
+            vrstaDokumenta: "porez",
             godina: 2026,
             pib: "123456789",
             stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: NEVAZECI_POZIV_97 }),
@@ -87,6 +89,7 @@ describe("procitajResenje", () => {
         .mockResolvedValueOnce(
           odgovor({
             jeResenje: true,
+            vrstaDokumenta: "porez",
             godina: 2026,
             pib: "123456789",
             stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: VAZECI_POZIV_97 }),
@@ -105,10 +108,10 @@ describe("procitajResenje", () => {
       const stavkaOk = { mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: VAZECI_POZIV_97 };
       mockCreate
         .mockResolvedValueOnce(
-          odgovor({ jeResenje: true, godina: null, pib: "123456789", stavke: sveStavke(stavkaOk) }),
+          odgovor({ jeResenje: true, vrstaDokumenta: "porez", godina: null, pib: "123456789", stavke: sveStavke(stavkaOk) }),
         )
         .mockResolvedValueOnce(
-          odgovor({ jeResenje: true, godina: 2026, pib: "123456789", stavke: sveStavke(stavkaOk) }),
+          odgovor({ jeResenje: true, vrstaDokumenta: "porez", godina: 2026, pib: "123456789", stavke: sveStavke(stavkaOk) }),
         );
 
       const rezultat = await procitajResenje(PDF, "application/pdf");
@@ -125,6 +128,7 @@ describe("procitajResenje", () => {
         .mockResolvedValueOnce(
           odgovor({
             jeResenje: true,
+            vrstaDokumenta: "porez",
             godina: null, // nedostaje - pokreće ponovni pokušaj
             pib: "123456789",
             stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: "11112222" }),
@@ -133,6 +137,7 @@ describe("procitajResenje", () => {
         .mockResolvedValueOnce(
           odgovor({
             jeResenje: true,
+            vrstaDokumenta: "porez",
             godina: 2026,
             pib: "123456789",
             stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: "33334444" }),
@@ -153,6 +158,7 @@ describe("procitajResenje", () => {
         .mockResolvedValueOnce(
           odgovor({
             jeResenje: true,
+            vrstaDokumenta: "porez",
             godina: 2026,
             pib: "123456789",
             stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: NEVAZECI_POZIV_97 }),
@@ -161,6 +167,7 @@ describe("procitajResenje", () => {
         .mockResolvedValueOnce(
           odgovor({
             jeResenje: true,
+            vrstaDokumenta: "porez",
             godina: 2026,
             pib: "123456789",
             stavke: sveStavke({
@@ -185,6 +192,7 @@ describe("procitajResenje", () => {
         .mockResolvedValueOnce(
           odgovor({
             jeResenje: true,
+            vrstaDokumenta: "porez",
             godina: 2026,
             pib: "123456789",
             stavke: sveStavke({ mesecniIznosTekst: "4.950,00", racunPrimaoca: null, model: null, pozivNaBroj: null }),
@@ -207,13 +215,14 @@ describe("procitajResenje", () => {
         vi.advanceTimersByTime(40_000); // prvi poziv "traje" 40s
         return odgovor({
           jeResenje: true,
+          vrstaDokumenta: "porez",
           godina: null,
           pib: "123456789",
           stavke: sveStavke(PRAZNA_STAVKA),
         });
       });
       mockCreate.mockResolvedValueOnce(
-        odgovor({ jeResenje: true, godina: 2026, pib: "123456789", stavke: sveStavke(PRAZNA_STAVKA) }),
+        odgovor({ jeResenje: true, vrstaDokumenta: "porez", godina: 2026, pib: "123456789", stavke: sveStavke(PRAZNA_STAVKA) }),
       );
 
       const posao = procitajResenje(PDF, "application/pdf");
@@ -233,6 +242,7 @@ describe("procitajResenje", () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
+        vrstaDokumenta: "porez",
         godina: 2026,
         pib: "123456789",
         stavke: sveStavke({
@@ -259,6 +269,7 @@ describe("procitajResenje", () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
+        vrstaDokumenta: "porez",
         godina: 2026,
         pib: "123456789",
         stavke: sveStavke({
@@ -281,6 +292,7 @@ describe("procitajResenje", () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
+        vrstaDokumenta: "porez",
         godina: 2026,
         pib: "123456789",
         stavke: {
@@ -310,6 +322,7 @@ describe("procitajResenje", () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
+        vrstaDokumenta: "porez",
         godina: 2026,
         pib: "123456789",
         stavke: sveStavke({
@@ -332,6 +345,7 @@ describe("procitajResenje", () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
+        vrstaDokumenta: "porez",
         godina: 2026,
         pib: "123456789",
         stavke: sveStavke({
@@ -354,6 +368,7 @@ describe("procitajResenje", () => {
     mockCreate.mockResolvedValue(
       odgovor({
         jeResenje: true,
+        vrstaDokumenta: "porez",
         godina: 2026,
         pib: "123456789",
         stavke: sveStavke({
@@ -371,9 +386,191 @@ describe("procitajResenje", () => {
     expect(rezultat.rezultat.stavke.porez.pozivNaBroj).toBe("97 2322690000007108682");
   });
 
+  describe("vrsta dokumenta (Korak 10e-7b) - Poreska uprava šalje porez i doprinose kao dva odvojena dokumenta", () => {
+    const POTPUNA_STAVKA_TEKST = (iznos: string) => ({
+      mesecniIznosTekst: iznos,
+      racunPrimaoca: "310-1234567891211-86",
+      model: null,
+      pozivNaBroj: "1234567",
+    });
+
+    it("dokument SAMO sa porezom - vrstaDokumenta 'porez', prazne stavke doprinosa se NE obeležavaju i NE pravi se drugi poziv", async () => {
+      mockCreate.mockResolvedValue(
+        odgovor({
+          jeResenje: true,
+          vrstaDokumenta: "porez",
+          godina: 2026,
+          pib: "123456789",
+          stavke: {
+            porez: POTPUNA_STAVKA_TEKST("3.200,00"),
+            pio: PRAZNA_STAVKA,
+            zdravstveno: PRAZNA_STAVKA,
+            nezaposlenost: PRAZNA_STAVKA,
+          },
+        }),
+      );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.vrstaDokumenta).toBe("porez");
+      expect(rezultat.rezultat.stavke.porez.mesecniIznosPara).toBe(320000);
+      expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(false);
+      // Doprinosi NISU deo ovog dokumenta - ostaju prazni, ali NIJE "treba ručna provera" (nije greška).
+      expect(rezultat.rezultat.stavke.pio.mesecniIznosPara).toBeNull();
+      expect(rezultat.rezultat.stavke.pio.trebaRucnuProveru).toBe(false);
+      expect(rezultat.rezultat.stavke.zdravstveno.trebaRucnuProveru).toBe(false);
+      expect(rezultat.rezultat.stavke.nezaposlenost.trebaRucnuProveru).toBe(false);
+      // Ključna provera ovog koraka: nema drugog poziva - prazne stavke koje dokumentu ne pripadaju se NE
+      // tretiraju kao "nedostaje", ne trošimo još jedan poziv modelu uzalud.
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("dokument SAMO sa doprinosima - vrstaDokumenta 'doprinosi', prazna stavka poreza se NE obeležava i NE pravi se drugi poziv", async () => {
+      mockCreate.mockResolvedValue(
+        odgovor({
+          jeResenje: true,
+          vrstaDokumenta: "doprinosi",
+          godina: 2026,
+          pib: "123456789",
+          stavke: {
+            porez: PRAZNA_STAVKA,
+            pio: POTPUNA_STAVKA_TEKST("12.311,28"),
+            zdravstveno: POTPUNA_STAVKA_TEKST("5.500,00"),
+            nezaposlenost: POTPUNA_STAVKA_TEKST("1.918,32"),
+          },
+        }),
+      );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.vrstaDokumenta).toBe("doprinosi");
+      expect(rezultat.rezultat.stavke.pio.mesecniIznosPara).toBe(1_231_128);
+      expect(rezultat.rezultat.stavke.zdravstveno.mesecniIznosPara).toBe(550000);
+      expect(rezultat.rezultat.stavke.nezaposlenost.mesecniIznosPara).toBe(191832);
+      expect(rezultat.rezultat.stavke.pio.trebaRucnuProveru).toBe(false);
+      expect(rezultat.rezultat.stavke.zdravstveno.trebaRucnuProveru).toBe(false);
+      expect(rezultat.rezultat.stavke.nezaposlenost.trebaRucnuProveru).toBe(false);
+      // Porez NIJE deo ovog dokumenta - ostaje prazan, ali NIJE "treba ručna provera".
+      expect(rezultat.rezultat.stavke.porez.mesecniIznosPara).toBeNull();
+      expect(rezultat.rezultat.stavke.porez.trebaRucnuProveru).toBe(false);
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("dokument sa OBA rešenja zajedno (stariji format) - vrstaDokumenta 'porez', SVE 4 stavke se čuvaju", async () => {
+      mockCreate.mockResolvedValue(
+        odgovor({
+          jeResenje: true,
+          vrstaDokumenta: "porez", // model klasifikuje "oba zajedno" kao "porez" (zadatak, ovaj korak)
+          godina: 2026,
+          pib: "123456789",
+          stavke: {
+            porez: POTPUNA_STAVKA_TEKST("3.200,00"),
+            pio: POTPUNA_STAVKA_TEKST("12.311,28"),
+            zdravstveno: POTPUNA_STAVKA_TEKST("5.500,00"),
+            nezaposlenost: POTPUNA_STAVKA_TEKST("1.918,32"),
+          },
+        }),
+      );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.vrstaDokumenta).toBe("porez");
+      // Klasifikacija kao "porez" NE gubi doprinose - sve 4 stavke se i dalje čitaju/čuvaju normalno,
+      // samo odluka o ponovnom pozivu (imaNepotpunoPolje) prati samo "porez" grupu.
+      expect(rezultat.rezultat.stavke.porez.mesecniIznosPara).toBe(320000);
+      expect(rezultat.rezultat.stavke.pio.mesecniIznosPara).toBe(1_231_128);
+      expect(rezultat.rezultat.stavke.zdravstveno.mesecniIznosPara).toBe(550000);
+      expect(rezultat.rezultat.stavke.nezaposlenost.mesecniIznosPara).toBe(191832);
+      expect(mockCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("dokument SAMO sa porezom, ali NEPOTPUN (nedostaje račun) - ipak pravi drugi poziv (porez JE nepotpun)", async () => {
+      mockCreate
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            vrstaDokumenta: "porez",
+            godina: 2026,
+            pib: "123456789",
+            stavke: {
+              porez: { mesecniIznosTekst: "3.200,00", racunPrimaoca: null, model: null, pozivNaBroj: null },
+              pio: PRAZNA_STAVKA,
+              zdravstveno: PRAZNA_STAVKA,
+              nezaposlenost: PRAZNA_STAVKA,
+            },
+          }),
+        )
+        .mockResolvedValueOnce(
+          odgovor({
+            jeResenje: true,
+            vrstaDokumenta: "porez",
+            godina: 2026,
+            pib: "123456789",
+            stavke: {
+              porez: POTPUNA_STAVKA_TEKST("3.200,00"),
+              pio: PRAZNA_STAVKA,
+              zdravstveno: PRAZNA_STAVKA,
+              nezaposlenost: PRAZNA_STAVKA,
+            },
+          }),
+        );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(true);
+      if (!rezultat.ok) return;
+      expect(rezultat.rezultat.stavke.porez.racunPrimaoca).toBe("310123456789121186");
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+    });
+
+    it("model vrati nepoznatu vrednost za vrstaDokumenta - greška (neočekivan oblik), ne baca izuzetak", async () => {
+      mockCreate.mockResolvedValue(
+        odgovor({
+          jeResenje: true,
+          vrstaDokumenta: "nesto_cudno",
+          godina: 2026,
+          pib: "123456789",
+          stavke: sveStavke(PRAZNA_STAVKA),
+        }),
+      );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(false);
+    });
+
+    it("izveštaj o načinu utvrđivanja paušalnog prihoda - nije rešenje, vrstaDokumenta 'drugo'", async () => {
+      mockCreate.mockResolvedValue(
+        odgovor({ jeResenje: false, vrstaDokumenta: "drugo", godina: null, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+      );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat).toEqual({
+        ok: false,
+        razlog: "Ovo ne izgleda kao rešenje Poreske uprave. Proveri fajl ili unesi iznose ručno.",
+      });
+    });
+
+    it("nekonzistentan odgovor (jeResenje true, ali vrstaDokumenta 'drugo') - greška, ne veruje se modelu na reč", async () => {
+      mockCreate.mockResolvedValue(
+        odgovor({
+          jeResenje: true,
+          vrstaDokumenta: "drugo",
+          godina: 2026,
+          pib: "123456789",
+          stavke: sveStavke(PRAZNA_STAVKA),
+        }),
+      );
+
+      const rezultat = await procitajResenje(PDF, "application/pdf");
+      expect(rezultat.ok).toBe(false);
+    });
+  });
+
   it("dokument nije rešenje - jasna poruka, ne čita se dalje", async () => {
     mockCreate.mockResolvedValue(
-      odgovor({ jeResenje: false, godina: null, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+      odgovor({ jeResenje: false, vrstaDokumenta: "drugo", godina: null, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
     );
 
     const rezultat = await procitajResenje(PDF, "application/pdf");
@@ -398,7 +595,7 @@ describe("procitajResenje", () => {
   });
 
   it("model odbije da odgovori (stop_reason refusal) - greška, ne baca izuzetak", async () => {
-    mockCreate.mockResolvedValue(odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }, "refusal"));
+    mockCreate.mockResolvedValue(odgovor({ jeResenje: true, vrstaDokumenta: "porez", godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }, "refusal"));
 
     const rezultat = await procitajResenje(PDF, "application/pdf");
     expect(rezultat.ok).toBe(false);
@@ -433,7 +630,7 @@ describe("procitajResenje", () => {
 
   it("šalje PDF kao 'document' blok, podrazumevani model i strukturiranu šemu", async () => {
     mockCreate.mockResolvedValue(
-      odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+      odgovor({ jeResenje: true, vrstaDokumenta: "porez", godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
     );
     await procitajResenje(PDF, "application/pdf");
 
@@ -448,7 +645,7 @@ describe("procitajResenje", () => {
 
   it("šalje sliku kao 'image' blok (JPG/PNG)", async () => {
     mockCreate.mockResolvedValue(
-      odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+      odgovor({ jeResenje: true, vrstaDokumenta: "porez", godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
     );
     const slika = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
     await procitajResenje(slika, "image/png");
@@ -463,7 +660,7 @@ describe("procitajResenje", () => {
   it("ANTHROPIC_MODEL_RESENJE menja model (čita se lenjo)", async () => {
     process.env.ANTHROPIC_MODEL_RESENJE = "claude-test-model";
     mockCreate.mockResolvedValue(
-      odgovor({ jeResenje: true, godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
+      odgovor({ jeResenje: true, vrstaDokumenta: "porez", godina: 2026, pib: null, stavke: sveStavke(PRAZNA_STAVKA) }),
     );
     await procitajResenje(PDF, "application/pdf");
     expect(mockCreate.mock.calls[0][0].model).toBe("claude-test-model");

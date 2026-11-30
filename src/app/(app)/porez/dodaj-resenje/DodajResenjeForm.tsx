@@ -46,6 +46,7 @@ import { STAVKE_RESENJA, type VrstaStavke } from "@/lib/porez-resenje";
 import type { ProcitanoResenje, StavkaCitanja } from "@/lib/resenje-citanje";
 import type { StanjeDodajResenje } from "@/lib/resenje-potvrda-db";
 import { otpremiResenjeAction, potvrdiResenjeAction, zatvoriPogresnuFirmuAction } from "./actions";
+import { KakoDoResenjaModal } from "./KakoDoResenjaModal";
 import styles from "./DodajResenjeForm.module.css";
 
 // Isti obrazac kao PorezPregled.tsx (dugmeLinkKlase) - Button.module.css klase su pisane za <button>
@@ -416,6 +417,7 @@ export function DodajResenjeForm({
 }) {
   const [stanje, setStanje] = useState<Stanje>(() => stanjeOd(pocetnoStanje));
   const [prevlaci, setPrevlaci] = useState(false);
+  const [prikaziKakoDo, setPrikaziKakoDo] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function posaljiFajl(fajl: File) {
@@ -558,18 +560,23 @@ export function DodajResenjeForm({
             Nemaš rešenje pri ruci?
           </span>
           <div className={styles.linkoviKolona}>
-            {/* "Kako do rešenja" - frejm pokazuje samo link, ne i šta se dešava na klik (zadatak:
-                "ne izmišljaj") - ostaje neinteraktivan tekst, isti princip kao postojeći inertni link u
-                UnosIznosaForma.tsx/PorezPregled.tsx ("Trajni nalozi"). */}
-            <a href="#" className={styles.link} onClick={(e) => e.preventDefault()}>
+            {/* "Kako do rešenja" je bio neaktivan tekst od Koraka 10e-1 (frejm Rez2 ne pokazuje šta se
+                dešava na klik) - Korak 10e-5a otvara modal sa uputstvom (tekst dobijen direktno od
+                korisnika, ne frejm). Isti izgled kao pre (.link), samo <button> umesto <a href="#">. */}
+            <button
+              type="button"
+              className={`${styles.link} ${styles.linkDugme}`}
+              onClick={() => setPrikaziKakoDo(true)}
+            >
               Kako do rešenja
-            </a>
+            </button>
             <a href="/porez/unos" className={styles.link}>
               Unesi iznose ručno
             </a>
           </div>
         </div>
       </div>
+      {prikaziKakoDo && <KakoDoResenjaModal onClose={() => setPrikaziKakoDo(false)} />}
     </div>
   );
 }

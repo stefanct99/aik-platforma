@@ -174,6 +174,35 @@ test("korisnik ne vidi tuđe fajlove - upload pripada ISKLJUČIVO firmi ulogovan
   }
 });
 
+// Korak 10e-5a: "Kako do rešenja" je bio neaktivan tekst od Koraka 10e-1 - sada otvara modal sa
+// uputstvom (tačan tekst od korisnika).
+test("link 'Kako do rešenja' otvara modal sa uputstvom i zatvara se", async ({ page }) => {
+  await page.goto("/porez/dodaj-resenje");
+  await page.getByRole("button", { name: "Kako do rešenja" }).click();
+
+  // Naslov modala - getByText("Kako do rešenja") bi pogodio i dugme koje ga otvara (identičan tekst),
+  // zato se naslov traži preko klase Modal.tsx (.naslov), isti obrazac kao ostali E2E testovi u projektu.
+  await expect(page.locator('[class*="naslov"]', { hasText: "Kako do rešenja" })).toBeVisible();
+  await expect(page.getByText("Otvori aplikaciju mPorezi, prijavi se i pritisni ePorezi.")).toBeVisible();
+  await expect(
+    page.getByText("Izaberi poreskog obveznika koji je tvoja firma (preduzetnik), ako ih imaš više."),
+  ).toBeVisible();
+  await expect(page.getByText("Dole desno pritisni Poresko sanduče.")).toBeVisible();
+  await expect(
+    page.getByText(
+      'Pronađi dva rešenja za godinu: "Rešenje o utvrđivanju akontacija poreza na dohodak građana" i "Rešenje o utvrđivanju akontacija doprinosa za obavezno socijalno osiguranje".',
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Izveštaj o načinu utvrđivanja paušalnog prihoda ti ne treba. Na računaru isto možeš preko portala ePorezi, u poreskom sandučetu.",
+    ),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Zatvori" }).click();
+  await expect(page.getByText("Otvori aplikaciju mPorezi, prijavi se i pritisni ePorezi.")).not.toBeVisible();
+});
+
 test("link 'Unesi iznose ručno' vodi na postojeću formu /porez/unos", async ({ page }) => {
   await page.goto("/porez/dodaj-resenje");
   await page.getByRole("link", { name: "Unesi iznose ručno" }).click();

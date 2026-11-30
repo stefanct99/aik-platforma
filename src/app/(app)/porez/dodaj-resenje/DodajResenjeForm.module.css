@@ -275,6 +275,15 @@
     color: var(--color-text);
   }
 }
+/* "Kako do rešenja" (Korak 10e-5a) - isti izgled kao .link, samo na <button> (otvara modal) umesto <a> -
+   poništava podrazumevani izgled dugmeta da tekst ostane IDENTIČAN kao pre (zadatak: bez izmene izgleda). */
+.linkDugme {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
 
 .tekstPuno {
   display: inline;

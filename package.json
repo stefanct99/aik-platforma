@@ -16,7 +16,8 @@
     "kursevi:popuni-probne": "tsx --env-file=.env.local scripts/popuni-probne-kurseve.ts",
     "test:db:pripremi": "tsx --env-file=.env.local scripts/pripremi-test-bazu.ts",
     "test:e2e": "tsx --env-file=.env.local scripts/e2e-run.ts",
-    "procitaj-resenje": "tsx --env-file=.env.local scripts/procitaj-resenje.ts"
+    "procitaj-resenje": "tsx --env-file=.env.local scripts/procitaj-resenje.ts",
+    "simuliraj-mejl": "tsx --env-file=.env.local scripts/simuliraj-mejl.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

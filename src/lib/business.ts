@@ -58,6 +58,15 @@ export async function getBusinessForUser(userId: string) {
   return prisma.business.findFirst({ where: { ownerId: userId } });
 }
 
+// Korak 10e-9: prijem mejla (nema ulogovanog korisnika, samo adresu iz "to") - firma preko
+// (inboundSlug, inboundCode), SA vlasnikom (owner.email) da pozivalac proveri pošiljaoca.
+export async function getBusinessByInboundAddress(inboundSlug: string, inboundCode: string) {
+  return prisma.business.findFirst({
+    where: { inboundSlug, inboundCode },
+    include: { owner: true },
+  });
+}
+
 async function generateUniqueInbound(name: string) {
   const slug = slugifyBusinessName(name);
   for (let pokusaj = 0; pokusaj < 20; pokusaj++) {

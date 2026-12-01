@@ -645,6 +645,22 @@ async function main() {
       console.log(JSON.stringify({ id: upload.id }));
       break;
     }
+    case "get-e2e-firma-inbound": {
+      // Korak 10e-9 (e2e/prijem-mejla.spec.ts) - adresa za prijem i mejl vlasnika "E2E Probna Firma",
+      // da test sâm sastavi "to"/"from" bez hardkodovanja (isti princip kao ostale e2e-db komande).
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+        include: { owner: true },
+      });
+      console.log(
+        JSON.stringify({
+          inboundSlug: biznis.inboundSlug,
+          inboundCode: biznis.inboundCode,
+          vlasnikEmail: biznis.owner.email,
+        }),
+      );
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

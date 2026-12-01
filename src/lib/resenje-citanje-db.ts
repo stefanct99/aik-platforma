@@ -9,10 +9,10 @@
 import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { fileStorage } from "./file-storage";
-import { otpremiResenje } from "./tax-document-upload-db";
+import { otpremiResenjeZaFirmu } from "./tax-document-upload-db";
 import { obrisiNapustenaOtpremanja } from "./resenje-ciscenje-db";
 import { procitajResenje, type ProcitanoResenje } from "./resenje-citanje";
-import { sastaviPregled, type StanjePrikazaResenja } from "./resenje-potvrda-db";
+import { sastaviPregledZaFirmu, type StanjePrikazaResenja } from "./resenje-potvrda-db";
 
 export const NAJVISE_CITANJA_DNEVNO = 10;
 
@@ -69,13 +69,14 @@ function jePibNeuskladjen(procitanPib: string | null, businessPib: string | null
   return a !== b;
 }
 
-export async function otpremiIProcitajResenje(
-  userId: string,
+// Korak 10e-9: jezgro PO FIRMI (deljeno sa prijemom mejla, prijem-mejla-db.ts) - prima biznis koji
+// pozivalac VEĆ ima (mejl ruta ga mora pročitati i ranije, da nađe firmu/proveri pošiljaoca), ne traži ga
+// ponovo. otpremiIProcitajResenje ispod je tanak omotač preko ULOGOVANOG korisnika, ponašanje
+// nepromenjeno (isti testovi).
+export async function otpremiIProcitajResenjeZaFirmu(
+  biznis: { id: string; pib: string },
   fajl: { ime: string; velicina: number; bajtovi: Buffer },
 ): Promise<RezultatOtpremanjaICitanja> {
-  const biznis = await getBusinessForUser(userId);
-  if (!biznis) return { tip: "greska", razlog: "Firma ne postoji." };
-
   // Korak 10e-7e: jeftino mesto za čišćenje napuštenih otpremanja (nema zakazanog posla još) - radi se
   // PRE provere limita (redosled nije bitan za sâm limit, cilja SAMO redove starije od 7 dana, van
   // dnevnog prozora - brojCitanjaDanas ispod gleda samo poslednja 24 sata). Greška ovde NIKAD ne obara
@@ -93,7 +94,7 @@ export async function otpremiIProcitajResenje(
     };
   }
 
-  const otpremljeno = await otpremiResenje(userId, fajl);
+  const otpremljeno = await otpremiResenjeZaFirmu(biznis.id, fajl);
   if (!otpremljeno.ok) return { tip: "greska", razlog: otpremljeno.razlog };
 
   const upload = await prisma.taxDocumentUpload.findUnique({ where: { id: otpremljeno.uploadId } });
@@ -135,7 +136,7 @@ export async function otpremiIProcitajResenje(
     where: { id: upload.id },
     data: { status: "procitano", parsedResult: procitano.rezultat },
   });
-  const pregled = await sastaviPregled(userId, upload.id);
+  const pregled = await sastaviPregledZaFirmu(biznis, upload.id);
   if (!pregled) return { tip: "greska", razlog: "Rešenje nije moglo da se učita." }; // ne treba da se desi
   return {
     tip: "procitano",
@@ -148,4 +149,13 @@ export async function otpremiIProcitajResenje(
     svePotpuno: pregled.svePotpuno,
     vecPostojiZaGodinu: pregled.vecPostojiZaGodinu,
   };
+}
+
+export async function otpremiIProcitajResenje(
+  userId: string,
+  fajl: { ime: string; velicina: number; bajtovi: Buffer },
+): Promise<RezultatOtpremanjaICitanja> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { tip: "greska", razlog: "Firma ne postoji." };
+  return otpremiIProcitajResenjeZaFirmu(biznis, fajl);
 }

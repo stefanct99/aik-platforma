@@ -260,10 +260,14 @@ type SpojenoZaUpload = {
 // pronađe i spoji ostatak. Najnoviji upload NIKAD ne može biti zatvoren kao "suvišan" u spajanju iznad
 // (uvek pobeđuje svaku stavku koju njegova grupa pokriva, pošto se nadmetanje gleda od najnovijeg ka
 // najstarijem) - zato je bezbedno koristiti njegov fileName kao predstavnika celine (zadatak tačka H).
-export async function nadjiSpojenoZaUpload(userId: string, uploadId: string): Promise<SpojenoZaUpload | null> {
-  const biznis = await getBusinessForUser(userId);
-  if (!biznis) return null;
-  const upload = await nadjiNepotvrdjenUpload(userId, uploadId);
+// Korak 10e-9: jezgro PO FIRMI (deljeno sa prijemom mejla) - prima biznis koji pozivalac VEĆ ima
+// (mejl ruta ga mora pročitati i ranije, da proveri pošiljaoca), ne traži ga ponovo. nadjiSpojenoZaUpload
+// ispod je tanak omotač preko ULOGOVANOG korisnika, ponašanje nepromenjeno (isti testovi).
+export async function nadjiSpojenoZaUploadZaFirmu(
+  biznis: { id: string; pib: string },
+  uploadId: string,
+): Promise<SpojenoZaUpload | null> {
+  const upload = await nadjiNepotvrdjenUploadZaFirmu(biznis.id, uploadId);
   if (!upload) return null;
   const rezultat = await izracunajSpajanjeZaFirmu(biznis);
   if (!rezultat) return null; // ne treba da se desi - upload je upravo pronađen kao "procitano"
@@ -273,6 +277,12 @@ export async function nadjiSpojenoZaUpload(userId: string, uploadId: string): Pr
     biznis: { id: biznis.id, pib: biznis.pib },
     zaZatvaranje: rezultat.zaZatvaranje,
   };
+}
+
+export async function nadjiSpojenoZaUpload(userId: string, uploadId: string): Promise<SpojenoZaUpload | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  return nadjiSpojenoZaUploadZaFirmu(biznis, uploadId);
 }
 
 // Zajednički završni korak ČUVANJA (potvrdiProcitanoResenje i /porez/unos akcija) - zatvara SVE
@@ -320,13 +330,23 @@ export function pregledOdSpojenog(rezultat: SpojenoZaUpload): PregledZaPotvrdu {
   };
 }
 
-// Gradi pregled za TAČNO ODREĐEN upload (poznat id) - koristi otpremiIProcitajResenje odmah posle
-// uspešnog čitanja (resenje-citanje-db.ts), da klijent dobije ekran provere BEZ čekanja na osvežavanje.
-export async function sastaviPregled(userId: string, uploadId: string): Promise<PregledZaPotvrdu | null> {
-  const rezultat = await nadjiSpojenoZaUpload(userId, uploadId);
+// Gradi pregled za TAČNO ODREĐEN upload (poznat id) - koristi otpremiIProcitajResenje(ZaFirmu) odmah
+// posle uspešnog čitanja (resenje-citanje-db.ts), da klijent/mejl pozivalac dobije ekran provere BEZ
+// čekanja na osvežavanje. sastaviPregled ispod je tanak omotač preko ULOGOVANOG korisnika (Korak 10e-9).
+export async function sastaviPregledZaFirmu(
+  biznis: { id: string; pib: string },
+  uploadId: string,
+): Promise<PregledZaPotvrdu | null> {
+  const rezultat = await nadjiSpojenoZaUploadZaFirmu(biznis, uploadId);
   if (!rezultat) return null;
   const pregled = pregledOdSpojenog(rezultat);
-  return { ...pregled, vecPostojiZaGodinu: await vecPostojiResenjeZaGodinu(rezultat.biznis.id, rezultat.spojeno.godina) };
+  return { ...pregled, vecPostojiZaGodinu: await vecPostojiResenjeZaGodinu(biznis.id, rezultat.spojeno.godina) };
+}
+
+export async function sastaviPregled(userId: string, uploadId: string): Promise<PregledZaPotvrdu | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  return sastaviPregledZaFirmu(biznis, uploadId);
 }
 
 export type StanjeDodajResenje =
@@ -368,12 +388,18 @@ export async function ucitajStanjeDodajResenje(userId: string): Promise<StanjeDo
 // već potvrđen/zatvoren upload - pozivalac tad tiho prelazi na uobičajen tok (bez uploada). NEMA ovog
 // puta za "pogresna_firma" (Rez5 nema vezu ka /porez/unos, samo "Učitaj drugo rešenje"/"Proveri podatke
 // firme") - status mora biti TAČNO "procitano".
+// Korak 10e-9: jezgro PO FIRMI (deljeno sa prijemom mejla, koji nema userId) - nadjiNepotvrdjenUpload
+// ispod je tanak omotač preko ULOGOVANOG korisnika.
+export async function nadjiNepotvrdjenUploadZaFirmu(businessId: string, uploadId: string) {
+  return prisma.taxDocumentUpload.findFirst({
+    where: { id: uploadId, businessId, status: "procitano" },
+  });
+}
+
 export async function nadjiNepotvrdjenUpload(userId: string, uploadId: string) {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return null;
-  return prisma.taxDocumentUpload.findFirst({
-    where: { id: uploadId, businessId: biznis.id, status: "procitano" },
-  });
+  return nadjiNepotvrdjenUploadZaFirmu(biznis.id, uploadId);
 }
 
 // Deli ih "Sve je tačno, sačuvaj" (odmah ispod) i /porez/unos/actions.ts (posle ručne ispravke) - zatvara

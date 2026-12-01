@@ -33,3 +33,26 @@ export function generateInboundCode(duzina = 4): string {
 export function composeInboundAddress(slug: string, code: string): string {
   return `${slug}-${code}@${INBOUND_MAIL_DOMAIN}`;
 }
+
+// Korak 10e-9: rastavlja adresu primljenog mejla ("to") na (slug, kod) - obrnuto od composeInboundAddress
+// iznad. Lokalni deo je "<slug>-<kod>" - KOD je poslednji deo POSLE POSLEDNJE crtice (slug sâm MOŽE
+// sadržati crtice, zato ne sme naivan split("-")[0]/[1]). Domen mora biti TAČNO INBOUND_MAIL_DOMAIN
+// (bez razlike velikih/malih slova) - bilo šta drugo nije naša adresa za prijem, null (nepoznata adresa).
+export function rasclaniInboundAdresu(adresa: string): { slug: string; code: string } | null {
+  const na = adresa.indexOf("@");
+  if (na <= 0) return null;
+  const lokalniDeo = adresa.slice(0, na).toLowerCase();
+  const domen = adresa.slice(na + 1).toLowerCase();
+  if (domen !== INBOUND_MAIL_DOMAIN.toLowerCase()) return null;
+
+  const poslednjaCrtica = lokalniDeo.lastIndexOf("-");
+  if (poslednjaCrtica <= 0 || poslednjaCrtica === lokalniDeo.length - 1) return null;
+  return { slug: lokalniDeo.slice(0, poslednjaCrtica), code: lokalniDeo.slice(poslednjaCrtica + 1) };
+}
+
+// Korak 10e-9: "from" zaglavlje mejla može biti "Ime <adresa@primer.rs>" ili gola adresa - uzima se SAMO
+// adresa (poređenje sa mejlom vlasnika firme ne sme zavisiti od prikazanog imena).
+export function izvuciMejlAdresu(poljeOd: string): string {
+  const poklapanje = poljeOd.match(/<([^>]+)>/);
+  return (poklapanje ? poklapanje[1] : poljeOd).trim();
+}

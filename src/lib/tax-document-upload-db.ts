@@ -13,13 +13,12 @@ export type RezultatUploadaResenja =
   | { ok: true; uploadId: string; fileName: string; sizeBytes: number }
   | { ok: false; razlog: string };
 
-export async function otpremiResenje(
-  userId: string,
+// Korak 10e-9: jezgro PO FIRMI (deljeno sa prijemom mejla, prijem-mejla-db.ts, koji nema userId) -
+// otpremiResenje ispod je tanak omotač preko ULOGOVANOG korisnika, ponašanje nepromenjeno (isti testovi).
+export async function otpremiResenjeZaFirmu(
+  businessId: string,
   fajl: { ime: string; velicina: number; bajtovi: Buffer },
 ): Promise<RezultatUploadaResenja> {
-  const biznis = await getBusinessForUser(userId);
-  if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
-
   if (fajl.velicina === 0) {
     return { ok: false, razlog: "Nije izabran fajl." };
   }
@@ -37,7 +36,7 @@ export async function otpremiResenje(
 
   const upload = await prisma.taxDocumentUpload.create({
     data: {
-      businessId: biznis.id,
+      businessId,
       storageKey,
       fileName: fajl.ime,
       mimeType: mimeTipZa(prepoznat.tip),
@@ -47,4 +46,13 @@ export async function otpremiResenje(
   });
 
   return { ok: true, uploadId: upload.id, fileName: upload.fileName, sizeBytes: upload.sizeBytes };
+}
+
+export async function otpremiResenje(
+  userId: string,
+  fajl: { ime: string; velicina: number; bajtovi: Buffer },
+): Promise<RezultatUploadaResenja> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
+  return otpremiResenjeZaFirmu(biznis.id, fajl);
 }

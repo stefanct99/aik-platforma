@@ -10,7 +10,7 @@ import { prisma } from "./prisma";
 import { fileStorage } from "./file-storage";
 import { otpremiResenje } from "./tax-document-upload-db";
 import { procitajResenje, type ProcitanoResenje } from "./resenje-citanje";
-import { sastaviPregled } from "./resenje-potvrda-db";
+import { sastaviPregled, type StanjePrikazaResenja } from "./resenje-potvrda-db";
 
 export const NAJVISE_CITANJA_DNEVNO = 5;
 
@@ -24,6 +24,9 @@ export type RezultatOtpremanjaICitanja =
       uploadId: string;
       fileName: string;
       sizeBytes: number;
+      // Korak 10e-7d: svi uključeni fajlovi + odluka ekrana (koja grupa fali, ako ijedna).
+      uploadi: { id: string; fileName: string }[];
+      stanjePrikaza: StanjePrikazaResenja;
       parsedResult: ProcitanoResenje;
       svePotpuno: boolean;
       vecPostojiZaGodinu: boolean;
@@ -127,6 +130,8 @@ export async function otpremiIProcitajResenje(
     uploadId: pregled.uploadId,
     fileName: pregled.fileName,
     sizeBytes: otpremljeno.sizeBytes,
+    uploadi: pregled.uploadi,
+    stanjePrikaza: pregled.stanjePrikaza,
     parsedResult: pregled.parsedResult,
     svePotpuno: pregled.svePotpuno,
     vecPostojiZaGodinu: pregled.vecPostojiZaGodinu,

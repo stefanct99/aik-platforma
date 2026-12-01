@@ -28,6 +28,7 @@
 
 import { useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Mrvice } from "@/components/ui/Mrvice";
 import { IkonaUcitavanje } from "@/components/auth-shell/auth-icons";
@@ -44,9 +45,10 @@ import { formatNovacPuno } from "@/lib/money";
 import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
 import { STAVKE_RESENJA, type VrstaStavke } from "@/lib/porez-resenje";
 import type { ProcitanoResenje, StavkaCitanja } from "@/lib/resenje-citanje";
-import type { StanjeDodajResenje } from "@/lib/resenje-potvrda-db";
+import type { StanjeDodajResenje, StanjePrikazaResenja } from "@/lib/resenje-potvrda-db";
 import { otpremiResenjeAction, potvrdiResenjeAction, zatvoriPogresnuFirmuAction } from "./actions";
 import { KakoDoResenjaModal } from "./KakoDoResenjaModal";
+import { grupaKojaFali, grupaStavke, tekstCekaSeFajl, tekstCekaSeStavka, tekstDugmetaOtpremi } from "./prikaz-spojenog";
 import styles from "./DodajResenjeForm.module.css";
 
 // Isti obrazac kao PorezPregled.tsx (dugmeLinkKlase) - Button.module.css klase su pisane za <button>
@@ -58,6 +60,8 @@ function dugmeLinkKlase(varijanta: "primarno" | "sekundarno"): string {
 export type Pregled = {
   uploadId: string;
   fileName: string;
+  uploadi: { id: string; fileName: string }[];
+  stanjePrikaza: StanjePrikazaResenja;
   parsedResult: ProcitanoResenje;
   svePotpuno: boolean;
   vecPostojiZaGodinu: boolean;
@@ -143,36 +147,48 @@ function RedStavke({
   naziv,
   stavka,
   uploadId,
+  cekaSeTekst,
 }: {
   broj: number;
   naziv: string;
   stavka: StavkaCitanja;
   uploadId: string;
+  /** Korak 10e-7d: cela grupa ove stavke u potpunosti nedostaje - "Čeka rešenje o ..." umesto
+   * naziva/računa, "—" umesto iznosa (zadatak tačka 1), isprekidan bedž. */
+  cekaSeTekst?: string;
 }) {
   const racunFormatiran = stavka.racunPrimaoca ? formatirajRacunPrimaoca(stavka.racunPrimaoca) : null;
   return (
     <div className={styles.redPregleda}>
-      <span className={styles.bedzBroj}>{broj}</span>
+      <span className={cekaSeTekst ? styles.bedzBrojCekaSe : styles.bedzBroj}>{broj}</span>
       <div className={styles.redPregledaSredina}>
-        <span>{naziv}</span>
-        {/* Desktop: račun i poziv zajedno; telefon: SAMO račun (zadatak tačka 1). Isti CSS-samo obrazac
-            (.tekstPuno/.tekstKratko) kao Rez2/Rez3, ovde na ceo red (ne na pojedinačne reči). */}
-        {racunFormatiran !== null && stavka.pozivNaBroj !== null ? (
-          <>
-            <span className={`${styles.kontaktPomoc} ${styles.tekstPuno}`}>
-              {racunFormatiran} · {stavka.pozivNaBroj}
-            </span>
-            <span className={`${styles.kontaktPomoc} ${styles.tekstKratko}`}>{racunFormatiran}</span>
-          </>
+        {cekaSeTekst ? (
+          <span className={styles.tekstCekaSe}>{cekaSeTekst}</span>
         ) : (
-          <ProveriRucno />
+          <>
+            <span>{naziv}</span>
+            {/* Desktop: račun i poziv zajedno; telefon: SAMO račun (zadatak tačka 1). Isti CSS-samo
+                obrazac (.tekstPuno/.tekstKratko) kao Rez2/Rez3, ovde na ceo red (ne na pojedinačne reči). */}
+            {racunFormatiran !== null && stavka.pozivNaBroj !== null ? (
+              <>
+                <span className={`${styles.kontaktPomoc} ${styles.tekstPuno}`}>
+                  {racunFormatiran} · {stavka.pozivNaBroj}
+                </span>
+                <span className={`${styles.kontaktPomoc} ${styles.tekstKratko}`}>{racunFormatiran}</span>
+              </>
+            ) : (
+              <ProveriRucno />
+            )}
+          </>
         )}
       </div>
       {/* Iznos i olovka su u ZAJEDNIČKOM omotaču (desktop: red, telefon: kolona desno - frejm
           Rez4c/PhRez4c, zadatak tačka 2) - olovka vodi na isto mesto kao "Ispravi iznose". */}
       <div className={styles.redPregledaDesno}>
         <span className={styles.redPregledaIznos}>
-          {stavka.mesecniIznosPara !== null ? (
+          {cekaSeTekst ? (
+            "—"
+          ) : stavka.mesecniIznosPara !== null ? (
             `${formatNovacPuno(stavka.mesecniIznosPara, "RSD")}`
           ) : (
             <ProveriRucno />
@@ -193,18 +209,50 @@ function RedStavke({
 // Levi panel (Korak 10e-6, frejm Rez4c/PhRez4c) - jedan red "dokumenta" (oznaka 1-4 + skraćen naziv +
 // iznos bez valute), deljen između .dokKartica (desktop) i .dokKarticaKratka (telefon) jer je sam red
 // identičan u oba - razlikuju se samo trake/razmaci oko njega (vidi DokumentPanel).
-function DokRed({ broj, naziv, stavka }: { broj: number; naziv: string; stavka: StavkaCitanja }) {
+function DokRed({
+  broj,
+  naziv,
+  stavka,
+  cekaSe,
+}: {
+  broj: number;
+  naziv: string;
+  stavka: StavkaCitanja;
+  /** Korak 10e-7d: cela grupa ove stavke u potpunosti nedostaje - isprekidan bedž, "čeka se" umesto
+   * iznosa (zadatak tačka 1). */
+  cekaSe?: boolean;
+}) {
   return (
     <div className={styles.dokRed}>
-      <span className={styles.dokBedz}>{broj}</span>
+      <span className={cekaSe ? styles.dokBedzCekaSe : styles.dokBedz}>{broj}</span>
       <span className={styles.dokRedNaziv}>{naziv}</span>
-      <span className={styles.dokRedIznos}>
-        {stavka.mesecniIznosPara !== null ? (
+      <span className={cekaSe ? styles.dokRedCekaSe : styles.dokRedIznos}>
+        {cekaSe ? (
+          "čeka se"
+        ) : stavka.mesecniIznosPara !== null ? (
           formatBrojPuno(stavka.mesecniIznosPara)
         ) : (
           <ProveriRucno />
         )}
       </span>
+    </div>
+  );
+}
+
+// Leva kartica - lista imena otpremljenih fajlova (Korak 10e-7d, zadatak tačka 1/2) - jedan red po
+// pročitanom fajlu, PLUS jedan isprekidan red "Rešenje o .../: čeka se" ako tačno jedna grupa fali.
+// Zamenjuje raniji .dokNazivFajla (jedno ime fajla) - sa jednim fajlom izgleda identično (jedan red).
+function ListaFajlova({ pregled }: { pregled: Pregled }) {
+  const grupa = grupaKojaFali(pregled.stanjePrikaza);
+  return (
+    <div className={styles.listaFajlova}>
+      {pregled.uploadi.map((upload) => (
+        <div key={upload.id} className={styles.redFajla}>
+          <IkonaFajl size={18} />
+          {upload.fileName}
+        </div>
+      ))}
+      {grupa && <div className={styles.redFajlaCekaSe}>{tekstCekaSeFajl(grupa)}</div>}
     </div>
   );
 }
@@ -215,15 +263,19 @@ function DokRed({ broj, naziv, stavka }: { broj: number; naziv: string; stavka: 
 // odvojena, puna bloka (.dokKartica/.dokKarticaKratka), birana CSS-om po širini ekrana.
 function DokumentPanel({ pregled }: { pregled: Pregled }) {
   const { parsedResult } = pregled;
+  const grupaKojaFalis = grupaKojaFali(pregled.stanjePrikaza);
   const redovi = STAVKE_RESENJA.map((s, i) => (
-    <DokRed key={s.vrsta} broj={i + 1} naziv={DOK_NAZIVI[s.vrsta]} stavka={parsedResult.stavke[s.vrsta]} />
+    <DokRed
+      key={s.vrsta}
+      broj={i + 1}
+      naziv={DOK_NAZIVI[s.vrsta]}
+      stavka={parsedResult.stavke[s.vrsta]}
+      cekaSe={grupaKojaFalis !== null && grupaStavke(s.vrsta) === grupaKojaFalis}
+    />
   ));
   return (
     <div className={styles.dokKolona}>
-      <div className={styles.dokNazivFajla}>
-        <IkonaFajl size={18} />
-        {pregled.fileName}
-      </div>
+      <ListaFajlova pregled={pregled} />
       <div className={styles.dokKartica}>
         <span className={styles.dokTrakaNaslov} style={{ width: "45%" }} />
         <span className={styles.dokTraka} style={{ width: "90%" }} />
@@ -257,7 +309,7 @@ function DokumentPanel({ pregled }: { pregled: Pregled }) {
   );
 }
 
-function EkranProvere({ pregled }: { pregled: Pregled }) {
+function EkranProvere({ pregled, onOtpremiDrugo }: { pregled: Pregled; onOtpremiDrugo: () => void }) {
   const { parsedResult } = pregled;
   const [greska, setGreska] = useState<string | null>(null);
   const [uToku, setUToku] = useState(false);
@@ -265,6 +317,9 @@ function EkranProvere({ pregled }: { pregled: Pregled }) {
   const ukupnoPara = STAVKE_RESENJA.every((s) => parsedResult.stavke[s.vrsta].mesecniIznosPara !== null)
     ? STAVKE_RESENJA.reduce((zbir, s) => zbir + (parsedResult.stavke[s.vrsta].mesecniIznosPara ?? 0), 0)
     : null;
+  // Korak 10e-7d: TAČNO jedna grupa u potpunosti nedostaje (druga je potpuno valjana) - null za "potpuno"
+  // i za svaki drugi (mešoviti) slučaj nepotpunosti, koji ostaje na generičkom ponašanju od ranije.
+  const grupa = grupaKojaFali(pregled.stanjePrikaza);
 
   async function potvrdi() {
     setUToku(true);
@@ -293,11 +348,13 @@ function EkranProvere({ pregled }: { pregled: Pregled }) {
         <div className={styles.pregledKartica}>
           <div className={styles.pregledZaglavlje}>
             <span className={styles.pregledNaslov}>Šta sam pročitao</span>
-            {pregled.svePotpuno && (
+            {pregled.svePotpuno ? (
               <span className={styles.piluSveProsle}>
                 <IkonaKvacica size={12} />
                 Sve provere prošle
               </span>
+            ) : (
+              grupa && <Badge varijanta="upozorenje">Fali jedno rešenje</Badge>
             )}
           </div>
           <div>
@@ -308,13 +365,20 @@ function EkranProvere({ pregled }: { pregled: Pregled }) {
                 naziv={s.naziv}
                 stavka={parsedResult.stavke[s.vrsta]}
                 uploadId={pregled.uploadId}
+                cekaSeTekst={grupa && grupaStavke(s.vrsta) === grupa ? tekstCekaSeStavka(grupa) : undefined}
               />
             ))}
           </div>
           <div className={styles.ukupnoKartica}>
             <span className={styles.ukupnoLabela}>Ukupno mesečno</span>
             <span className={styles.ukupnoIznos}>
-              {ukupnoPara !== null ? formatNovacPuno(ukupnoPara, "RSD") : <ProveriRucno />}
+              {ukupnoPara !== null ? (
+                formatNovacPuno(ukupnoPara, "RSD")
+              ) : grupa ? (
+                <span className={styles.cekaSeUkupno}>čeka se</span>
+              ) : (
+                <ProveriRucno />
+              )}
             </span>
           </div>
 
@@ -334,18 +398,28 @@ function EkranProvere({ pregled }: { pregled: Pregled }) {
           )}
 
           <div className={styles.dugmadPregled}>
-            {pregled.svePotpuno && (
+            {pregled.svePotpuno ? (
               <Button type="button" varijanta="primarno" disabled={uToku} onClick={() => void potvrdi()}>
                 {uToku ? "Čuvam..." : "Sve je tačno, sačuvaj"}
               </Button>
+            ) : (
+              grupa && (
+                <Button type="button" varijanta="primarno" onClick={onOtpremiDrugo}>
+                  <IkonaUpload size={16} />
+                  {tekstDugmetaOtpremi(grupa)}
+                </Button>
+              )
             )}
             <Link
               href={`/porez/unos?uploadId=${encodeURIComponent(pregled.uploadId)}`}
-              className={dugmeLinkKlase(pregled.svePotpuno ? "sekundarno" : "primarno")}
+              className={dugmeLinkKlase(pregled.svePotpuno || grupa ? "sekundarno" : "primarno")}
             >
               Ispravi iznose
             </Link>
           </div>
+          {/* Napomena (zadatak tačka 1) - SAMO kad fali tačno jedna grupa, isto mesto kao ostale pomoćne
+              rečenice ispod dugmadi. */}
+          {grupa && <p className={styles.napomenaCuvanje}>Čuvanje se nudi kad su sva četiri iznosa tu.</p>}
         </div>
       </div>
     </div>
@@ -431,6 +505,8 @@ export function DodajResenjeForm({
         pregled: {
           uploadId: rezultat.uploadId,
           fileName: rezultat.fileName,
+          uploadi: rezultat.uploadi,
+          stanjePrikaza: rezultat.stanjePrikaza,
           parsedResult: rezultat.parsedResult,
           svePotpuno: rezultat.svePotpuno,
           vecPostojiZaGodinu: rezultat.vecPostojiZaGodinu,
@@ -462,7 +538,11 @@ export function DodajResenjeForm({
   }
 
   if (stanje.tip === "provera") {
-    return <EkranProvere pregled={stanje.pregled} />;
+    // Korak 10e-7d: "Otpremi rešenje o ..." vraća SAMO klijentsko stanje na zonu za prevlačenje - već
+    // pročitano rešenje ostaje na čekanju na serveru (status "procitano", spaja ga spojiNepotvrdjeneUploade
+    // kad stigne drugo). Ako korisnik osveži stranicu PRE otpremanja drugog fajla, SSR i dalje vraća ovaj
+    // isti ekran provere (server ne zna za ovaj klik) - navedeno u izveštaju kao poznato ograničenje.
+    return <EkranProvere pregled={stanje.pregled} onOtpremiDrugo={() => setStanje({ tip: "prazno" })} />;
   }
 
   const prikazujeZonu = stanje.tip === "prazno" || stanje.tip === "greska";

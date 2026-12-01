@@ -360,6 +360,19 @@
   justify-content: center;
   font-size: 0.875rem;
 }
+/* Stavka čija grupa u potpunosti nedostaje (Korak 10e-7d) - isprekidan bedž, isti princip kao
+   .dokBedzCekaSe (bez sopstvenih pravila za tamnu temu da se ne mora nadjačati). */
+.bedzBrojCekaSe {
+  composes: bedzBroj;
+  background: transparent;
+  border: 1px dashed var(--color-border);
+  color: var(--color-text-muted);
+}
+/* "Čeka rešenje o ..." (zadatak tačka 1) - zamenjuje naziv/račun-poziv red kad stavka u potpunosti
+   nedostaje, prigušena boja. */
+.tekstCekaSe {
+  color: var(--color-text-muted);
+}
 .redPregledaSredina {
   flex: 1;
   min-width: 0;
@@ -429,6 +442,24 @@
 }
 .dokNazivFajla svg {
   flex: none;
+}
+/* Lista imena fajlova (Korak 10e-7d) - zamenjuje raniji jednostruki .dokNazivFajla red kad ima VIŠE
+   pročitanih fajlova (ili jedan koji fali) - svaki red koristi ISTI izgled kao pre (ikonica+tekst,
+   prigušeno), samo ponovljen. */
+.listaFajlova {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.redFajla {
+  composes: dokNazivFajla;
+}
+/* Fajl koji fali - isprekidan okvir, isti tekst/boja kao .redFajla (zadatak tačka 1: "border dashed"). */
+.redFajlaCekaSe {
+  composes: dokNazivFajla;
+  padding: 8px 10px;
+  border: 1px dashed var(--color-border);
+  border-radius: 8px;
 }
 /* "Dokument" kartica - potvrđeno iz oba primera frejma: senka (rgba(15,42,34,.35)) se NE menja po temi
    (isti recipe kao BottomNav.module.css .centralniKrug, koristi istu boju bez tamne varijante), pozadina/
@@ -516,6 +547,23 @@
 .dokRedIznos {
   font-size: 0.75rem;
   white-space: nowrap;
+}
+/* Stavka čija grupa u potpunosti nedostaje (Korak 10e-7d, zadatak tačka 1) - isprekidan bedž umesto
+   popunjenog, "čeka se" umesto iznosa. Kompozicija OD bedzBroj (ne od dokBedz) - dokBedz ima SOPSTVENE
+   pravila za tamnu temu (boje se invertuju) koja bi nadjačala ovu izmenu (veća specifičnost selektora);
+   --color-border/--color-text-muted su već temom-svesni tokeni, ne treba im ručna tamna varijanta. */
+.dokBedzCekaSe {
+  composes: bedzBroj;
+  width: 20px;
+  height: 20px;
+  font-size: 0.75rem;
+  background: transparent;
+  border: 1px dashed var(--color-border);
+  color: var(--color-text-muted);
+}
+.dokRedCekaSe {
+  composes: dokRedIznos;
+  color: var(--color-text-muted);
 }
 
 /* Korak 10e-7: na 768-1023px dve kolone nemaju dovoljno mesta da stanu bez loma teksta (red sa računom i
@@ -639,6 +687,12 @@
   font-size: 1.5rem;
   letter-spacing: -0.02em;
 }
+/* "čeka se" umesto zbira (zadatak tačka 1) - ista veličina/boja kao .proveriRucno (isto mesto, isti
+   razlog: nešto nedostaje), bez ikonice/crvene boje jer ovo NIJE greška. */
+.cekaSeUkupno {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
 
 /* Upozorenje o zameni (DODATAK koji frejm nema, zadatak tačka 5) - samo tekst, bez novog elementa. */
 .upozorenjeZamena {
@@ -646,6 +700,11 @@
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--color-text-muted);
+}
+/* "Čuvanje se nudi kad su sva četiri iznosa tu." (zadatak tačka 1) - isti recipe kao .upozorenjeZamena
+   (mala prigušena napomena ispod sadržaja), bez sopstvenih novih vrednosti. */
+.napomenaCuvanje {
+  composes: upozorenjeZamena;
 }
 
 .dugmadPregled {

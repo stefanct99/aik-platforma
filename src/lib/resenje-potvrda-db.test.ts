@@ -10,13 +10,17 @@ import {
   jePregledPotpun,
   nadjiNepotvrdjenUpload,
   nadjiSpojenoZaUpload,
+  odrediStanjePrikaza,
   potvrdiProcitanoResenje,
+  pregledOdSpojenog,
   spojiNepotvrdjeneUploade,
   ucitajStanjeDodajResenje,
   zatvoriPogresnuFirmu,
   zatvoriUploadeKaoPotvrdjene,
+  type StavkaSpojena,
 } from "./resenje-potvrda-db";
 import type { ProcitanoResenje, StavkaCitanja } from "./resenje-citanje";
+import type { VrstaStavke } from "./porez-resenje";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -127,6 +131,85 @@ afterAll(async () => {
 
 const PIB_FIRME_TEST = "999999999"; // bilo koja NE-null vrednost - jePregledPotpun ne poredi PIB-ove (to
 // je već odlučeno pre ovoga, resenje-citanje-db.ts), samo proverava da su OBA prisutna (Korak 10e-4).
+
+// Korak 10e-7d: logika prikaza ekrana provere (čisto, bez baze) - koja stavka fali, da li se nudi
+// dugme "Otpremi rešenje o ..." ili generičko "Ispravi iznose" ponašanje od ranije.
+const STAVKA_IMA_IZVOR = (izUploadaId: string): StavkaSpojena => ({
+  mesecniIznosPara: 1,
+  racunPrimaoca: "84071112284347",
+  pozivNaBroj: "97 11-2026-0481",
+  trebaRucnuProveru: false,
+  izUploadaId,
+});
+const STAVKA_NEMA_IZVOR: StavkaSpojena = {
+  mesecniIznosPara: null,
+  racunPrimaoca: null,
+  pozivNaBroj: null,
+  trebaRucnuProveru: false,
+  izUploadaId: null,
+};
+const STAVKA_IZVOR_ALI_NEPOTPUNA: StavkaSpojena = {
+  mesecniIznosPara: 1,
+  racunPrimaoca: null, // nedostaje - upload postoji (izUploadaId), ali čitanje nije uspelo za ovo polje
+  pozivNaBroj: null,
+  trebaRucnuProveru: true,
+  izUploadaId: "upload-x",
+};
+
+function stavkeZaTest(delovi: Partial<Record<VrstaStavke, StavkaSpojena>>): Record<VrstaStavke, StavkaSpojena> {
+  return {
+    porez: STAVKA_IMA_IZVOR("upload-porez"),
+    pio: STAVKA_IMA_IZVOR("upload-doprinosi"),
+    zdravstveno: STAVKA_IMA_IZVOR("upload-doprinosi"),
+    nezaposlenost: STAVKA_IMA_IZVOR("upload-doprinosi"),
+    ...delovi,
+  };
+}
+
+describe("odrediStanjePrikaza", () => {
+  it("svePotpuno=true - 'potpuno', bez obzira na sadržaj stavki", () => {
+    expect(odrediStanjePrikaza(stavkeZaTest({}), true)).toBe("potpuno");
+  });
+
+  it("porez u potpunosti nedostaje (nijedan upload), doprinosi potpuno valjani - 'fali_porez'", () => {
+    const stavke = stavkeZaTest({ porez: STAVKA_NEMA_IZVOR });
+    expect(odrediStanjePrikaza(stavke, false)).toBe("fali_porez");
+  });
+
+  it("doprinosi u potpunosti nedostaju, porez potpuno valjan - 'fali_doprinosi'", () => {
+    const stavke = stavkeZaTest({
+      pio: STAVKA_NEMA_IZVOR,
+      zdravstveno: STAVKA_NEMA_IZVOR,
+      nezaposlenost: STAVKA_NEMA_IZVOR,
+    });
+    expect(odrediStanjePrikaza(stavke, false)).toBe("fali_doprinosi");
+  });
+
+  it("porez OTPREMLJEN ali nepotpun (ima izvor, nedostaje polje), doprinosi nedostaju - 'nepotpuno_drugo' (NE 'fali_doprinosi')", () => {
+    const stavke = stavkeZaTest({
+      porez: STAVKA_IZVOR_ALI_NEPOTPUNA,
+      pio: STAVKA_NEMA_IZVOR,
+      zdravstveno: STAVKA_NEMA_IZVOR,
+      nezaposlenost: STAVKA_NEMA_IZVOR,
+    });
+    expect(odrediStanjePrikaza(stavke, false)).toBe("nepotpuno_drugo");
+  });
+
+  it("doprinosi otpremljeni ali JEDNA stavka nepotpuna, porez valjan - 'nepotpuno_drugo' (NE 'fali_porez')", () => {
+    const stavke = stavkeZaTest({ zdravstveno: STAVKA_IZVOR_ALI_NEPOTPUNA });
+    expect(odrediStanjePrikaza(stavke, false)).toBe("nepotpuno_drugo");
+  });
+
+  it("obe grupe u potpunosti nedostaju - 'nepotpuno_drugo'", () => {
+    const stavke = stavkeZaTest({
+      porez: STAVKA_NEMA_IZVOR,
+      pio: STAVKA_NEMA_IZVOR,
+      zdravstveno: STAVKA_NEMA_IZVOR,
+      nezaposlenost: STAVKA_NEMA_IZVOR,
+    });
+    expect(odrediStanjePrikaza(stavke, false)).toBe("nepotpuno_drugo");
+  });
+});
 
 describe("jePregledPotpun", () => {
   it("potpun pregled (sve 4 stavke + godina + oba PIB-a) je potpun", () => {
@@ -399,6 +482,32 @@ describe("spojiNepotvrdjeneUploade / nadjiSpojenoZaUpload (Korak 10e-7c)", () =>
     if (stanje?.tip !== "provera") return;
     expect(stanje.pregled.svePotpuno).toBe(true);
     expect(stanje.pregled.uploadId).toBe(porez.id);
+  });
+
+  it("dva spojena uploada sa POTVRĐENIM PIB-om - svePotpuno i stanjePrikaza su KONZISTENTNI (Korak 10e-7d popravka: dugme 'Sve je tačno, sačuvaj' i značka 'Sve provere prošle' čitaju TAČNO isto polje, ne mogu se razdvojiti iz ovog koda)", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Spajanje Firma Konzistentnost");
+    const sada = Date.now();
+    await napraviUpload(biznis.id, { ...POREZ_SAMO, pib: biznis.pib }, {
+      fileName: "porez.pdf",
+      createdAt: new Date(sada - 2000),
+    });
+    const doprinosi = await napraviUpload(biznis.id, { ...DOPRINOSI_SAMO, pib: biznis.pib }, {
+      fileName: "doprinosi.pdf",
+      createdAt: new Date(sada),
+    });
+
+    const rezultat = await nadjiSpojenoZaUpload(korisnik.id, doprinosi.id);
+    expect(rezultat).not.toBeNull();
+    if (!rezultat) return;
+    expect(rezultat.spojeno.pibPotvrdjen).toBe(true);
+
+    const pregled = pregledOdSpojenog(rezultat);
+    // DodajResenjeForm.tsx: dugme "Sve je tačno, sačuvaj" i značka "Sve provere prošle" su u ISTOM
+    // if/else, oba čitaju TAČNO pregled.svePotpuno - iz OVOG polja nije moguće da jedno bude prikazano a
+    // drugo ne. odrediStanjePrikaza (koji odlučuje o "Fali jedno rešenje") mora se slagati sa tim -
+    // "potpuno" znači nijedna grupa ne fali, pa se žuta značka iz tog uslova sigurno NE prikazuje.
+    expect(pregled.svePotpuno).toBe(true);
+    expect(pregled.stanjePrikaza).toBe("potpuno");
   });
 
   it("isto rešenje (porez) dvaput - pobeđuje NOVIJI; čuvanje zatvara pobednika I sve suvišne, briše sve fajlove (odluke C, F)", async () => {

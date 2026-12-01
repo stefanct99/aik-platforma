@@ -42,6 +42,9 @@ async function vecPostojiResenjeZaGodinu(businessId: string, godina: number | nu
 export type PregledZaPotvrdu = {
   uploadId: string;
   fileName: string;
+  // Korak 10e-7d: SVI uključeni fajlovi (ne samo "predstavnik") - ekran prikazuje listu imena.
+  uploadi: { id: string; fileName: string }[];
+  stanjePrikaza: StanjePrikazaResenja;
   parsedResult: ProcitanoResenje;
   svePotpuno: boolean;
   vecPostojiZaGodinu: boolean;
@@ -58,7 +61,33 @@ export type PregledZaPotvrdu = {
 // nijedan uključeni upload ne pokriva tu stavku (nedostaje ceo taj dokument).
 export type StavkaSpojena = StavkaCitanja & { izUploadaId: string | null };
 
-// Ugovor koji koristi ekran (Korak 10e-7d) - zadatak tačka E, tačno ova polja.
+// Stanje prikaza ekrana provere (Korak 10e-7d): "potpuno" (sve 4 stavke, nudi se čuvanje), "fali_porez"/
+// "fali_doprinosi" (TAČNO jedna grupa u potpunosti nedostaje - nijedan upload je ne pokriva - a DRUGA
+// grupa je potpuno valjana; ekran nudi "Otpremi rešenje o ..." umesto generičkog "Proveri ručno"),
+// "nepotpuno_drugo" (svaki drugi slučaj - npr. dokument JE otpremljen ali ima nevaljano/neobeleženo
+// polje, ili fale OBE grupe - ostaje generičko ponašanje od pre ovog koraka, bez nove značke/dugmeta).
+export type StanjePrikazaResenja = "potpuno" | "fali_porez" | "fali_doprinosi" | "nepotpuno_drugo";
+
+export function odrediStanjePrikaza(
+  stavke: Record<VrstaStavke, StavkaSpojena>,
+  svePotpuno: boolean,
+): StanjePrikazaResenja {
+  if (svePotpuno) return "potpuno";
+  const potpunoNedostaje = (grupa: readonly VrstaStavke[]) => grupa.every((v) => stavke[v].izUploadaId === null);
+  const grupaValjana = (grupa: readonly VrstaStavke[]) => grupa.every((v) => jeStavkaPotpuna(stavke[v]));
+  const porezNedostaje = potpunoNedostaje(STAVKE_ZA_VRSTU_DOKUMENTA.porez);
+  const doprinosiNedostaju = potpunoNedostaje(STAVKE_ZA_VRSTU_DOKUMENTA.doprinosi);
+  if (porezNedostaje && !doprinosiNedostaju && grupaValjana(STAVKE_ZA_VRSTU_DOKUMENTA.doprinosi)) {
+    return "fali_porez";
+  }
+  if (doprinosiNedostaju && !porezNedostaje && grupaValjana(STAVKE_ZA_VRSTU_DOKUMENTA.porez)) {
+    return "fali_doprinosi";
+  }
+  return "nepotpuno_drugo";
+}
+
+// Ugovor koji koristi ekran (Korak 10e-7d) - zadatak tačka E, tačno ova polja (+ stanjePrikaza, dodato u
+// 10e-7d - ekranu treba jasna odluka, ne samo sirovi podaci da je sam izvodi).
 export type SpojenoStanje = {
   godina: number;
   stavke: Record<VrstaStavke, StavkaSpojena>;
@@ -67,6 +96,7 @@ export type SpojenoStanje = {
   svePotpuno: boolean;
   pibPotvrdjen: boolean;
   spremnoZaCuvanje: boolean;
+  stanjePrikaza: StanjePrikazaResenja;
 };
 
 type UploadZaSpajanje = {
@@ -165,6 +195,7 @@ function sastaviSpojenoStanje(
     svePotpuno,
     pibPotvrdjen,
     spremnoZaCuvanje: svePotpuno && pibPotvrdjen,
+    stanjePrikaza: odrediStanjePrikaza(stavke, svePotpuno),
   };
 }
 
@@ -256,7 +287,10 @@ export async function zatvoriSpojenoPoCuvanju(rezultat: SpojenoZaUpload): Promis
 // nepromenjen u kodu izgleda (zadatak tačka H). parsedResult.pib je PIB firme SAMO kad je spojeno PIB
 // potvrđen (inače null) - vrstaDokumenta je "oba" kao bezopasan predstavnik spojenog stanja (ekran ovo
 // polje ne čita, samo postoji da tip ProcitanoResenje odgovara).
-function pregledOdSpojenog(rezultat: SpojenoZaUpload): PregledZaPotvrdu {
+// Izvezeno (Korak 10e-7d popravka) - direktno testirano u resenje-potvrda-db.test.ts (provera da dugme
+// "Sve je tačno, sačuvaj" i značka "Sve provere prošle" NIKAD ne mogu da se razdvoje - oba čitaju TAČNO
+// ovo polje, pregled.svePotpuno, videti izveštaj).
+export function pregledOdSpojenog(rezultat: SpojenoZaUpload): PregledZaPotvrdu {
   const { upload, spojeno, biznis } = rezultat;
   const stavke = Object.fromEntries(
     STAVKE_RESENJA.map((s) => {
@@ -273,6 +307,8 @@ function pregledOdSpojenog(rezultat: SpojenoZaUpload): PregledZaPotvrdu {
   return {
     uploadId: upload.id,
     fileName: upload.fileName,
+    uploadi: spojeno.uploadi,
+    stanjePrikaza: spojeno.stanjePrikaza,
     parsedResult: {
       godina: spojeno.godina,
       pib: spojeno.pibPotvrdjen ? biznis.pib : null,

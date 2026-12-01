@@ -467,6 +467,136 @@ test.describe("Korak 10e-7c: spajanje dva rešenja otpremljena zasebno", () => {
   });
 });
 
+// Ekran kad je pročitano samo jedno od dva rešenja (Korak 10e-7d). Lažni servis se koristi SAMO za
+// otpremanje (da upload prođe svoj tok) - sadržaj se odmah prepravlja na POTPUN, jednogrupni rezultat
+// preko set-latest-upload-parsed-result (isti princip kao "uspešan tok" test u Koraku 10e-3), jer lažni
+// servis bez markera vraća NEPOTPUN porez (samo iznos, bez računa/poziva - Korak 10e-2).
+test.describe("Korak 10e-7d: fali jedno od dva rešenja", () => {
+  const POREZ_KOMPLETAN = {
+    godina: 2026,
+    pib: "123456789",
+    vrstaDokumenta: "porez",
+    stavke: {
+      porez: {
+        mesecniIznosPara: 495_000,
+        racunPrimaoca: "84071112284332",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      pio: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+      zdravstveno: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+      nezaposlenost: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+    },
+  };
+
+  const DOPRINOSI_KOMPLETAN = {
+    godina: 2026,
+    pib: "123456789",
+    vrstaDokumenta: "doprinosi",
+    stavke: {
+      porez: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+      pio: {
+        mesecniIznosPara: 1_231_128,
+        racunPrimaoca: "84072121184326",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      zdravstveno: {
+        mesecniIznosPara: 528_359,
+        racunPrimaoca: "84072121184326",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      nezaposlenost: {
+        mesecniIznosPara: 38_473,
+        racunPrimaoca: "84072121184326",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+    },
+  };
+
+  test.afterAll(() => {
+    e2eDb("delete-tax-document-uploads");
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("(a) samo porez otpremljen - značka 'Fali jedno rešenje', dugme 'Otpremi rešenje o doprinosima', BEZ dugmeta za čuvanje", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: POREZ_KOMPLETAN });
+    await page.reload();
+
+    await expect(page.getByText("Fali jedno rešenje")).toBeVisible();
+    await expect(page.getByText("Rešenje o doprinosima: čeka se")).toBeVisible();
+    await expect(page.getByText("Čeka rešenje o doprinosima")).toHaveCount(3); // pio, zdravstveno, nezaposlenost
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);
+    await expect(page.getByText("Čuvanje se nudi kad su sva četiri iznosa tu.")).toBeVisible();
+  });
+
+  test("(b) samo doprinosi otpremljeni - dugme 'Otpremi rešenje o porezu', BEZ dugmeta za čuvanje", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: DOPRINOSI_KOMPLETAN });
+    await page.reload();
+
+    await expect(page.getByText("Fali jedno rešenje")).toBeVisible();
+    await expect(page.getByText("Rešenje o porezu: čeka se")).toBeVisible();
+    await expect(page.getByText("Čeka rešenje o porezu")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o porezu" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);
+  });
+
+  test("(c) posle drugog rešenja - ekran pokazuje OBA fajla i nudi čuvanje", async ({ page }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: POREZ_KOMPLETAN });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
+
+    // Dugme vraća SAMO klijentsko stanje na zonu za prevlačenje - prvo rešenje ostaje na čekanju na
+    // serveru (zadatak tačka 1).
+    await page.getByRole("button", { name: "Otpremi rešenje o doprinosima" }).click();
+    await expect(page.getByText("Prevuci rešenje ovde")).toBeVisible();
+
+    await page.locator('input[type="file"]').setInputFiles(pngPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: DOPRINOSI_KOMPLETAN });
+    await page.reload();
+
+    // Korak 10e-7d popravka: značka "Sve provere prošle" i dugme "Sve je tačno, sačuvaj" MORAJU biti
+    // vidljivi ZAJEDNO (oba čitaju isto pregled.svePotpuno, DodajResenjeForm.tsx) - na širini ovog testa
+    // (Playwright podrazumevana, desktop) ovo je slučaj; na telefonskim širinama (≤767px) značka se NE
+    // crta po postojećem, namernom pravilu od Koraka 10e-6 (PhRez4c je ne crta) - to NIJE greška 10e-7d,
+    // navedeno u izveštaju.
+    await expect(page.getByText("Sve provere prošle")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toBeVisible();
+    await expect(page.getByText("Resenje.pdf")).toBeVisible();
+    await expect(page.getByText("slika-resenja.png")).toBeVisible();
+
+    await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
+    await expect(page).toHaveURL(/\/porez$/);
+
+    const resenje = e2eDb("get-tax-decision", { godina: 2026 });
+    const poVrsti = Object.fromEntries(
+      (resenje.obligations as { kind: string; monthlyAmount: number }[]).map((o) => [o.kind, o.monthlyAmount]),
+    );
+    expect(poVrsti).toEqual({ porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 });
+
+    const uploadi = e2eDb("list-tax-document-uploads") as { status: string }[];
+    expect(uploadi).toHaveLength(2);
+    for (const upload of uploadi) expect(upload.status).toBe("potvrdjeno");
+  });
+});
+
 // Poređenje PIB-a (Korak 10e-4, frejm Rez5/PhRez5). Lažni servis podrazumevano vraća ISTI PIB kao "E2E
 // Probna Firma" (123456789, scripts/e2e-seed.ts) - markeri biraju drugačije ponašanje, videti
 // lazniRezultatCitanja (resenje-citanje.ts).

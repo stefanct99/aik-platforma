@@ -578,7 +578,10 @@ async function main() {
           fileName: argumenti.fileName as string,
           mimeType: "application/pdf",
           sizeBytes: 100,
-          status: "procitano",
+          // Korak 10e-7e: opciono status (podrazumevano "procitano", nepromenjeno) - "ucitano" za testove
+          // čišćenja napuštenih otpremanja, da taj red NE postane "najnoviji nepotvrđen" (ucitajStanjeDodajResenje
+          // gleda samo procitano/pogresna_firma) i ne blokira zonu za prevlačenje na /porez/dodaj-resenje.
+          status: (argumenti.status as string) ?? "procitano",
           parsedResult: argumenti.parsedResult as object,
           createdAt: argumenti.createdAt ? new Date(argumenti.createdAt as string) : undefined,
         },

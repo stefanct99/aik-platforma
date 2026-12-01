@@ -689,3 +689,33 @@ test.describe("Korak 10e-4: poređenje PIB-a", () => {
     await expect(page.getByRole("textbox", { name: "PIB" })).toBeVisible();
   });
 });
+
+// Čišćenje napuštenih otpremanja (Korak 10e-7e) - bez izmene izgleda ekrana, samo potvrđuje da
+// otpremanje i dalje radi uredno i da se usput tiho obriše stari napušten red (>7 dana).
+test.describe("Korak 10e-7e: čišćenje napuštenih otpremanja", () => {
+  test.afterAll(() => {
+    e2eDb("delete-tax-document-uploads");
+  });
+
+  test("stari napušten upload (>7 dana) se tiho obriše pri novom otpremanju - otpremanje i dalje radi uredno", async ({
+    page,
+  }) => {
+    const osamDanaPre = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString();
+    // Status "ucitano" (ne "procitano") - ne postaje "najnoviji nepotvrđen" (ucitajStanjeDodajResenje
+    // gleda samo procitano/pogresna_firma), pa ne blokira zonu za prevlačenje ispod.
+    const stari = e2eDb("create-tax-document-upload", {
+      fileName: "napusteno-stari.pdf",
+      status: "ucitano",
+      createdAt: osamDanaPre,
+      parsedResult: null,
+    }) as { id: string };
+
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+
+    const uploadi = e2eDb("list-tax-document-uploads") as { id: string }[];
+    expect(uploadi.find((u) => u.id === stari.id)).toBeUndefined(); // stari je obrisan čišćenjem
+    expect(uploadi).toHaveLength(1); // ostaje SAMO upravo otpremljeni
+  });
+});

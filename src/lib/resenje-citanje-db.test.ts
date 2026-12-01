@@ -15,6 +15,16 @@ vi.mock("./resenje-citanje", async (importOriginal) => {
   return { ...stvarno, procitajResenje: mockProcitajResenje };
 });
 
+// Korak 10e-7e: STVARNA implementacija po podrazumevanom ponašanju (ne utiče na postojeće testove - svi
+// redovi ovde su upravo napravljeni, nikad stariji od 7 dana), samo da se MOŽE privremeno zameniti
+// greškom u jednom testu (ispod) - provera da čišćenje nikad ne obori otpremanje.
+const mockObrisiNapustena = vi.fn();
+vi.mock("./resenje-ciscenje-db", async (importOriginal) => {
+  const stvarno = await importOriginal<typeof import("./resenje-ciscenje-db")>();
+  mockObrisiNapustena.mockImplementation(stvarno.obrisiNapustenaOtpremanja);
+  return { ...stvarno, obrisiNapustenaOtpremanja: mockObrisiNapustena };
+});
+
 const { otpremiIProcitajResenje, NAJVISE_CITANJA_DNEVNO } = await import("./resenje-citanje-db");
 
 const napravljeniKorisnici: string[] = [];
@@ -260,5 +270,24 @@ describe("otpremiIProcitajResenje - poređenje PIB-a (Korak 10e-4)", () => {
       bajtovi: PDF_BAJTOVI,
     });
     expect(rezultat.tip).toBe("procitano");
+  });
+});
+
+describe("otpremiIProcitajResenje - čišćenje napuštenih otpremanja (Korak 10e-7e)", () => {
+  it("greška u čišćenju (npr. storage sloj) NE obara otpremanje - uhvaćena i samo zabeležena", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Čišćenje Greška Test Firma");
+    mockObrisiNapustena.mockRejectedValueOnce(new Error("probna greška storage sloja"));
+    mockProcitajResenje.mockResolvedValueOnce({ ok: true, rezultat: PROCITANO_PRAZNO });
+    const greska = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const rezultat = await otpremiIProcitajResenje(korisnik.id, {
+      ime: "r.pdf",
+      velicina: PDF_BAJTOVI.length,
+      bajtovi: PDF_BAJTOVI,
+    });
+
+    expect(rezultat.tip).toBe("procitano");
+    expect(greska).toHaveBeenCalled();
+    greska.mockRestore();
   });
 });

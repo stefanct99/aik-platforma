@@ -1,18 +1,20 @@
 // Povezuje upload (Korak 10e-1, tax-document-upload-db.ts) sa AI čitanjem (Korak 10e-2,
 // resenje-citanje.ts): otpremiResenje se NE menja (ostaje nezavisno testiran), ovde se samo poziva, a
 // zatim se ODMAH pokreće čitanje nad upravo sačuvanim fajlom i upisuje rezultat u ISTI red.
-// Dnevni limit čitanja (zadatak: "najviše 5 čitanja po korisniku dnevno") se računa PO FIRMI ulogovanog
-// korisnika - ova aplikacija ima tačno jednu firmu po korisniku (getBusinessForUser), pa je to isto.
-// Provera limita je PRE čuvanja fajla (kao i provera tipa/veličine) - fajl koji danas ne može da se
-// pročita se i ne čuva (korisnik odmah vidi poruku i može da pokuša sutra ili unese ručno).
+// Dnevni limit čitanja (Korak 10e-7e: podignut sa 5 na 10 - videti NAJVISE_CITANJA_DNEVNO, jedino mesto
+// gde se ovaj broj navodi) se računa PO FIRMI ulogovanog korisnika - ova aplikacija ima tačno jednu
+// firmu po korisniku (getBusinessForUser), pa je to isto. Provera limita je PRE čuvanja fajla (kao i
+// provera tipa/veličine) - fajl koji danas ne može da se pročita se i ne čuva (korisnik odmah vidi
+// poruku i može da pokuša sutra ili unese ručno).
 import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { fileStorage } from "./file-storage";
 import { otpremiResenje } from "./tax-document-upload-db";
+import { obrisiNapustenaOtpremanja } from "./resenje-ciscenje-db";
 import { procitajResenje, type ProcitanoResenje } from "./resenje-citanje";
 import { sastaviPregled, type StanjePrikazaResenja } from "./resenje-potvrda-db";
 
-export const NAJVISE_CITANJA_DNEVNO = 5;
+export const NAJVISE_CITANJA_DNEVNO = 10;
 
 // Korak 10e-3: nakon čitanja klijentu treba i pregled za ekran provere (Rez4c), ne samo potvrda uploada -
 // isti oblik koji gradi i sastaviPregled (resenje-potvrda-db.ts) za slučaj osvežavanja stranice.
@@ -73,6 +75,16 @@ export async function otpremiIProcitajResenje(
 ): Promise<RezultatOtpremanjaICitanja> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { tip: "greska", razlog: "Firma ne postoji." };
+
+  // Korak 10e-7e: jeftino mesto za čišćenje napuštenih otpremanja (nema zakazanog posla još) - radi se
+  // PRE provere limita (redosled nije bitan za sâm limit, cilja SAMO redove starije od 7 dana, van
+  // dnevnog prozora - brojCitanjaDanas ispod gleda samo poslednja 24 sata). Greška ovde NIKAD ne obara
+  // otpremanje (zadatak) - uhvaćena i samo zabeležena.
+  try {
+    await obrisiNapustenaOtpremanja(biznis.id);
+  } catch (greska) {
+    console.error("Čišćenje napuštenih otpremanja rešenja nije uspelo:", greska);
+  }
 
   if ((await brojCitanjaDanas(biznis.id)) >= NAJVISE_CITANJA_DNEVNO) {
     return {

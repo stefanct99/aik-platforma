@@ -48,7 +48,9 @@ export async function getTrenutnoResenje(
   return { godina, iznosi, kontakt };
 }
 
-export type SacuvajRucniUnosRezultat = { ok: true } | { ok: false; razlog: string };
+// Korak 10e-8: decisionId na uspehu - potreban pozivaocima (resenje-potvrda-db.ts) da POVEŽU potvrđene
+// uploade (originalne fajlove) sa OVOM odlukom, umesto da ih brišu.
+export type SacuvajRucniUnosRezultat = { ok: true; decisionId: string } | { ok: false; razlog: string };
 
 // Poreklo rešenja (Korak 10e-3) - IZOSTAVLJENO (podrazumevano): pib/fileName null, source "rucno", isto
 // ponašanje kao pre ovog koraka (NIJEDAN postojeći pozivalac/test se ne menja). Prosleđeno (potvrda
@@ -71,7 +73,7 @@ export async function sacuvajRucniUnosPoreza(
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
 
-  await prisma.$transaction(async (tx) => {
+  const decisionId = await prisma.$transaction(async (tx) => {
     const resenje = await tx.taxDecision.upsert({
       where: { businessId_year: { businessId: biznis.id, year: godina } },
       create: { businessId: biznis.id, year: godina, ...poreklo },
@@ -93,7 +95,9 @@ export async function sacuvajRucniUnosPoreza(
         update: { monthlyAmount: iznosi[stavka.vrsta], recipientAccount: racun, referenceNumber: poziv },
       });
     }
+
+    return resenje.id;
   });
 
-  return { ok: true };
+  return { ok: true, decisionId };
 }

@@ -454,12 +454,29 @@
 .redFajla {
   composes: dokNazivFajla;
 }
-/* Fajl koji fali - isprekidan okvir, isti tekst/boja kao .redFajla (zadatak tačka 1: "border dashed"). */
+/* Korak 10e-7f: isprekidan red je sada PRAVI <button> (zona za otpremanje drugog rešenja, zadatak tačka
+   2/3) - poništen podrazumevani izgled dugmeta (isti princip kao .linkDugme), tekst/boja/okvir ostaju
+   identični kao pre (isti recipe kao .redFajla preko dokNazivFajla, "border dashed" zadatak tačka 1).
+   Fokus NIJE poništen (zadatak tačka 2: "vidljiv fokus") - podrazumevan obrub pregledača ostaje. */
 .redFajlaCekaSe {
   composes: dokNazivFajla;
+  width: 100%;
   padding: 8px 10px;
   border: 1px dashed var(--color-border);
   border-radius: 8px;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.redFajlaCekaSe:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+/* Prevlačenje fajla preko zone - ista promena (border-color) kao .dropzonaAktivna (glavna zona za
+   otpremanje), isti token. */
+.redFajlaCekaSeAktivna {
+  border-color: var(--color-mark-bg);
 }
 /* "Dokument" kartica - potvrđeno iz oba primera frejma: senka (rgba(15,42,34,.35)) se NE menja po temi
    (isti recipe kao BottomNav.module.css .centralniKrug, koristi istu boju bez tamne varijante), pozadina/

@@ -509,6 +509,9 @@ model TaxDecision {
   createdAt DateTime @default(now())
 
   obligations TaxObligation[]
+  // Korak 10e-8: potvrđeni dokumenti (originalni fajlovi) vezani za ovu odluku - videti TaxDocumentUpload
+  // ispod (decisionId/vrstaDokumenta/potvrdjenoDatum).
+  documents   TaxDocumentUpload[]
 
   @@unique([businessId, year])
   @@index([businessId])
@@ -593,8 +596,21 @@ model TaxDocumentUpload {
   pibNaResenju String?
   pibFirme     String?
 
+  // Korak 10e-8: red u statusu "potvrdjeno" ZADRŽAVA storageKey/fileName/mimeType/sizeBytes iznad (fajl
+  // se ne briše - "Pogledaj" ga otvara) i dobija vezu na odluku koju je potvrdio + sopstvenu vrstu
+  // dokumenta (kopija parsedResult.vrstaDokumenta u trenutku potvrde, pre brisanja parsedResult-a - "porez"
+  // | "doprinosi" | "oba") + datum potvrde (koristi se kao "Dodato ..." na kartici Rešenje, ne createdAt
+  // koji je datum OTPREMANJA). Pravilo "samo najnoviji po firmi/godini/vrsti" se primenjuje preko
+  // (decisionId, vrstaDokumenta) - decisionId već jednoznačno određuje (businessId, godina) preko
+  // TaxDecision.@@unique. null za sve ostale statuse i za ručni unos bez fajla.
+  decisionId      String?
+  decision        TaxDecision? @relation(fields: [decisionId], references: [id], onDelete: SetNull)
+  vrstaDokumenta  String?
+  potvrdjenoDatum DateTime?
+
   createdAt DateTime @default(now())
 
   @@index([businessId])
+  @@index([decisionId])
   @@map("tax_document_upload")
 }

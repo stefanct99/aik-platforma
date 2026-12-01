@@ -568,9 +568,11 @@ async function main() {
       // princip kao set-latest-upload-parsed-result (direktan upis stanja koje UI sam ne pokazuje kako
       // da izazove). storageKey je izmišljen (nema stvarnog fajla na disku) - dovoljno za proveru
       // spajanja/čuvanja, fileStorage.delete ignoriše nepostojeći fajl (rm sa force:true).
-      const biznis = await prisma.business.findFirstOrThrow({
-        where: { name: "E2E Probna Firma" },
-      });
+      // Korak 10e-8: opciono businessId (podrazumevano "E2E Probna Firma") - koristi se za pravljenje
+      // potvrđenog dokumenta TUĐE firme (ruta /api/porez/dokumenti/[id] vraća 404 za njega).
+      const biznis = argumenti.businessId
+        ? { id: argumenti.businessId as string }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       const upload = await prisma.taxDocumentUpload.create({
         data: {
           businessId: biznis.id,
@@ -592,13 +594,21 @@ async function main() {
     case "list-tax-document-uploads": {
       // Korak 10e-7c: provera da čuvanje spojenog stanja zatvori SVE uključene uploade (ne samo onaj
       // čiji je id poslat sa klijenta) - e2e/porez-dodaj-resenje.spec.ts, scenario "otpremi porez pa
-      // doprinose".
+      // doprinose". Korak 10e-8: vrstaDokumenta/potvrdjenoDatum/decisionId dodati radi provere kartice
+      // Rešenje (e2e/porez-pregled.spec.ts).
       const biznis = await prisma.business.findFirstOrThrow({
         where: { name: "E2E Probna Firma" },
       });
       const uploadi = await prisma.taxDocumentUpload.findMany({
         where: { businessId: biznis.id },
-        select: { id: true, fileName: true, status: true },
+        select: {
+          id: true,
+          fileName: true,
+          status: true,
+          decisionId: true,
+          vrstaDokumenta: true,
+          potvrdjenoDatum: true,
+        },
         orderBy: { createdAt: "desc" },
       });
       console.log(JSON.stringify(uploadi));

@@ -53,12 +53,13 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
     const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Porez Test Firma 1");
 
     const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
-    expect(rezultat).toEqual({ ok: true });
+    expect(rezultat.ok).toBe(true);
 
     const resenje = await prisma.taxDecision.findUniqueOrThrow({
       where: { businessId_year: { businessId: biznis.id, year: 2026 } },
       include: { obligations: true },
     });
+    expect(rezultat).toEqual({ ok: true, decisionId: resenje.id });
     expect(resenje.pib).toBeNull();
     expect(resenje.fileName).toBeNull();
     expect(resenje.source).toBe("rucno");
@@ -77,7 +78,7 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
     await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
     const novi = { porez: 500_000, pio: 1_300_000, zdravstveno: 530_000, nezaposlenost: 40_000 };
     const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, novi);
-    expect(rezultat).toEqual({ ok: true });
+    expect(rezultat.ok).toBe(true);
 
     const sveOdluke = await prisma.taxDecision.findMany({ where: { businessId: biznis.id } });
     expect(sveOdluke).toHaveLength(1);
@@ -86,6 +87,7 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
       where: { businessId_year: { businessId: biznis.id, year: 2026 } },
       include: { obligations: true },
     });
+    expect(rezultat).toEqual({ ok: true, decisionId: resenje.id });
     expect(resenje.obligations).toHaveLength(4);
     const poVrsti = Object.fromEntries(resenje.obligations.map((o) => [o.kind, o.monthlyAmount]));
     expect(poVrsti).toEqual(novi);
@@ -102,7 +104,12 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
       zdravstveno: 1,
       nezaposlenost: 1,
     });
-    expect(rezultatA).toEqual({ ok: true });
+    expect(rezultatA.ok).toBe(true);
+
+    const resenjeA = await prisma.taxDecision.findUniqueOrThrow({
+      where: { businessId_year: { businessId: a.biznis.id, year: 2026 } },
+    });
+    expect(rezultatA).toEqual({ ok: true, decisionId: resenjeA.id });
 
     const resenjeB = await prisma.taxDecision.findUniqueOrThrow({
       where: { businessId_year: { businessId: b.biznis.id, year: 2026 } },

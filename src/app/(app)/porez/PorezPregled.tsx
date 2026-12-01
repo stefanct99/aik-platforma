@@ -121,28 +121,51 @@ export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; dana
           <div className={styles.karticaZaglavlje}>
             <span className={styles.karticaNaslov}>Rešenje</span>
           </div>
-          <div className={styles.fajlRed}>
-            <span className={styles.fajlIkona}>
-              <IkonaFajl size={22} />
-            </span>
-            <div className={styles.fajlTekst}>
-              <span>{pregled.fileName ?? "Uneto ručno"}</span>
-              <span className={styles.fajlPomoc}>
-                {pregled.fileName
-                  ? `Dodato ${formatDatumDugiGenitiv(pregled.dodatoDatum)}.`
-                  : "Uneto ručno."}
+          {/* Korak 10e-8: po jedan red za SVAKI potvrđen dokument (originalni fajl je sačuvan, "Pogledaj"
+              ga otvara u novom tabu) - redosled porez pa doprinosi (porez-pregled-db.ts, rangVrste). Bez
+              potvrđenih dokumenata (ručni unos ili stara čuvanja kojima je fajl već obrisan pre ovog
+              koraka) ostaje JEDAN red kao do sada (fileName/dodatoDatum sa TaxDecision), BEZ "Pogledaj"
+              koji ne radi - taj mrtav <span> je ovde uklonjen, zadatak tačka 3. */}
+          {pregled.dokumenti.length > 0 ? (
+            pregled.dokumenti.map((dokument) => (
+              <div key={dokument.id} className={styles.fajlRed}>
+                <span className={styles.fajlIkona}>
+                  <IkonaFajl size={22} />
+                </span>
+                <div className={styles.fajlTekst}>
+                  <span className={styles.fajlNaziv}>{dokument.fileName}</span>
+                  <span className={styles.fajlPomoc}>Dodato {formatDatumDugiGenitiv(dokument.dodato)}.</span>
+                </div>
+                <a
+                  href={`/api/porez/dokumenti/${dokument.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`${dugmeLinkKlase("sekundarno")} ${styles.dugmePogledajRed}`}
+                >
+                  Pogledaj
+                </a>
+              </div>
+            ))
+          ) : (
+            <div className={styles.fajlRed}>
+              <span className={styles.fajlIkona}>
+                <IkonaFajl size={22} />
               </span>
+              <div className={styles.fajlTekst}>
+                <span className={styles.fajlNaziv}>{pregled.fileName ?? "Uneto ručno"}</span>
+                <span className={styles.fajlPomoc}>
+                  {pregled.fileName
+                    ? `Dodato ${formatDatumDugiGenitiv(pregled.dodatoDatum)}.`
+                    : "Uneto ručno."}
+                </span>
+              </div>
             </div>
-          </div>
+          )}
           <span className={styles.napomenaRoka}>
             Iznosi važe do novog rešenja, koje stiže u januaru.
           </span>
           <div className={styles.dugmad}>
-            {/* "Pogledaj" (pregled PDF-a) se prikazuje SAMO kad rešenje ima fajl - danas uvek null
-                (ručni unos), zato se ovaj deo još nigde ne pokazuje; pregled fajla nije izgrađen još
-                (dolazi sa čitanjem fajla, Korak 10e), zato ostaje neinteraktivan tekst kad se pojavi. */}
-            {pregled.fileName && <span className={dugmeLinkKlase("sekundarno")}>Pogledaj</span>}
-            <Link href="/porez/unos" className={`${dugmeLinkKlase("tiho")} ${styles.dugmeDodajNovo}`}>
+            <Link href="/porez/unos" className={dugmeLinkKlase("sekundarno")}>
               <span className={styles.dodajNovoPuniTekst}>Dodaj novo rešenje</span>
               <span className={styles.dodajNovoKratakTekst}>Dodaj novo</span>
             </Link>

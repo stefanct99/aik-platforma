@@ -17,10 +17,19 @@ export type SledecaUplata = {
   ukupno: number;
 };
 
+// Korak 10e-8: jedan red po potvrđenom dokumentu (originalni fajl je SAČUVAN - ranije se brisao). "Dodato
+// ..." na kartici koristi OVAJ datum (kad je TAJ dokument potvrđen), ne dodatoDatum ispod (koji ostaje
+// SAMO za odluke BEZ dokumenata - ručni unos, ili stara čuvanja kojima je fajl već obrisan pre ovog
+// koraka).
+export type DokumentPregleda = { id: string; fileName: string; dodato: Date };
+
 export type PoreskiPregled = {
   godina: number;
   fileName: string | null;
   dodatoDatum: Date;
+  // Prazno za odluke bez potvrđenih dokumenata - kartica Rešenje tad prikazuje fileName/dodatoDatum iznad
+  // (kao do sada). Redosled: porez pa doprinosi (zadatak tačka 3).
+  dokumenti: DokumentPregleda[];
   stavke: StavkaPregleda[];
   ukupnoMesecno: number;
   sledeceUplate: SledecaUplata[]; // prvi element = "Sledeća uplata" kartica; sve = "Rokovi" kartica
@@ -28,6 +37,13 @@ export type PoreskiPregled = {
   // iz banke" umesto pilule "Treba platiti"/"Kasni" i dugmeta "Plati" (frejm PorH).
   nacinPlacanja: NacinPlacanja;
 } | null;
+
+// Redosled na kartici (zadatak tačka 3) - "porez" prvo, "doprinosi" drugo. "oba" (jedan dokument sa svim
+// stavkama, rub slučaj) se prikazuje PRVO - pokriva porez, isti rang kao "porez" za svrhu redosleda.
+function rangVrste(vrsta: string | null): number {
+  if (vrsta === "doprinosi") return 1;
+  return 0; // "porez" | "oba" | null (ne treba da se desi za potvrđen dokument, odbrambeno)
+}
 
 // Da li su SVE obaveze (sva 4 TaxObligation reda) plaćene za dati "YYYY-MM" - gradi se JEDNOM (iz svih
 // "placeno" TaxPayment redova ove firme), pa se poziva kao sinhrona zatvaranja funkcija unutar
@@ -83,10 +99,19 @@ export async function getPoreskiPregled(
     ukupno,
   }));
 
+  const potvrdjeniDokumenti = await prisma.taxDocumentUpload.findMany({
+    where: { decisionId: resenje.id, status: "potvrdjeno" },
+  });
+  const dokumenti: DokumentPregleda[] = potvrdjeniDokumenti
+    .map((d) => ({ id: d.id, fileName: d.fileName, dodato: d.potvrdjenoDatum ?? d.createdAt, vrsta: d.vrstaDokumenta }))
+    .sort((a, b) => rangVrste(a.vrsta) - rangVrste(b.vrsta))
+    .map(({ id, fileName, dodato }) => ({ id, fileName, dodato }));
+
   return {
     godina,
     fileName: resenje.fileName,
     dodatoDatum: resenje.createdAt,
+    dokumenti,
     stavke,
     ukupnoMesecno: ukupno,
     sledeceUplate,

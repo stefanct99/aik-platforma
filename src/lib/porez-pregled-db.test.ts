@@ -1,0 +1,133 @@
+// Ekran "Porez i rokovi" (Korak 10b-2) - deo koji dotiče bazu. Korak 10e-8 dodaje "dokumenti" (kartica
+// Rešenje prikazuje SVAKI potvrđen dokument posebno, sa svojim datumom potvrde) - isti obrazac testova
+// kao resenje-potvrda-db.test.ts/porez-resenje-db.test.ts.
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "./prisma";
+import { saveOnboardingStep1 } from "./business";
+import { fileStorage } from "./file-storage";
+import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
+import { getPoreskiPregled } from "./porez-pregled-db";
+
+const napravljeniKorisnici: string[] = [];
+
+function nasumicniPib() {
+  return String(Math.floor(100000000 + Math.random() * 899999999));
+}
+
+async function napraviKorisnikaSaFirmom(nazivFirme: string) {
+  const korisnik = await prisma.user.create({
+    data: { id: randomUUID(), name: "Test korisnik", email: `test-${randomUUID()}@primer.rs` },
+  });
+  napravljeniKorisnici.push(korisnik.id);
+  await saveOnboardingStep1(korisnik.id, {
+    ownerName: "Test",
+    name: nazivFirme,
+    pib: nasumicniPib(),
+    mb: "11112222",
+    delatnostCode: "6201",
+    delatnostName: "Računarsko programiranje",
+    regDate: new Date("2024-01-01"),
+  });
+  const biznis = await prisma.business.findFirstOrThrow({ where: { ownerId: korisnik.id } });
+  return { korisnik, biznis };
+}
+
+const IZNOSI = { porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 };
+
+async function napraviPotvrdjenDokument(
+  businessId: string,
+  decisionId: string,
+  opcije: { fileName: string; vrstaDokumenta: string; potvrdjenoDatum: Date },
+) {
+  const storageKey = await fileStorage.save(Buffer.from("%PDF-1.4\nprobno\n"), ".pdf");
+  return prisma.taxDocumentUpload.create({
+    data: {
+      businessId,
+      decisionId,
+      storageKey,
+      fileName: opcije.fileName,
+      mimeType: "application/pdf",
+      sizeBytes: 20,
+      status: "potvrdjeno",
+      vrstaDokumenta: opcije.vrstaDokumenta,
+      potvrdjenoDatum: opcije.potvrdjenoDatum,
+    },
+  });
+}
+
+afterAll(async () => {
+  await prisma.taxDocumentUpload.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.taxDecision.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.business.deleteMany({ where: { ownerId: { in: napravljeniKorisnici } } });
+  await prisma.user.deleteMany({ where: { id: { in: napravljeniKorisnici } } });
+});
+
+describe("getPoreskiPregled - dokumenti (Korak 10e-8)", () => {
+  it("bez potvrđenih dokumenata (ručni unos) - dokumenti je praznа lista", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Pregled Dok Firma 1");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+
+    const pregled = await getPoreskiPregled(korisnik.id, 2026, new Date("2026-01-15"));
+    expect(pregled?.dokumenti).toEqual([]);
+  });
+
+  it("dva potvrđena dokumenta - redosled porez PA doprinosi, bez obzira na datum potvrde", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Dok Firma 2");
+    const sacuvano = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+    expect(sacuvano.ok).toBe(true);
+    if (!sacuvano.ok) return;
+
+    // Doprinosi potvrđeni PRE poreza (obrnut redosled od prikaza) - redosled na kartici je FIKSAN
+    // (porez, pa doprinosi), ne po datumu potvrde (zadatak tačka 3).
+    const doprinosi = await napraviPotvrdjenDokument(biznis.id, sacuvano.decisionId, {
+      fileName: "doprinosi.pdf",
+      vrstaDokumenta: "doprinosi",
+      potvrdjenoDatum: new Date("2026-01-10T09:00:00Z"),
+    });
+    const porez = await napraviPotvrdjenDokument(biznis.id, sacuvano.decisionId, {
+      fileName: "porez.pdf",
+      vrstaDokumenta: "porez",
+      potvrdjenoDatum: new Date("2026-01-10T10:00:00Z"),
+    });
+
+    const pregled = await getPoreskiPregled(korisnik.id, 2026, new Date("2026-01-15"));
+    expect(pregled?.dokumenti).toEqual([
+      { id: porez.id, fileName: "porez.pdf", dodato: porez.potvrdjenoDatum },
+      { id: doprinosi.id, fileName: "doprinosi.pdf", dodato: doprinosi.potvrdjenoDatum },
+    ]);
+  });
+
+  it("dokument sa vrstom 'oba' (jedan fajl, obe grupe) - prikazuje se na mestu poreza (prvi)", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Dok Firma 3");
+    const sacuvano = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+    expect(sacuvano.ok).toBe(true);
+    if (!sacuvano.ok) return;
+
+    const jedan = await napraviPotvrdjenDokument(biznis.id, sacuvano.decisionId, {
+      fileName: "resenje-sve.pdf",
+      vrstaDokumenta: "oba",
+      potvrdjenoDatum: new Date("2026-01-10T09:00:00Z"),
+    });
+
+    const pregled = await getPoreskiPregled(korisnik.id, 2026, new Date("2026-01-15"));
+    expect(pregled?.dokumenti).toEqual([{ id: jedan.id, fileName: "resenje-sve.pdf", dodato: jedan.potvrdjenoDatum }]);
+  });
+
+  it("stari potvrđen upload NEPOVEZAN sa ovom odlukom (druga godina) se NE pojavljuje", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Pregled Dok Firma 4");
+    const sacuvano2026 = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+    const sacuvano2025 = await sacuvajRucniUnosPoreza(korisnik.id, 2025, IZNOSI);
+    expect(sacuvano2026.ok && sacuvano2025.ok).toBe(true);
+    if (!sacuvano2026.ok || !sacuvano2025.ok) return;
+
+    await napraviPotvrdjenDokument(biznis.id, sacuvano2025.decisionId, {
+      fileName: "porez-2025.pdf",
+      vrstaDokumenta: "porez",
+      potvrdjenoDatum: new Date("2025-01-10T09:00:00Z"),
+    });
+
+    const pregled2026 = await getPoreskiPregled(korisnik.id, 2026, new Date("2026-01-15"));
+    expect(pregled2026?.dokumenti).toEqual([]);
+  });
+});

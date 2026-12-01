@@ -105,7 +105,8 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
     // Ispravka vrednosti u formi je i dalje korisnikov RUČNI unos (iznosi/kontakt iznad), ali se uvek
     // čuva kao JEDNA celina za ciljnu godinu - zato se zatvaraju SVI uključeni uploadi (Korak 10e-7c,
     // odluka F), ne samo onaj čiji je id bio u URL-u, kao i svi suvišni (druga godina/stariji pokriveni).
-    await zatvoriSpojenoPoCuvanju(spojeno);
+    // Korak 10e-8: originalni fajlovi se povezuju sa odlukom (decisionId), ne brišu.
+    await zatvoriSpojenoPoCuvanju(spojeno, rezultat.decisionId);
   }
 
   revalidatePath("/porez");

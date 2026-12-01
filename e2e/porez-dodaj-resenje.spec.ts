@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
 import { e2eDb } from "./db";
+import { formatDatumDugiGenitiv } from "../src/lib/datum";
 
 test.describe.configure({ mode: "serial" });
 
@@ -18,6 +19,7 @@ let nijeResenjePath: string;
 let greskaServisaPath: string;
 let pogresnaFirmaPath: string;
 let bezPibaPath: string;
+let samoDoprinosiPath: string;
 
 test.beforeAll(() => {
   e2eDb("delete-tax-document-uploads");
@@ -53,6 +55,11 @@ test.beforeAll(() => {
 
   bezPibaPath = path.join(dir, "resenje-bez-piba.pdf");
   writeFileSync(bezPibaPath, Buffer.from("%PDF-1.4\nE2E_FAKE_BEZ_PIBA\n%%EOF"));
+
+  // Korak 10e-7c marker (dodat tada u resenje-citanje.ts), prvi put kao fajl ovde - Korak 10e-7f ga
+  // koristi za DRUGO (živo, u zoni) otpremanje.
+  samoDoprinosiPath = path.join(dir, "resenje-doprinosi.pdf");
+  writeFileSync(samoDoprinosiPath, Buffer.from("%PDF-1.4\nE2E_FAKE_SAMO_DOPRINOSI\n%%EOF"));
 });
 
 test.afterAll(() => {
@@ -471,51 +478,54 @@ test.describe("Korak 10e-7c: spajanje dva rešenja otpremljena zasebno", () => {
 // otpremanje (da upload prođe svoj tok) - sadržaj se odmah prepravlja na POTPUN, jednogrupni rezultat
 // preko set-latest-upload-parsed-result (isti princip kao "uspešan tok" test u Koraku 10e-3), jer lažni
 // servis bez markera vraća NEPOTPUN porez (samo iznos, bez računa/poziva - Korak 10e-2).
+// Potpuni (racun+poziv popunjeni, ne samo iznos) jednogrupni rezultati - lažni servis bez markera vraća
+// NEPOTPUN porez (samo iznos - Korak 10e-2), zato se za "čist" fali_porez/fali_doprinosi prikaz koristi
+// direktan upis u bazu (set-latest-upload-parsed-result), isti princip kao Korak 10e-3 "uspešan tok" test.
+const POREZ_KOMPLETAN = {
+  godina: 2026,
+  pib: "123456789",
+  vrstaDokumenta: "porez",
+  stavke: {
+    porez: {
+      mesecniIznosPara: 495_000,
+      racunPrimaoca: "84071112284332",
+      pozivNaBroj: "97 2322690000007108682",
+      trebaRucnuProveru: false,
+    },
+    pio: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+    zdravstveno: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+    nezaposlenost: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+  },
+};
+
+const DOPRINOSI_KOMPLETAN = {
+  godina: 2026,
+  pib: "123456789",
+  vrstaDokumenta: "doprinosi",
+  stavke: {
+    porez: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+    pio: {
+      mesecniIznosPara: 1_231_128,
+      racunPrimaoca: "84072121184326",
+      pozivNaBroj: "97 2322690000007108682",
+      trebaRucnuProveru: false,
+    },
+    zdravstveno: {
+      mesecniIznosPara: 528_359,
+      racunPrimaoca: "84072121184326",
+      pozivNaBroj: "97 2322690000007108682",
+      trebaRucnuProveru: false,
+    },
+    nezaposlenost: {
+      mesecniIznosPara: 38_473,
+      racunPrimaoca: "84072121184326",
+      pozivNaBroj: "97 2322690000007108682",
+      trebaRucnuProveru: false,
+    },
+  },
+};
+
 test.describe("Korak 10e-7d: fali jedno od dva rešenja", () => {
-  const POREZ_KOMPLETAN = {
-    godina: 2026,
-    pib: "123456789",
-    vrstaDokumenta: "porez",
-    stavke: {
-      porez: {
-        mesecniIznosPara: 495_000,
-        racunPrimaoca: "84071112284332",
-        pozivNaBroj: "97 2322690000007108682",
-        trebaRucnuProveru: false,
-      },
-      pio: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
-      zdravstveno: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
-      nezaposlenost: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
-    },
-  };
-
-  const DOPRINOSI_KOMPLETAN = {
-    godina: 2026,
-    pib: "123456789",
-    vrstaDokumenta: "doprinosi",
-    stavke: {
-      porez: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
-      pio: {
-        mesecniIznosPara: 1_231_128,
-        racunPrimaoca: "84072121184326",
-        pozivNaBroj: "97 2322690000007108682",
-        trebaRucnuProveru: false,
-      },
-      zdravstveno: {
-        mesecniIznosPara: 528_359,
-        racunPrimaoca: "84072121184326",
-        pozivNaBroj: "97 2322690000007108682",
-        trebaRucnuProveru: false,
-      },
-      nezaposlenost: {
-        mesecniIznosPara: 38_473,
-        racunPrimaoca: "84072121184326",
-        pozivNaBroj: "97 2322690000007108682",
-        trebaRucnuProveru: false,
-      },
-    },
-  };
-
   test.afterAll(() => {
     e2eDb("delete-tax-document-uploads");
     e2eDb("delete-tax-decisions");
@@ -531,7 +541,9 @@ test.describe("Korak 10e-7d: fali jedno od dva rešenja", () => {
     await page.reload();
 
     await expect(page.getByText("Fali jedno rešenje")).toBeVisible();
-    await expect(page.getByText("Rešenje o doprinosima: čeka se")).toBeVisible();
+    // Korak 10e-7f: isprekidan red je postao zona za otpremanje (zadatak tačka 2) - statičan tekst
+    // "Rešenje o doprinosima: čeka se" je zamenjen pozivom na akciju.
+    await expect(page.getByText("Izaberi fajl ili prevuci ovde")).toBeVisible();
     await expect(page.getByText("Čeka rešenje o doprinosima")).toHaveCount(3); // pio, zdravstveno, nezaposlenost
     await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);
@@ -548,7 +560,8 @@ test.describe("Korak 10e-7d: fali jedno od dva rešenja", () => {
     await page.reload();
 
     await expect(page.getByText("Fali jedno rešenje")).toBeVisible();
-    await expect(page.getByText("Rešenje o porezu: čeka se")).toBeVisible();
+    // Korak 10e-7f: isprekidan red je postao zona za otpremanje (zadatak tačka 2).
+    await expect(page.getByText("Izaberi fajl ili prevuci ovde")).toBeVisible();
     await expect(page.getByText("Čeka rešenje o porezu")).toBeVisible();
     await expect(page.getByRole("button", { name: "Otpremi rešenje o porezu" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toHaveCount(0);
@@ -562,11 +575,10 @@ test.describe("Korak 10e-7d: fali jedno od dva rešenja", () => {
     await page.reload();
     await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
 
-    // Dugme vraća SAMO klijentsko stanje na zonu za prevlačenje - prvo rešenje ostaje na čekanju na
-    // serveru (zadatak tačka 1).
-    await page.getByRole("button", { name: "Otpremi rešenje o doprinosima" }).click();
-    await expect(page.getByText("Prevuci rešenje ovde")).toBeVisible();
-
+    // Korak 10e-7f: dugme više ne resetuje ekran na zonu za prevlačenje - samo otvara isti (deljeni,
+    // skriveni) file input, koji je od sada jedini input[type=file] na ekranu (ekran "provera" ne crta
+    // više početnu zonu). Desna kartica (pročitano) ostaje vidljiva cele vreme - to posebno provera
+    // "Korak 10e-7f" blok ispod.
     await page.locator('input[type="file"]').setInputFiles(pngPath);
     await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
     e2eDb("set-latest-upload-parsed-result", { parsedResult: DOPRINOSI_KOMPLETAN });
@@ -594,6 +606,83 @@ test.describe("Korak 10e-7d: fali jedno od dva rešenja", () => {
     const uploadi = e2eDb("list-tax-document-uploads") as { status: string }[];
     expect(uploadi).toHaveLength(2);
     for (const upload of uploadi) expect(upload.status).toBe("potvrdjeno");
+  });
+});
+
+// Otpremanje DRUGOG rešenja na istom ekranu, bez resetovanja (Korak 10e-7f). Desna kartica ("Šta sam
+// pročitao") ostaje montirana cele vreme - ovi testovi dokazuju da klik na dugme ne menja ekran/URL (a),
+// da se ažuriranje desi na licu mesta bez reload-a (b, preko DOM markera postavljenog ručno - nestao bi i
+// na reload-u i na remontiranju), i da greška ostaje u isprekidanom redu dok pročitano ostaje netaknuto
+// (c). Potpunost spojenih dokumenata (sva četiri iznosa, čuvanje) je već dokazana u Koraku 10e-7c/7d preko
+// upisa direktno u bazu - ovde je poenta MEHANIKA (nema reload-a/remonta), ne potpunost drugog dokumenta.
+test.describe("Korak 10e-7f: otpremanje drugog rešenja na istom ekranu", () => {
+  test.afterAll(() => {
+    e2eDb("delete-tax-document-uploads");
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("(a) klik na 'Otpremi rešenje o doprinosima' ne sakriva desnu karticu i ne menja URL", async ({ page }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: POREZ_KOMPLETAN });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
+
+    const urlPre = page.url();
+    // Zadatak tačka 3: dugme SAMO otvara izbor fajla (isti input), ne menja ekran - ne biramo fajl ovde.
+    await page.getByRole("button", { name: "Otpremi rešenje o doprinosima" }).click();
+
+    await expect(page.locator('[class*="pregledKartica"]')).toBeVisible();
+    await expect(page.getByText("Šta sam pročitao", { exact: true })).toBeVisible();
+    await expect(page.getByText("Resenje.pdf")).toBeVisible();
+    expect(page.url()).toBe(urlPre);
+  });
+
+  test("(b) posle otpremanja drugog fajla desna kartica se ažurira BEZ reload-a (isti DOM čvor, ista adresa)", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: POREZ_KOMPLETAN });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
+
+    const urlPre = page.url();
+    // Ručni marker na desnoj kartici - reload ili remontiranje bi ga izgubili (React ih ne upravlja),
+    // ostaje SAMO ako je čvor isti nakon drugog otpremanja (zadatak tačka 1/5: "isti klijentski state").
+    await page.locator('[class*="pregledKartica"]').evaluate((el) => el.setAttribute("data-e2e-marker", "isti-cvor"));
+
+    // Drugi fajl ide kroz ISTI deljeni input kao dugme (zadatak tačka 3). Bez marker-fajla za POTPUN
+    // rezultat ovde (lažni servis bez markera daje nepotpun porez) - poenta ovog testa je mehanika
+    // (nema reload-a), ne potpunost; potpunost dva spojena dokumenta je u Koraku 10e-7c/7d.
+    await page.locator('input[type="file"]').setInputFiles(samoDoprinosiPath);
+    await expect(page.getByText("resenje-doprinosi.pdf")).toBeVisible();
+
+    await expect(page.locator('[class*="pregledKartica"]')).toHaveAttribute("data-e2e-marker", "isti-cvor");
+    expect(page.url()).toBe(urlPre);
+    await expect(page.getByText("Resenje.pdf")).toBeVisible();
+  });
+
+  test("(c) greška (pogrešna firma) se prikazuje u isprekidanom redu, pročitano i desna strana ostaju netaknuti", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: POREZ_KOMPLETAN });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
+
+    const urlPre = page.url();
+    await page.locator('input[type="file"]').setInputFiles(pogresnaFirmaPath);
+
+    // Kratka poruka u istom redu (zadatak tačka 6) - NE cela Rez5 kartica (ta nema tačku na kraju).
+    await expect(page.getByText("Ovo rešenje nije za tvoju firmu.")).toBeVisible();
+    await expect(page.getByText("Resenje.pdf")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
+    expect(page.url()).toBe(urlPre);
   });
 });
 
@@ -717,5 +806,82 @@ test.describe("Korak 10e-7e: čišćenje napuštenih otpremanja", () => {
     const uploadi = e2eDb("list-tax-document-uploads") as { id: string }[];
     expect(uploadi.find((u) => u.id === stari.id)).toBeUndefined(); // stari je obrisan čišćenjem
     expect(uploadi).toHaveLength(1); // ostaje SAMO upravo otpremljeni
+  });
+});
+
+// Čuvanje originala posle potvrde i kartica Rešenje sa dva dokumenta (Korak 10e-8). Originalni fajl se OD
+// SADA ČUVA posle "Sve je tačno, sačuvaj" (ranije se brisao) - "Pogledaj" ga otvara u novom tabu preko
+// zaštićene rute /api/porez/dokumenti/[id]. Potpunost (sva 4 iznosa) i dalje ide preko DB-override+reload
+// trika (isti princip kao Korak 10e-7d) - lažni servis bez markera ne vraća potpun rezultat; poenta OVOG
+// testa je čuvanje fajla i kartica na /porez, ne logika čitanja/spajanja (ta je već pokrivena gore).
+test.describe("Korak 10e-8: čuvanje originala i kartica Rešenje sa dva dokumenta", () => {
+  test.afterAll(() => {
+    e2eDb("delete-tax-document-uploads");
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("otpremi oba rešenja i potvrdi - kartica Rešenje prikazuje DVA reda (porez pa doprinosi), tačan datum i radno dugme 'Pogledaj'", async ({
+    page,
+  }) => {
+    await page.goto("/porez/dodaj-resenje");
+    await page.locator('input[type="file"]').setInputFiles(pdfPath);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: POREZ_KOMPLETAN });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Otpremi rešenje o doprinosima" })).toBeVisible();
+
+    // Drugi fajl - ISTI (deljeni) input kao zona/dugme u levoj kartici (Korak 10e-7f).
+    await page.locator('input[type="file"]').setInputFiles(pngPath);
+    e2eDb("set-latest-upload-parsed-result", { parsedResult: DOPRINOSI_KOMPLETAN });
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
+    await expect(page).toHaveURL(/\/porez$/);
+
+    // Redosled: porez (Resenje.pdf) PA doprinosi (slika-resenja.png) - zadatak tačka 3, bez obzira na to
+    // koji je otpremljen/potvrđen posle (ovde je to doprinosi).
+    const dokumentRedovi = page.locator('[class*="fajlRed"]');
+    await expect(dokumentRedovi).toHaveCount(2);
+    await expect(dokumentRedovi.nth(0)).toContainText("Resenje.pdf");
+    await expect(dokumentRedovi.nth(1)).toContainText("slika-resenja.png");
+
+    const danasTekst = `Dodato ${formatDatumDugiGenitiv(new Date())}.`;
+    await expect(page.getByText(danasTekst)).toHaveCount(2);
+
+    // Resenje.pdf (porez) je PDF, slika-resenja.png (doprinosi) je PNG (vidi test fajlove u beforeAll) -
+    // Content-Type mora pratiti STVARAN mimeType svakog dokumenta, ne pretpostaviti "application/pdf" za
+    // oba (zadatak tačka 2: "Content-Type iz mimeType").
+    const OCEKIVAN_TIP = ["application/pdf", "image/png"];
+    const dugmad = page.getByRole("link", { name: "Pogledaj" });
+    await expect(dugmad).toHaveCount(2);
+    for (let i = 0; i < 2; i++) {
+      const dugme = dugmad.nth(i);
+      await expect(dugme).toHaveAttribute("target", "_blank");
+      await expect(dugme).toHaveAttribute("rel", "noopener noreferrer");
+      const href = await dugme.getAttribute("href");
+      expect(href).toMatch(/^\/api\/porez\/dokumenti\//);
+      const odgovor = await page.request.get(href!);
+      expect(odgovor.status()).toBe(200);
+      expect(OCEKIVAN_TIP).toContain(odgovor.headers()["content-type"]);
+    }
+  });
+
+  test("korisnik ne može da otvori dokument TUĐE firme preko ID-a (ruta vraća 404)", async ({ page }) => {
+    const drugaFirma = e2eDb("create-other-business") as { userId: string; businessId: string };
+    try {
+      const tudjiUpload = e2eDb("create-tax-document-upload", {
+        businessId: drugaFirma.businessId,
+        fileName: "tudje-resenje.pdf",
+        status: "potvrdjeno",
+        parsedResult: null,
+      }) as { id: string };
+
+      await page.goto("/porez");
+      const odgovor = await page.request.get(`/api/porez/dokumenti/${tudjiUpload.id}`);
+      expect(odgovor.status()).toBe(404);
+    } finally {
+      e2eDb("delete-other-business", { userId: drugaFirma.userId });
+    }
   });
 });

@@ -278,8 +278,8 @@ export async function nadjiSpojenoZaUpload(userId: string, uploadId: string): Pr
 // Zajednički završni korak ČUVANJA (potvrdiProcitanoResenje i /porez/unos akcija) - zatvara SVE
 // uključene uploade kao potvrđene I sve suvišne (druga godina/stariji pokriveni) kao zatvorene, u ISTOM
 // trenutku kad se spajanje stvarno "koristi" (zadatak tačka F, "gde je moguće").
-export async function zatvoriSpojenoPoCuvanju(rezultat: SpojenoZaUpload): Promise<void> {
-  await zatvoriUploadeKaoPotvrdjene(rezultat.spojeno.uploadi.map((u) => u.id));
+export async function zatvoriSpojenoPoCuvanju(rezultat: SpojenoZaUpload, decisionId: string): Promise<void> {
+  await povezujUploadeSaOdlukom(rezultat.spojeno.uploadi.map((u) => u.id), decisionId);
   await zatvoriSuvisneUploade(rezultat.zaZatvaranje);
 }
 
@@ -377,21 +377,70 @@ export async function nadjiNepotvrdjenUpload(userId: string, uploadId: string) {
 }
 
 // Deli ih "Sve je tačno, sačuvaj" (odmah ispod) i /porez/unos/actions.ts (posle ručne ispravke) - zatvara
-// (status "potvrdjeno", parsedResult null) i briše fajl SVIH uključenih uploada (Korak 10e-7c, odluka F -
-// ranije samo JEDAN upload, sad ceo spojeni skup). parsedResult se BRIŠE (SQL NULL, ne JSON "null") -
-// vrednosti su već upisane u TaxDecision/TaxObligation, nema razloga da se čuva duplikat pročitanih
-// podataka (PIB, iznosi, računi) duže nego što treba - odluka samostalno doneta, javljeno u izveštaju.
-export async function zatvoriUploadeKaoPotvrdjene(uploadIdovi: string[]): Promise<void> {
+// (status "potvrdjeno", parsedResult null) SVE uključene uploade (Korak 10e-7c, odluka F - ceo spojeni
+// skup, ne samo onaj čiji je id poslat sa klijenta) i POVEZUJE ih sa odlukom koju su upravo potvrdili
+// (Korak 10e-8). parsedResult se BRIŠE (SQL NULL, ne JSON "null") - vrednosti su već upisane u
+// TaxDecision/TaxObligation, nema razloga da se čuva duplikat pročitanih podataka (PIB, iznosi, računi)
+// duže nego što treba - odluka samostalno doneta, javljeno u izveštaju. Originalni FAJL se od Koraka
+// 10e-8 NE briše (ranije se brisao ovde) - "Pogledaj" ga otvara (zadatak tačka 1).
+//
+// Pravilo "samo najnoviji potvrđeni dokument po firmi, godini i vrsti" (zadatak tačka 1): decisionId već
+// jednoznačno određuje (businessId, godina) - TaxDecision.@@unique([businessId, year]). Zato je dovoljno
+// da se za SVAKU vrstu dokumenta koju NOVI (upravo potvrđeni) skup pokriva, obriše (fajl + red) SVAKI
+// stari "potvrdjeno" red ISTE (decisionId, vrstaDokumenta) kombinacije koji NIJE u novom skupu.
+export async function povezujUploadeSaOdlukom(uploadIdovi: string[], decisionId: string): Promise<void> {
   if (uploadIdovi.length === 0) return;
   const uploadi = await prisma.taxDocumentUpload.findMany({
     where: { id: { in: uploadIdovi } },
-    select: { storageKey: true },
+    select: { id: true, parsedResult: true },
   });
-  await Promise.all(uploadi.map((u) => fileStorage.delete(u.storageKey)));
-  await prisma.taxDocumentUpload.updateMany({
-    where: { id: { in: uploadIdovi } },
-    data: { status: "potvrdjeno", parsedResult: Prisma.DbNull },
+  const vrstaPoUploadu = new Map(
+    uploadi.map((u) => [u.id, (u.parsedResult as unknown as ProcitanoResenje | null)?.vrstaDokumenta ?? null]),
+  );
+  const sveVrste = [...new Set([...vrstaPoUploadu.values()].filter((v): v is NonNullable<typeof v> => v !== null))];
+
+  if (sveVrste.length > 0) {
+    const stari = await prisma.taxDocumentUpload.findMany({
+      where: { decisionId, status: "potvrdjeno", vrstaDokumenta: { in: sveVrste }, id: { notIn: uploadIdovi } },
+      select: { id: true, storageKey: true },
+    });
+    if (stari.length > 0) {
+      await Promise.all(stari.map((u) => fileStorage.delete(u.storageKey)));
+      await prisma.taxDocumentUpload.deleteMany({ where: { id: { in: stari.map((u) => u.id) } } });
+    }
+  }
+
+  await Promise.all(
+    uploadIdovi.map((id) =>
+      prisma.taxDocumentUpload.update({
+        where: { id },
+        data: {
+          status: "potvrdjeno",
+          parsedResult: Prisma.DbNull,
+          decisionId,
+          vrstaDokumenta: vrstaPoUploadu.get(id) ?? null,
+          potvrdjenoDatum: new Date(),
+        },
+      }),
+    ),
+  );
+}
+
+// Dokument za zaštićenu rutu (/api/porez/dokumenti/[id]) - SAMO status "potvrdjeno" (nepotvrđeni/zatvoreni
+// uploadi se ne serviraju preko ove rute - oni ili čekaju potvrdu ili su obrisani) i SAMO firma
+// prijavljenog korisnika (vlasništvo preko businessId, ne preko id-a sa klijenta). null za tuđ, nepostojeći
+// ili nepotvrđen upload (ruta to pretvara u 404).
+export async function nadjiPotvrdjenDokument(
+  userId: string,
+  uploadId: string,
+): Promise<{ storageKey: string; fileName: string; mimeType: string } | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  const upload = await prisma.taxDocumentUpload.findFirst({
+    where: { id: uploadId, businessId: biznis.id, status: "potvrdjeno" },
+    select: { storageKey: true, fileName: true, mimeType: true },
   });
+  return upload;
 }
 
 export type PotvrdiRezultat = SacuvajRucniUnosRezultat;
@@ -426,8 +475,8 @@ export async function potvrdiProcitanoResenje(userId: string, uploadId: string):
   });
   if (!sacuvanoRezultat.ok) return sacuvanoRezultat;
 
-  await zatvoriSpojenoPoCuvanju(rezultat);
-  return { ok: true };
+  await zatvoriSpojenoPoCuvanju(rezultat, sacuvanoRezultat.decisionId);
+  return sacuvanoRezultat;
 }
 
 // "Učitaj drugo rešenje" (Rez5, Korak 10e-4 tačka 3) - fajl i pročitane vrednosti su VEĆ obrisani u

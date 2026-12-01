@@ -48,7 +48,8 @@ import type { ProcitanoResenje, StavkaCitanja } from "@/lib/resenje-citanje";
 import type { StanjeDodajResenje, StanjePrikazaResenja } from "@/lib/resenje-potvrda-db";
 import { otpremiResenjeAction, potvrdiResenjeAction, zatvoriPogresnuFirmuAction } from "./actions";
 import { KakoDoResenjaModal } from "./KakoDoResenjaModal";
-import { grupaKojaFali, grupaStavke, tekstCekaSeFajl, tekstCekaSeStavka, tekstDugmetaOtpremi } from "./prikaz-spojenog";
+import { grupaKojaFali, grupaStavke, tekstCekaSeStavka, tekstDugmetaOtpremi } from "./prikaz-spojenog";
+import { ishodDrugogOtpremanja, type StanjeZoneDrugogResenja } from "./zona-otpremanja";
 import styles from "./DodajResenjeForm.module.css";
 
 // Isti obrazac kao PorezPregled.tsx (dugmeLinkKlase) - Button.module.css klase su pisane za <button>
@@ -239,10 +240,73 @@ function DokRed({
   );
 }
 
+// Isprekidan red POSTAJE mesto za otpremanje drugog rešenja (Korak 10e-7f, zadatak tačka 2/3/4/6) - pravi
+// <button> (tastatura/fokus besplatno, umesto ručne ARIA role="button"), prihvata klik i prevlačenje.
+// aria-live="polite" na celom dugmetu - tekst unutra se menja (čeka/čita se/greška), čitač ekrana to
+// najavljuje. Disabled SAMO dok se čita (zadatak tačka 4) - greška ostaje klikabilna/droppable (tačka 6:
+// "korisnik može odmah da pokuša ponovo u istom redu").
+function ZonaDrugogResenja({
+  zonaStanje,
+  onOtvoriIzbor,
+  onFajl,
+}: {
+  zonaStanje: StanjeZoneDrugogResenja;
+  onOtvoriIzbor: () => void;
+  onFajl: (fajl: File) => void;
+}) {
+  const [prevlaci, setPrevlaci] = useState(false);
+  const uToku = zonaStanje.tip === "cita";
+
+  function onDrop(e: DragEvent<HTMLButtonElement>) {
+    e.preventDefault();
+    setPrevlaci(false);
+    if (uToku) return;
+    const fajl = e.dataTransfer.files?.[0];
+    if (fajl) onFajl(fajl);
+  }
+
+  return (
+    <button
+      type="button"
+      className={`${styles.redFajlaCekaSe} ${prevlaci ? styles.redFajlaCekaSeAktivna : ""}`}
+      onClick={onOtvoriIzbor}
+      onDrop={onDrop}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!uToku) setPrevlaci(true);
+      }}
+      onDragLeave={() => setPrevlaci(false)}
+      disabled={uToku}
+      aria-live="polite"
+    >
+      {zonaStanje.tip === "cita" ? (
+        "Čitam rešenje..."
+      ) : zonaStanje.tip === "greska" ? (
+        <span className={styles.greska}>
+          <IkonaUpozorenje size={16} />
+          {zonaStanje.poruka}
+        </span>
+      ) : (
+        "Izaberi fajl ili prevuci ovde"
+      )}
+    </button>
+  );
+}
+
 // Leva kartica - lista imena otpremljenih fajlova (Korak 10e-7d, zadatak tačka 1/2) - jedan red po
-// pročitanom fajlu, PLUS jedan isprekidan red "Rešenje o .../: čeka se" ako tačno jedna grupa fali.
-// Zamenjuje raniji .dokNazivFajla (jedno ime fajla) - sa jednim fajlom izgleda identično (jedan red).
-function ListaFajlova({ pregled }: { pregled: Pregled }) {
+// pročitanom fajlu, PLUS jedna zona za otpremanje drugog rešenja (Korak 10e-7f) ako tačno jedna grupa
+// fali. Zamenjuje raniji .dokNazivFajla (jedno ime fajla) - sa jednim fajlom izgleda identično (jedan red).
+function ListaFajlova({
+  pregled,
+  zonaStanje,
+  onOtvoriIzbor,
+  onFajl,
+}: {
+  pregled: Pregled;
+  zonaStanje: StanjeZoneDrugogResenja;
+  onOtvoriIzbor: () => void;
+  onFajl: (fajl: File) => void;
+}) {
   const grupa = grupaKojaFali(pregled.stanjePrikaza);
   return (
     <div className={styles.listaFajlova}>
@@ -252,7 +316,7 @@ function ListaFajlova({ pregled }: { pregled: Pregled }) {
           {upload.fileName}
         </div>
       ))}
-      {grupa && <div className={styles.redFajlaCekaSe}>{tekstCekaSeFajl(grupa)}</div>}
+      {grupa && <ZonaDrugogResenja zonaStanje={zonaStanje} onOtvoriIzbor={onOtvoriIzbor} onFajl={onFajl} />}
     </div>
   );
 }
@@ -261,7 +325,17 @@ function ListaFajlova({ pregled }: { pregled: Pregled }) {
 // NE pravi sadržaj fajla (zadatak), trake su čista dekoracija, širine/redosled su literalno iz frejma.
 // PhRez4c crta DRUGAČIJI (prostiji) redosled trake nego Rez4c, ne samo skraćen desktop niz - zato su DVA
 // odvojena, puna bloka (.dokKartica/.dokKarticaKratka), birana CSS-om po širini ekrana.
-function DokumentPanel({ pregled }: { pregled: Pregled }) {
+function DokumentPanel({
+  pregled,
+  zonaStanje,
+  onOtvoriIzbor,
+  onFajl,
+}: {
+  pregled: Pregled;
+  zonaStanje: StanjeZoneDrugogResenja;
+  onOtvoriIzbor: () => void;
+  onFajl: (fajl: File) => void;
+}) {
   const { parsedResult } = pregled;
   const grupaKojaFalis = grupaKojaFali(pregled.stanjePrikaza);
   const redovi = STAVKE_RESENJA.map((s, i) => (
@@ -275,7 +349,7 @@ function DokumentPanel({ pregled }: { pregled: Pregled }) {
   ));
   return (
     <div className={styles.dokKolona}>
-      <ListaFajlova pregled={pregled} />
+      <ListaFajlova pregled={pregled} zonaStanje={zonaStanje} onOtvoriIzbor={onOtvoriIzbor} onFajl={onFajl} />
       <div className={styles.dokKartica}>
         <span className={styles.dokTrakaNaslov} style={{ width: "45%" }} />
         <span className={styles.dokTraka} style={{ width: "90%" }} />
@@ -309,10 +383,21 @@ function DokumentPanel({ pregled }: { pregled: Pregled }) {
   );
 }
 
-function EkranProvere({ pregled, onOtpremiDrugo }: { pregled: Pregled; onOtpremiDrugo: () => void }) {
+function EkranProvere({
+  pregled,
+  onPregledAzuriran,
+}: {
+  pregled: Pregled;
+  // Korak 10e-7f: AŽURIRA pregled na licu mesta (isti klijentski state, bez reload-a/promene rute) -
+  // desna kartica i ostatak ekrana ostaju montirani cele vreme, samo se ovaj prop menja (zadatak tačka
+  // 1/5). Zamenjuje raniji onOtpremiDrugo koji je resetovao CEO ekran na zonu za prevlačenje.
+  onPregledAzuriran: (pregled: Pregled) => void;
+}) {
   const { parsedResult } = pregled;
   const [greska, setGreska] = useState<string | null>(null);
   const [uToku, setUToku] = useState(false);
+  const [zonaStanje, setZonaStanje] = useState<StanjeZoneDrugogResenja>({ tip: "ceka" });
+  const drugiInputRef = useRef<HTMLInputElement>(null);
 
   const ukupnoPara = STAVKE_RESENJA.every((s) => parsedResult.stavke[s.vrsta].mesecniIznosPara !== null)
     ? STAVKE_RESENJA.reduce((zbir, s) => zbir + (parsedResult.stavke[s.vrsta].mesecniIznosPara ?? 0), 0)
@@ -332,6 +417,35 @@ function EkranProvere({ pregled, onOtpremiDrugo }: { pregled: Pregled; onOtpremi
     }
   }
 
+  // Korak 10e-7f: isti server-akcija kao prvo otpremanje (otpremiResenjeAction) - server sâm spaja sa
+  // već pročitanim rešenjem (spojiNepotvrdjeneUploade, Korak 10e-7c). Već pročitano rešenje i desna
+  // strana se NE dodiruju dok traje ovaj poziv (zadatak tačka 1/6) - samo zonaStanje/pregled ispod.
+  async function posaljiDrugiFajl(fajl: File) {
+    setZonaStanje({ tip: "cita" });
+    const formData = new FormData();
+    formData.set("fajl", fajl);
+    const rezultat = await otpremiResenjeAction(formData);
+    const ishod = ishodDrugogOtpremanja(rezultat);
+    setZonaStanje(ishod.stanje);
+    if (ishod.procitano) {
+      onPregledAzuriran({
+        uploadId: ishod.procitano.uploadId,
+        fileName: ishod.procitano.fileName,
+        uploadi: ishod.procitano.uploadi,
+        stanjePrikaza: ishod.procitano.stanjePrikaza,
+        parsedResult: ishod.procitano.parsedResult,
+        svePotpuno: ishod.procitano.svePotpuno,
+        vecPostojiZaGodinu: ishod.procitano.vecPostojiZaGodinu,
+      });
+    }
+  }
+
+  function onBiranjeDrugogFajla(e: React.ChangeEvent<HTMLInputElement>) {
+    const fajl = e.target.files?.[0];
+    e.target.value = "";
+    if (fajl) void posaljiDrugiFajl(fajl);
+  }
+
   return (
     <div className={styles.sadrzaj}>
       <Mrvice stavke={[{ naziv: "Porez i rokovi", href: "/porez" }, { naziv: "Proveri rešenje" }]} />
@@ -343,7 +457,22 @@ function EkranProvere({ pregled, onOtpremiDrugo }: { pregled: Pregled; onOtpremi
       </div>
 
       <div className={styles.proveraKolone}>
-        <DokumentPanel pregled={pregled} />
+        <DokumentPanel
+          pregled={pregled}
+          zonaStanje={zonaStanje}
+          onOtvoriIzbor={() => drugiInputRef.current?.click()}
+          onFajl={(fajl) => void posaljiDrugiFajl(fajl)}
+        />
+        {/* Isti file input za klik I prevlačenje (zadatak tačka 3: "dugme... otvara ISTI file input") -
+            deljen između dugmeta "Otpremi rešenje o ..." ispod i isprekidane zone u levoj kartici. */}
+        <input
+          ref={drugiInputRef}
+          type="file"
+          accept=".pdf,.jpg,.jpeg,.png"
+          className={styles.skrivenInput}
+          disabled={zonaStanje.tip === "cita"}
+          onChange={onBiranjeDrugogFajla}
+        />
 
         <div className={styles.pregledKartica}>
           <div className={styles.pregledZaglavlje}>
@@ -404,7 +533,14 @@ function EkranProvere({ pregled, onOtpremiDrugo }: { pregled: Pregled; onOtpremi
               </Button>
             ) : (
               grupa && (
-                <Button type="button" varijanta="primarno" onClick={onOtpremiDrugo}>
+                // Korak 10e-7f, zadatak tačka 3: SAMO otvara izbor fajla (isti input kao zona u levoj
+                // kartici) - ne menja ekran. Onemogućeno dok se čita (isto kao zona).
+                <Button
+                  type="button"
+                  varijanta="primarno"
+                  disabled={zonaStanje.tip === "cita"}
+                  onClick={() => drugiInputRef.current?.click()}
+                >
                   <IkonaUpload size={16} />
                   {tekstDugmetaOtpremi(grupa)}
                 </Button>
@@ -538,11 +674,15 @@ export function DodajResenjeForm({
   }
 
   if (stanje.tip === "provera") {
-    // Korak 10e-7d: "Otpremi rešenje o ..." vraća SAMO klijentsko stanje na zonu za prevlačenje - već
-    // pročitano rešenje ostaje na čekanju na serveru (status "procitano", spaja ga spojiNepotvrdjeneUploade
-    // kad stigne drugo). Ako korisnik osveži stranicu PRE otpremanja drugog fajla, SSR i dalje vraća ovaj
-    // isti ekran provere (server ne zna za ovaj klik) - navedeno u izveštaju kao poznato ograničenje.
-    return <EkranProvere pregled={stanje.pregled} onOtpremiDrugo={() => setStanje({ tip: "prazno" })} />;
+    // Korak 10e-7f: otpremanje DRUGOG rešenja se radi NA ISTOM ekranu (zadatak tačka 1) - EkranProvere
+    // samo javi novi pregled kad čitanje uspe, isti "provera" tip ostaje (nema reset na "prazno", nema
+    // reload-a/promene rute - isti klijentski state, samo se pregled zameni).
+    return (
+      <EkranProvere
+        pregled={stanje.pregled}
+        onPregledAzuriran={(noviPregled) => setStanje({ tip: "provera", pregled: noviPregled })}
+      />
+    );
   }
 
   const prikazujeZonu = stanje.tip === "prazno" || stanje.tip === "greska";

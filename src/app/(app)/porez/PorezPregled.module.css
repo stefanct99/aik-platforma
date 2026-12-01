@@ -298,10 +298,27 @@
 .fajlTekst {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+/* Korak 10e-8: ime fajla bez prelamanja, sa "..." ako je predugo (zadatak tačka 4) - min-width:0 na
+   .fajlTekst (iznad) je OBAVEZAN da ellipsis uopšte ima efekta u flex redu. */
+.fajlNaziv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .fajlPomoc {
   font-size: 0.875rem;
   color: var(--color-text-muted);
+}
+/* "Pogledaj" PO REDU dokumenta (Korak 10e-8) - isti sekundarni stil kao Button.module.css .sekundarno
+   (preko dugmeLinkKlase), samo manji padding/visina da stane u red pored imena fajla (zadatak tačka 3). */
+.dugmePogledajRed {
+  flex: none;
+  padding: 0 var(--space-3);
+  min-height: 32px;
+  white-space: nowrap;
 }
 .dugmad {
   display: flex;
@@ -447,7 +464,8 @@
 /* ========================================================================
    Tablet (do 1023px, zadatak eksplicitno traži test na 768px) - NEMA sopstveni frejm (ni spec ni dizajn
    kanvas ne pominju "PorT"), zato najjednostavnije: iste 4 kartice kao desktop (28px padding, pun
-   gradijent, vidljiv link "Trajni nalozi", dugme "Dodaj novo rešenje" i dalje "tiho"), samo složene u
+   gradijent, vidljiv link "Trajni nalozi", dugme "Dodaj novo rešenje" sekundarno - Korak 10e-8 ispravka),
+   samo složene u
    JEDNU kolonu umesto 2x2 mreže (koju bi prirodni flex-wrap napravio - svaki red (.red1/.red2) sam za
    sebe nosi tačno 2 kartice, pa flex-wrap na uskoj širini reflow-uje SVAKI red posebno u 2 kartice jednu
    ispod druge, ne sve 4 u jednoj koloni). Redosled je isti kao na telefonu ispod (Sledeća uplata, Mesečne
@@ -522,21 +540,10 @@
     display: none;
   }
 
-  /* Rešenje: "Pogledaj"/"Dodaj novo" su ISTE (sekundarne) varijante dugmeta, svaka flex:1 - frejm PhPorH
-     raw HTML pokazuje OBA dugmeta sa istim stilom (obrnuto od desktopa, gde je "Dodaj novo rešenje" tiho/
-     providno dugme bez ivice). */
+  /* Rešenje: "Dodaj novo rešenje" (Korak 10e-8 ispravka) je sekundarna varijanta dugmeta i na telefonu -
+     širina po sadržaju (ne flex:1/puna širina kao ranije), uz levu ivicu, isto kao na desktopu. */
   .dugmad {
     gap: 8px;
-  }
-  .dugmad > * {
-    flex: 1;
-  }
-  /* Selektor sa oznakom (a.dugmeDodajNovo), ne gola klasa - specifičnost mora pouzdano da pobedi
-     Button.module.css ".tiho" (dugme ostaje "tiho" na desktopu, zadatak/frejm traži da na telefonu
-     izgleda kao "sekundarno" - vidi komentar iznad), bez obzira na redosled uvoza CSS modula. */
-  a.dugmeDodajNovo {
-    background: var(--color-surface);
-    box-shadow: inset 0 0 0 1px var(--color-border-input);
   }
   .dodajNovoKratakTekst {
     display: inline;

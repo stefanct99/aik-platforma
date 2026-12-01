@@ -79,6 +79,20 @@ test("'Nazad' vodi na /porez bez čuvanja", async ({ page }) => {
   expect(resenje).toBeNull();
 });
 
+// Link je ranije bio neaktivan (href="#", preventDefault) - sada otvara ISTI modal kao na
+// /porez/dodaj-resenje (KakoDoResenjaModal.tsx, deljena komponenta), proverava se samo da se otvara i
+// zatvara - sadržaj/pristupačnost tog modala je već pokrivena u e2e/porez-dodaj-resenje.spec.ts.
+test("link 'Kako do rešenja' otvara prozor sa uputstvom i zatvara se", async ({ page }) => {
+  await page.getByRole("button", { name: "Kako do rešenja" }).click();
+
+  const dijalog = page.getByRole("dialog", { name: "Kako do rešenja" });
+  await expect(dijalog).toBeVisible();
+  await expect(page.getByText("Otvori aplikaciju mPorezi, prijavi se i pritisni ePorezi.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Zatvori" }).click();
+  await expect(dijalog).not.toBeVisible();
+});
+
 test("uspešno čuvanje: redirect na /porez, tačno u bazi, ponovno otvaranje je popunjeno", async ({
   page,
 }) => {

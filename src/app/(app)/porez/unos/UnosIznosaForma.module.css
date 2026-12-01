@@ -148,6 +148,31 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* --color-mark-bg ostaje tamnozelen i u tamnoj temi (theme.css) - nečitljiv na tamnoj kartici. Ispravka:
+   tamna tema koristi --color-text (ista zamena kao .link u DodajResenjeForm.module.css/PorezPregled.module.css),
+   svetla tema je nepromenjena. */
+:global(.appShell[data-theme="tamni"]) .link {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .link {
+    color: var(--color-text);
+  }
+}
+/* "Kako do rešenja" je <button> (otvara modal), ne <a> - poništen podrazumevani izgled dugmeta (isti
+   princip kao .linkDugme u DodajResenjeForm.module.css), tekst/boja/podvlačenje ostaju identični (.link
+   iznad), izgled linka se ne menja. text-align/align-self ispravljaju centriranje koje <button> (za
+   razliku od <a>) dobija podrazumevano u .karticaMala (display:flex, align-items:stretch) - širina po
+   sadržaju, uz levu ivicu, isto na desktopu/tabletu/telefonu (nema override-a po širini ekrana). */
+.linkDugme {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+  align-self: flex-start;
+}
 
 /* Gradient kartica "Ukupno mesečno" - UVEK tamna (belim tekstom), nezavisno od teme aplikacije (frejm je
    isti u oba theme-toggle stanja, samo jedna nijansa zelene u gradijentu se blago razlikuje - ni jedna ni

@@ -30,6 +30,7 @@ import {
 import { formatNovacPuno } from "@/lib/money";
 import { STAVKE_RESENJA, parsirajIznosRucnogUnosa, type VrstaStavke } from "@/lib/porez-resenje";
 import { ukupnoMesecno } from "@/lib/porez-rokovi";
+import { KakoDoResenjaModal } from "../dodaj-resenje/KakoDoResenjaModal";
 import { sacuvajRucniUnosPoreskogResenjaAction, type UnosIznosaStanje } from "./actions";
 import styles from "./UnosIznosaForma.module.css";
 
@@ -106,6 +107,9 @@ export function UnosIznosaForma({
     return spojeno;
   });
   const [greske, setGreske] = useState<Partial<Record<string, string>>>({});
+  // "Kako do rešenja" je bio neaktivan link (href="#", preventDefault) - isti prozor kao na
+  // /porez/dodaj-resenje (KakoDoResenjaModal.tsx, Korak 10e-5a), deljen između oba ekrana.
+  const [prikaziKakoDo, setPrikaziKakoDo] = useState(false);
 
   // Isti obrazac kao DodajPrihodPanel.tsx (Korak 9d-2): sinhronizuje server-ske greške u lokalno stanje
   // SAMO kad se "uToku" promeni (ne u useEffect-u - bezbedno jer je ovo state OVE komponente), da bi
@@ -229,9 +233,13 @@ export function UnosIznosaForma({
             <span style={{ fontSize: "1rem", lineHeight: 1.5, color: "var(--color-text-muted)" }}>
               Uz rešenje stižu četiri uplatnice. Svaka ima svoj iznos.
             </span>
-            <a href="#" className={styles.link} onClick={(e) => e.preventDefault()}>
+            <button
+              type="button"
+              className={`${styles.link} ${styles.linkDugme}`}
+              onClick={() => setPrikaziKakoDo(true)}
+            >
               Kako do rešenja
-            </a>
+            </button>
           </div>
         </div>
         <div className={styles.desniStub}>
@@ -257,6 +265,7 @@ export function UnosIznosaForma({
           </div>
         </div>
       </form>
+      {prikaziKakoDo && <KakoDoResenjaModal onClose={() => setPrikaziKakoDo(false)} />}
     </div>
   );
 }

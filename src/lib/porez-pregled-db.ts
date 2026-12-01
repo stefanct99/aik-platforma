@@ -118,3 +118,18 @@ export async function getPoreskiPregled(
     nacinPlacanja: resenje.paymentMode as NacinPlacanja,
   };
 }
+
+// Korak 10e-10: obaveštenje "Rešenje je stiglo mejlom" - SAMO kad firma ima bar jedan upload sa
+// izvor="mejl" i status="procitano" (pročitano, čeka potvrdu - "procitano" je jedini status koji znači to,
+// videti resenje-potvrda-db.ts/resenje-citanje-db.ts). "potvrdjeno"/"zatvoreno"/"pogresna_firma" NISU
+// "čeka potvrdu" - obaveštenje tad nestaje (korisnik je ili potvrdio, ili je rešenje odbijeno/zatvoreno).
+// Nezavisno od getPoreskiPregled iznad (koji vraća null bez TaxDecision za tekuću godinu) - mejl upload
+// može postojati i kad još nema NIJEDNOG potvrđenog rešenja.
+export async function imaMejlObavestenje(userId: string): Promise<boolean> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return false;
+  const broj = await prisma.taxDocumentUpload.count({
+    where: { businessId: biznis.id, izvor: "mejl", status: "procitano" },
+  });
+  return broj > 0;
+}

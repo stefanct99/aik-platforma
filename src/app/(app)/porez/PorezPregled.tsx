@@ -11,6 +11,7 @@ import { formatDatumDugiGenitiv } from "@/lib/datum";
 import { formatNovacPuno } from "@/lib/money";
 import { jeRokProsao, MESECI_SR, tekstKasnjenjaRoka } from "@/lib/porez-rokovi";
 import type { PoreskiPregled } from "@/lib/porez-pregled-db";
+import { ObavestenjeMejl } from "./ObavestenjeMejl";
 import styles from "./PorezPregled.module.css";
 
 function dugmeLinkKlase(varijanta: "primarno" | "sekundarno" | "tiho"): string {
@@ -29,27 +30,40 @@ function DatumPlocica({ datum, dospeva }: { datum: Date; dospeva?: boolean }) {
   );
 }
 
-export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; danas: Date }) {
+export function PorezPregled({
+  pregled,
+  danas,
+  prikaziMejlObavestenje,
+}: {
+  pregled: PoreskiPregled;
+  danas: Date;
+  // Korak 10e-10: nezavisno od "pregled" (koji je null bez TaxDecision za tekuću godinu) - mejl upload
+  // koji čeka potvrdu može postojati i bez ijednog potvrđenog rešenja.
+  prikaziMejlObavestenje: boolean;
+}) {
   if (!pregled) {
     return (
-      <div className={styles.praznoKartica}>
-        <div className={styles.praznoRed}>
-          <span className={styles.praznoIkona}>
-            <IkonaFajl size={24} />
-          </span>
-          <div className={styles.praznoTekst}>
-            <span className={styles.praznoNaslov}>Dodaj rešenje Poreske uprave</span>
-            <span className={styles.praznoOpis}>Bez rešenja ne mogu da računam iznose ni rokove.</span>
+      <div className={styles.sadrzaj}>
+        {prikaziMejlObavestenje && <ObavestenjeMejl />}
+        <div className={styles.praznoKartica}>
+          <div className={styles.praznoRed}>
+            <span className={styles.praznoIkona}>
+              <IkonaFajl size={24} />
+            </span>
+            <div className={styles.praznoTekst}>
+              <span className={styles.praznoNaslov}>Dodaj rešenje Poreske uprave</span>
+              <span className={styles.praznoOpis}>Bez rešenja ne mogu da računam iznose ni rokove.</span>
+            </div>
           </div>
+          {/* Korak 10e-1: ulaz u tok uploada rešenja (spec 6.2 korak 1 - "Dodaj rešenje" vodi na upload,
+              ručni unos je sad SPOREDAN link UNUTAR tog ekrana, ne primarni ulaz). "Dodaj novo rešenje"
+              niže (kad rešenje već postoji) NAMERNO ostaje na /porez/unos - nijedan frejm ne pokazuje da
+              i taj put treba da vodi na upload (videti izveštaj). */}
+          <Link href="/porez/dodaj-resenje" className={dugmeLinkKlase("primarno")}>
+            <IkonaUpload size={18} />
+            Dodaj rešenje
+          </Link>
         </div>
-        {/* Korak 10e-1: ulaz u tok uploada rešenja (spec 6.2 korak 1 - "Dodaj rešenje" vodi na upload,
-            ručni unos je sad SPOREDAN link UNUTAR tog ekrana, ne primarni ulaz). "Dodaj novo rešenje"
-            niže (kad rešenje već postoji) NAMERNO ostaje na /porez/unos - nijedan frejm ne pokazuje da i
-            taj put treba da vodi na upload (videti izveštaj). */}
-        <Link href="/porez/dodaj-resenje" className={dugmeLinkKlase("primarno")}>
-          <IkonaUpload size={18} />
-          Dodaj rešenje
-        </Link>
       </div>
     );
   }
@@ -69,6 +83,7 @@ export function PorezPregled({ pregled, danas }: { pregled: PoreskiPregled; dana
 
   return (
     <div className={styles.sadrzaj}>
+      {prikaziMejlObavestenje && <ObavestenjeMejl />}
       {/* .red1/.red2 su "display:contents" na telefonu (CSS) - redosled kartica tamo prati isključivo
           "order" na svakoj kartici (sledecaUplata/mesecneObaveze/resenje/rokovi), ne mesto u ovom stablu
           (koje prati DESKTOP parove iz frejma PorH: red1 = Sledeća uplata + Rešenje, red2 = Mesečne

@@ -73,6 +73,15 @@
      danger-zone iznad (crveni kanal 90 ne 120) - potvrđeno direktno iz frejma. */
   --color-invoice-late-bg: #fff7f6;
   --color-invoice-late-border: #f3c9c4;
+
+  /* Obaveštenje "Rešenje je stiglo mejlom" (Korak 10e-10, Porez i rokovi) - tačne vrednosti iz odobrenog
+     dizajna (okvir "Porez i rokovi: rešenje stiglo mejlom"), nijedna postojeća pozadina/okvir/opis ih ne
+     poklapa tačno (zato nove, ne izvedene iz nečeg drugog). */
+  --color-mejl-obavestenje-bg: #f1f7df;
+  --color-mejl-obavestenje-border: rgba(15, 42, 34, 0.12);
+  --color-mejl-obavestenje-opis: #4b514d;
+  --color-mejl-obavestenje-ikona-bg: #0f2a22;
+  --color-mejl-obavestenje-ikona-ink: #ffffff;
 }
 
 .appShell[data-theme="tamni"] {
@@ -128,6 +137,12 @@
 
   --color-invoice-late-bg: rgba(240, 90, 80, 0.08);
   --color-invoice-late-border: rgba(240, 90, 80, 0.34);
+
+  --color-mejl-obavestenje-bg: #171b18;
+  --color-mejl-obavestenje-border: rgba(200, 241, 105, 0.3);
+  --color-mejl-obavestenje-opis: #c4cac5;
+  --color-mejl-obavestenje-ikona-bg: rgba(200, 241, 105, 0.14);
+  --color-mejl-obavestenje-ikona-ink: #c8f169;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -184,6 +199,12 @@
 
     --color-invoice-late-bg: rgba(240, 90, 80, 0.08);
     --color-invoice-late-border: rgba(240, 90, 80, 0.34);
+
+    --color-mejl-obavestenje-bg: #171b18;
+    --color-mejl-obavestenje-border: rgba(200, 241, 105, 0.3);
+    --color-mejl-obavestenje-opis: #c4cac5;
+    --color-mejl-obavestenje-ikona-bg: rgba(200, 241, 105, 0.14);
+    --color-mejl-obavestenje-ikona-ink: #c8f169;
   }
 }
 

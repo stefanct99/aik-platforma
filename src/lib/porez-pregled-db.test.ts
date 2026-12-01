@@ -7,7 +7,7 @@ import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
 import { fileStorage } from "./file-storage";
 import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
-import { getPoreskiPregled } from "./porez-pregled-db";
+import { getPoreskiPregled, imaMejlObavestenje } from "./porez-pregled-db";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -129,5 +129,65 @@ describe("getPoreskiPregled - dokumenti (Korak 10e-8)", () => {
 
     const pregled2026 = await getPoreskiPregled(korisnik.id, 2026, new Date("2026-01-15"));
     expect(pregled2026?.dokumenti).toEqual([]);
+  });
+});
+
+describe("imaMejlObavestenje (Korak 10e-10)", () => {
+  async function napraviUpload(businessId: string, opcije: { izvor: string; status: string }) {
+    const storageKey = await fileStorage.save(Buffer.from("%PDF-1.4\nprobno\n"), ".pdf");
+    return prisma.taxDocumentUpload.create({
+      data: {
+        businessId,
+        storageKey,
+        fileName: "resenje.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 20,
+        izvor: opcije.izvor,
+        status: opcije.status,
+      },
+    });
+  }
+
+  it("nema nijednog uploada - false", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Obaveštenje Firma 1");
+    expect(await imaMejlObavestenje(korisnik.id)).toBe(false);
+  });
+
+  it("upload izvor='aplikacija', status='procitano' - false (nije mejl)", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Obaveštenje Firma 2");
+    await napraviUpload(biznis.id, { izvor: "aplikacija", status: "procitano" });
+    expect(await imaMejlObavestenje(korisnik.id)).toBe(false);
+  });
+
+  it("upload izvor='mejl', status='procitano' - true", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Obaveštenje Firma 3");
+    await napraviUpload(biznis.id, { izvor: "mejl", status: "procitano" });
+    expect(await imaMejlObavestenje(korisnik.id)).toBe(true);
+  });
+
+  it("upload izvor='mejl', status='potvrdjeno' - false (već potvrđeno)", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Obaveštenje Firma 4");
+    await napraviUpload(biznis.id, { izvor: "mejl", status: "potvrdjeno" });
+    expect(await imaMejlObavestenje(korisnik.id)).toBe(false);
+  });
+
+  it("upload izvor='mejl', status='zatvoreno' - false", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Obaveštenje Firma 5");
+    await napraviUpload(biznis.id, { izvor: "mejl", status: "zatvoreno" });
+    expect(await imaMejlObavestenje(korisnik.id)).toBe(false);
+  });
+
+  it("upload izvor='mejl', status='pogresna_firma' - false", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Obaveštenje Firma 6");
+    await napraviUpload(biznis.id, { izvor: "mejl", status: "pogresna_firma" });
+    expect(await imaMejlObavestenje(korisnik.id)).toBe(false);
+  });
+
+  it("mejl upload DRUGE firme - false (ne vidi se kod prve)", async () => {
+    const a = await napraviKorisnikaSaFirmom("Obaveštenje Firma A");
+    const b = await napraviKorisnikaSaFirmom("Obaveštenje Firma B");
+    await napraviUpload(b.biznis.id, { izvor: "mejl", status: "procitano" });
+    expect(await imaMejlObavestenje(a.korisnik.id)).toBe(false);
+    expect(await imaMejlObavestenje(b.korisnik.id)).toBe(true);
   });
 });

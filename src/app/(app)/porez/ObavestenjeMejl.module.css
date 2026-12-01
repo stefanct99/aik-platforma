@@ -1,0 +1,94 @@
+/* Obaveštenje "Rešenje je stiglo mejlom" (Korak 10e-10) - tačne vrednosti iz odobrenog dizajna (okvir
+   "Porez i rokovi: rešenje stiglo mejlom" desktop, "Telefon: ..." telefon). Boje preko tokena u
+   src/styles/theme.css (--color-mejl-obavestenje-*) - nijedna postojeća pozadina/okvir/opis ih ne
+   poklapa tačno, zato nove (dugme ispod REUSE-uje postojeće --btn-primary-bg/--btn-primary-text preko
+   Button.module.css .primarno, koji se poklapa tačno u obe teme). */
+.obavestenje {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-mejl-obavestenje-bg);
+  border: 1px solid var(--color-mejl-obavestenje-border);
+}
+
+/* "display:contents" na desktopu (red ispod postaje direktno deo .obavestenje flex reda - isti princip
+   kao .dospeceGornjiRed u PorezPregled.module.css) - na telefonu (media query ispod) postaje PRAVI red. */
+.gornjiRed {
+  display: contents;
+}
+
+.ikona {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-mejl-obavestenje-ikona-bg);
+  color: var(--color-mejl-obavestenje-ikona-ink);
+}
+
+.tekst {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.naslov {
+  font-size: 1rem;
+  color: var(--color-text);
+}
+
+.opis {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-mejl-obavestenje-opis);
+}
+
+/* Desktop/tablet: pun tekst. Telefon (ispod): kraći. */
+.opisPuno {
+  display: inline;
+}
+.opisKratko {
+  display: none;
+}
+
+.dugme {
+  flex: none;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-button);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+@media (max-width: 767px) {
+  .obavestenje {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px;
+  }
+  .gornjiRed {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .opisPuno {
+    display: none;
+  }
+  .opisKratko {
+    display: inline;
+  }
+  .dugme {
+    width: 100%;
+    min-height: 44px;
+  }
+}

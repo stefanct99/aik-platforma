@@ -118,6 +118,7 @@ export async function obradiPrijemMejla(telo: TeloPrijemaMejla): Promise<Rezulta
     const rezultat = await otpremiIProcitajResenjeZaFirmu(
       { id: biznis.id, pib: biznis.pib },
       { ime: stavka.prilog.fileName, velicina: stavka.bajtovi.length, bajtovi: stavka.bajtovi },
+      "mejl", // Korak 10e-10: obaveštenje "Rešenje je stiglo mejlom" prepoznaje SAMO ovaj izvor.
     );
     if (rezultat.tip === "procitano") {
       rezultati.push({ ishod: "procitano", fileName: stavka.prilog.fileName });

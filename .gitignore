@@ -54,3 +54,6 @@ next-env.d.ts
 # tmp folder), ovo je samo odbrana ako neko postavi UPLOAD_DIR na putanju UNUTAR repozitorijuma.
 /uploads
 /.uploads
+
+# Ručno sačuvani screenshotovi (npr. za proveru dizajna pre commit-a) - nikad u git-u.
+/screenshots

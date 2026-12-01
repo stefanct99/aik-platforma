@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
-import { otpremiResenje } from "./tax-document-upload-db";
+import { otpremiResenje, otpremiResenjeZaFirmu } from "./tax-document-upload-db";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -61,6 +61,22 @@ describe("otpremiResenje", () => {
     expect(red.status).toBe("ucitano");
     // Ključ fajla NIKAD ne sadrži originalno ime (zadatak).
     expect(red.storageKey).not.toContain("Resenje_2026");
+    // Korak 10e-10: podrazumevan izvor je "aplikacija" (ovo je ručno otpremanje, ne mejl).
+    expect(red.izvor).toBe("aplikacija");
+  });
+
+  it("otpremiResenjeZaFirmu sa izvor='mejl' - upisuje TAČNO taj izvor (Korak 10e-10, prijem-mejla-db.ts)", async () => {
+    const { biznis } = await napraviKorisnikaSaFirmom("Upload Test Firma Mejl");
+    const rezultat = await otpremiResenjeZaFirmu(
+      biznis.id,
+      { ime: "Resenje.pdf", velicina: PDF_BAJTOVI.length, bajtovi: PDF_BAJTOVI },
+      "mejl",
+    );
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+
+    const red = await prisma.taxDocumentUpload.findUniqueOrThrow({ where: { id: rezultat.uploadId } });
+    expect(red.izvor).toBe("mejl");
   });
 
   it("odbija fajl preko 20 MB, ne upisuje ništa", async () => {

@@ -190,6 +190,8 @@ describe("obradiPrijemMejla (Korak 10e-9, integracioni test)", () => {
     expect(rezultat).toEqual({ ok: true, rezultati: [{ ishod: "procitano", fileName: "resenje.pdf" }] });
     const upload = await prisma.taxDocumentUpload.findFirstOrThrow({ where: { businessId: biznis.id } });
     expect(upload.status).toBe("procitano");
+    // Korak 10e-10: izvor="mejl" - obaveštenje "Rešenje je stiglo mejlom" se oslanja TAČNO na ovo polje.
+    expect(upload.izvor).toBe("mejl");
   });
 
   it("nepoznata adresa (ne postoji firma sa tim slug-om/kodom) - ok:false, ništa se ne čuva", async () => {

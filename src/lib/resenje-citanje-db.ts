@@ -73,9 +73,12 @@ function jePibNeuskladjen(procitanPib: string | null, businessPib: string | null
 // pozivalac VEĆ ima (mejl ruta ga mora pročitati i ranije, da nađe firmu/proveri pošiljaoca), ne traži ga
 // ponovo. otpremiIProcitajResenje ispod je tanak omotač preko ULOGOVANOG korisnika, ponašanje
 // nepromenjeno (isti testovi).
+// Korak 10e-10: opciono "izvor" - prosleđuje se nepromenjeno u otpremiResenjeZaFirmu (podrazumevano
+// "aplikacija" tamo).
 export async function otpremiIProcitajResenjeZaFirmu(
   biznis: { id: string; pib: string },
   fajl: { ime: string; velicina: number; bajtovi: Buffer },
+  izvor?: "aplikacija" | "mejl",
 ): Promise<RezultatOtpremanjaICitanja> {
   // Korak 10e-7e: jeftino mesto za čišćenje napuštenih otpremanja (nema zakazanog posla još) - radi se
   // PRE provere limita (redosled nije bitan za sâm limit, cilja SAMO redove starije od 7 dana, van
@@ -94,7 +97,7 @@ export async function otpremiIProcitajResenjeZaFirmu(
     };
   }
 
-  const otpremljeno = await otpremiResenjeZaFirmu(biznis.id, fajl);
+  const otpremljeno = await otpremiResenjeZaFirmu(biznis.id, fajl, izvor);
   if (!otpremljeno.ok) return { tip: "greska", razlog: otpremljeno.razlog };
 
   const upload = await prisma.taxDocumentUpload.findUnique({ where: { id: otpremljeno.uploadId } });

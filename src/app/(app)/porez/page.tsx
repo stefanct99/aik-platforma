@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { PageHeader } from "@/components/app-shell/PageHeader";
-import { getPoreskiPregled } from "@/lib/porez-pregled-db";
+import { getPoreskiPregled, imaMejlObavestenje } from "@/lib/porez-pregled-db";
 import { PorezPregled } from "./PorezPregled";
 
 export const instant = false;
@@ -12,7 +12,10 @@ export default async function PorezPage() {
   if (!session) redirect("/prijava");
 
   const danas = new Date();
-  const pregled = await getPoreskiPregled(session.user.id, danas.getFullYear(), danas);
+  const [pregled, prikaziMejlObavestenje] = await Promise.all([
+    getPoreskiPregled(session.user.id, danas.getFullYear(), danas),
+    imaMejlObavestenje(session.user.id),
+  ]);
 
   return (
     <>
@@ -20,7 +23,7 @@ export default async function PorezPage() {
         naslov="Porez i rokovi"
         opis="Rešenje Poreske uprave, mesečne uplate i rokovi na jednom mestu."
       />
-      <PorezPregled pregled={pregled} danas={danas} />
+      <PorezPregled pregled={pregled} danas={danas} prikaziMejlObavestenje={prikaziMejlObavestenje} />
     </>
   );
 }

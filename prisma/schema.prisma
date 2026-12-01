@@ -583,6 +583,12 @@ model TaxDocumentUpload {
   mimeType   String // "application/pdf" | "image/jpeg" | "image/png" (utvrđeno iz SADRŽAJA fajla)
   sizeBytes  Int
 
+  // Korak 10e-10: "aplikacija" (ručno otpremanje, /porez/dodaj-resenje) | "mejl" (Korak 10e-9, stigao
+  // preko /api/prijem-mejla) - postojeći redovi ostaju "aplikacija" (podrazumevana vrednost). Koristi se
+  // SAMO za obaveštenje "Rešenje je stiglo mejlom" na /porez - ne menja tok čitanja/potvrde ni jedan
+  // postojeći status.
+  izvor String @default("aplikacija")
+
   // "ucitano" | "procitano" | "greska_citanja" (Korak 10e-2) | "potvrdjeno" (10e-3) |
   // "pogresna_firma" (10e-4, PIB na rešenju se ne poklapa sa PIB-om firme) | "zatvoreno" (10e-4,
   // korisnik je kliknuo "Učitaj drugo rešenje" na pogrešnoj firmi - ništa više da se čuva/briše)

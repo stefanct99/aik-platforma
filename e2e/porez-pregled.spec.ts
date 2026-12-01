@@ -194,3 +194,117 @@ test.describe("sa rešenjem (E2E Probna Firma, tekuća godina)", () => {
     });
   }
 });
+
+// Obaveštenje "Rešenje je stiglo mejlom" (Korak 10e-10) - vidi se SAMO kad firma ima bar jedan upload sa
+// izvorom "mejl" i statusom "procitano" (čeka potvrdu). parsedResult je ovde POTPUN ("oba", sve 4 stavke)
+// upisan DIREKTNO preko e2e-db (ne kroz pravo AI čitanje) - ekran provere ga samo ČITA (ucitajStanjeDodajResenje),
+// ne čita ga preko lažnog servisa, zato nije potreban DB-override+reload trik iz drugih testova.
+test.describe("Korak 10e-10: obaveštenje 'Rešenje je stiglo mejlom'", () => {
+  const POTPUNO_MEJL = {
+    godina: GODINA,
+    pib: "123456789", // PIB "E2E Probna Firma" (scripts/e2e-seed.ts)
+    vrstaDokumenta: "oba",
+    stavke: {
+      porez: {
+        mesecniIznosPara: 495_000,
+        racunPrimaoca: "84071112284332",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      pio: {
+        mesecniIznosPara: 1_231_128,
+        racunPrimaoca: "84072121184326",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      zdravstveno: {
+        mesecniIznosPara: 528_359,
+        racunPrimaoca: "84072121184326",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+      nezaposlenost: {
+        mesecniIznosPara: 38_473,
+        racunPrimaoca: "84072121184326",
+        pozivNaBroj: "97 2322690000007108682",
+        trebaRucnuProveru: false,
+      },
+    },
+  };
+
+  test.afterEach(() => {
+    e2eDb("delete-tax-document-uploads");
+    e2eDb("delete-tax-decisions");
+  });
+
+  test("bez mejl uploada - obaveštenje se NE vidi", async ({ page }) => {
+    await page.goto("/porez");
+    await expect(page.getByText("Rešenje je stiglo mejlom")).toHaveCount(0);
+  });
+
+  test("mejl upload sa statusom 'procitano' - obaveštenje se vidi, dugme vodi na ekran provere", async ({
+    page,
+  }) => {
+    e2eDb("create-tax-document-upload", {
+      fileName: "mejl-resenje.pdf",
+      izvor: "mejl",
+      status: "procitano",
+      parsedResult: POTPUNO_MEJL,
+    });
+
+    await page.goto("/porez");
+    await expect(page.getByText("Rešenje je stiglo mejlom")).toBeVisible();
+    await expect(
+      page.getByText("Pročitao sam ga. Proveri iznose pa potvrdi, da ih uvedem u mesečne obaveze."),
+    ).toBeVisible();
+
+    await page.getByRole("link", { name: "Proveri i potvrdi" }).click();
+    await expect(page).toHaveURL(/\/porez\/dodaj-resenje$/);
+    await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+  });
+
+  test("posle potvrde obaveštenje nestaje sa /porez", async ({ page }) => {
+    e2eDb("create-tax-document-upload", {
+      fileName: "mejl-resenje.pdf",
+      izvor: "mejl",
+      status: "procitano",
+      parsedResult: POTPUNO_MEJL,
+    });
+
+    await page.goto("/porez");
+    await page.getByRole("link", { name: "Proveri i potvrdi" }).click();
+    await expect(page).toHaveURL(/\/porez\/dodaj-resenje$/);
+
+    await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
+    await expect(page).toHaveURL(/\/porez$/);
+    await expect(page.getByText("Rešenje je stiglo mejlom")).toHaveCount(0);
+  });
+
+  for (const tema of ["light", "dark"] as const) {
+    for (const sirina of [
+      { naziv: "desktop", width: 1280, height: 900 },
+      { naziv: "telefon", width: 375, height: 900 },
+    ] as const) {
+      test(`${tema}/${sirina.naziv}: dugme 'Proveri i potvrdi' je vidljivo`, async ({ page }) => {
+        e2eDb("create-tax-document-upload", {
+          fileName: "mejl-resenje.pdf",
+          izvor: "mejl",
+          status: "procitano",
+          parsedResult: POTPUNO_MEJL,
+        });
+
+        await page.emulateMedia({ colorScheme: tema });
+        await page.setViewportSize({ width: sirina.width, height: sirina.height });
+        await page.goto("/porez");
+
+        const dugme = page.getByRole("link", { name: "Proveri i potvrdi" });
+        await expect(dugme).toBeVisible();
+        const { skrol, klijent } = await page.evaluate(() => ({
+          skrol: document.documentElement.scrollWidth,
+          klijent: document.documentElement.clientWidth,
+        }));
+        expect(skrol).toBeLessThanOrEqual(klijent + 1);
+      });
+    }
+  }
+});

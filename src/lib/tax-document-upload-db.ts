@@ -15,9 +15,12 @@ export type RezultatUploadaResenja =
 
 // Korak 10e-9: jezgro PO FIRMI (deljeno sa prijemom mejla, prijem-mejla-db.ts, koji nema userId) -
 // otpremiResenje ispod je tanak omotač preko ULOGOVANOG korisnika, ponašanje nepromenjeno (isti testovi).
+// Korak 10e-10: opciono "izvor" (podrazumevano "aplikacija", šema već to garantuje) - prijem mejla je
+// JEDINI pozivalac koji eksplicitno šalje "mejl".
 export async function otpremiResenjeZaFirmu(
   businessId: string,
   fajl: { ime: string; velicina: number; bajtovi: Buffer },
+  izvor: "aplikacija" | "mejl" = "aplikacija",
 ): Promise<RezultatUploadaResenja> {
   if (fajl.velicina === 0) {
     return { ok: false, razlog: "Nije izabran fajl." };
@@ -42,6 +45,7 @@ export async function otpremiResenjeZaFirmu(
       mimeType: mimeTipZa(prepoznat.tip),
       sizeBytes: fajl.velicina,
       status: "ucitano",
+      izvor,
     },
   });
 

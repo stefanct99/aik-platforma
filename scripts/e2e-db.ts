@@ -586,6 +586,9 @@ async function main() {
           status: (argumenti.status as string) ?? "procitano",
           parsedResult: argumenti.parsedResult as object,
           createdAt: argumenti.createdAt ? new Date(argumenti.createdAt as string) : undefined,
+          // Korak 10e-10: opciono izvor (podrazumevano "aplikacija", isto kao šema) - "mejl" za
+          // e2e/porez-pregled.spec.ts (obaveštenje "Rešenje je stiglo mejlom").
+          izvor: (argumenti.izvor as string) ?? undefined,
         },
       });
       console.log(JSON.stringify({ id: upload.id }));

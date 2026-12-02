@@ -110,5 +110,7 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
   }
 
   revalidatePath("/porez");
-  redirect("/porez");
+  // Korak 10e-11: PRVO rešenje firme vodi na ekran "Sve je podešeno" (PorOk) - isto pravilo kao
+  // /porez/dodaj-resenje (actions.ts), ovde pokriva i "ispravi iznose" posle čitanja i potpuno ručni unos.
+  redirect(rezultat.jePrvoResenje ? "/porez/podeseno" : "/porez");
 }

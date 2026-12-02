@@ -1,0 +1,149 @@
+/* "Sve je podešeno" (Korak 10e-11, okvir "Rešenje sačuvano" desktop / "Telefon: Rešenje sačuvano") -
+   tačne vrednosti iz odobrenog dizajna. Sve boje su POSTOJEĆI tokeni (--color-surface/--color-border za
+   karticu, --color-text-muted za opise, --color-lime-400/--color-forest-900 - sirove paletne vrednosti,
+   NE menjaju se po temi - za krugove), nijedan NOV token nije bio potreban. Dugmad reusuju
+   Button.module.css .primarno/.sekundarno (ista --btn-primary-bg/text i --color-border-input u obe teme),
+   samo manji lokalni override za padding/font (desktop) i širinu/visinu (telefon). */
+.okvir {
+  display: flex;
+  justify-content: center;
+}
+
+.kartica {
+  box-sizing: border-box;
+  width: 640px;
+  max-width: 100%;
+  padding: 40px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.krug {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+}
+
+.zaglavlje {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
+.podnaslov {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 24px 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.stavka {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.stavkaKrug {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+}
+
+.stavkaTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stavkaNaslov {
+  font-size: 1rem;
+  color: var(--color-text);
+}
+
+.stavkaOpis {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.dugmad {
+  display: flex;
+  gap: 12px;
+}
+
+/* Button.module.css klase su pisane za <button> (nema podvlačenja po podrazumevanom ponašanju
+   pregledača) - ovde idu na <a> (next/link). Visina/radijus/boje ostaju iz .dugme/.primarno/.sekundarno
+   (poklapaju se tačno) - samo padding/font su uži nego podrazumevano (zadatak: "padding 0 16px, font
+   0.875rem"), bez prelamanja. */
+.dugme {
+  text-decoration: none;
+  padding: 0 16px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .kartica {
+    width: 100%;
+    padding: 24px;
+    gap: 20px;
+  }
+  .krug {
+    width: 64px;
+    height: 64px;
+  }
+  .naslov {
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+  .lista {
+    gap: 16px;
+    padding: 20px 0;
+  }
+  .stavka {
+    gap: 12px;
+  }
+  .dugmad {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .dugme {
+    width: 100%;
+    min-height: 48px;
+    font-size: 1rem;
+  }
+}

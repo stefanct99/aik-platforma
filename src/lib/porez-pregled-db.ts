@@ -133,3 +133,20 @@ export async function imaMejlObavestenje(userId: string): Promise<boolean> {
   });
   return broj > 0;
 }
+
+// Korak 10e-11: ekran "Sve je podešeno" (/porez/podeseno, PorOk) - server SAM odlučuje da li je ekran
+// dostupan (zadatak: "ne oslanjaj se na parametar u adresi") - PRISTUP je dozvoljen čim firma ima BAR
+// JEDNO potvrđeno rešenje (ne samo "prvi put", da osvežavanje stranice ne izbaci korisnika - to pravilo
+// je samo za ODLUKU gde da se REDIREKTUJE posle čuvanja, resenje-potvrda-db.ts/actions.ts). Prikazuje
+// podatke NAJNOVIJE (po godini) odluke - reusuje getPoreskiPregled iznad (ukupnoMesecno/sledeceUplate),
+// bez dupliranja računanja roka/formata.
+export async function ucitajStanjePodeseno(userId: string, danas: Date): Promise<PoreskiPregled> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  const najnovijaOdluka = await prisma.taxDecision.findFirst({
+    where: { businessId: biznis.id },
+    orderBy: { year: "desc" },
+  });
+  if (!najnovijaOdluka) return null;
+  return getPoreskiPregled(userId, najnovijaOdluka.year, danas);
+}

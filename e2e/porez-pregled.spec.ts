@@ -276,7 +276,11 @@ test.describe("Korak 10e-10: obaveštenje 'Rešenje je stiglo mejlom'", () => {
     await expect(page).toHaveURL(/\/porez\/dodaj-resenje$/);
 
     await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
-    await expect(page).toHaveURL(/\/porez$/);
+    // Korak 10e-11: ovo je PRVO rešenje firme (afterEach iznad briše sve posle svakog testa) - vodi na
+    // "Sve je podešeno". Poenta OVOG testa je da obaveštenje nestane sa /porez, ne redirekt sâm - zato se
+    // ovde eksplicitno ide na /porez.
+    await expect(page).toHaveURL(/\/porez\/podeseno$/);
+    await page.goto("/porez");
     await expect(page.getByText("Rešenje je stiglo mejlom")).toHaveCount(0);
   });
 

@@ -354,7 +354,8 @@ describe("potvrdiProcitanoResenje", () => {
 
     const upload = await napraviUpload(biznis.id, POTPUN_PREGLED);
     const rezultat = await potvrdiProcitanoResenje(korisnik.id, upload.id);
-    expect(rezultat).toEqual({ ok: true, decisionId: staro.id });
+    // Korak 10e-11: NIJE prvo rešenje - "staro" je VEĆ postojalo (ručno uneto) pre ove potvrde.
+    expect(rezultat).toEqual({ ok: true, decisionId: staro.id, jePrvoResenje: false });
 
     // Isti TaxObligation red (isti decisionId+kind -> upsert, ne novi red) - TaxPayment i dalje postoji.
     const placanje = await prisma.taxPayment.findUnique({

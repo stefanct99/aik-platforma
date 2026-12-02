@@ -93,7 +93,7 @@ test("link 'Kako do rešenja' otvara prozor sa uputstvom i zatvara se", async ({
   await expect(dijalog).not.toBeVisible();
 });
 
-test("uspešno čuvanje: redirect na /porez, tačno u bazi, ponovno otvaranje je popunjeno", async ({
+test("uspešno čuvanje: redirect na /porez/podeseno (prvo rešenje), tačno u bazi, ponovno otvaranje je popunjeno", async ({
   page,
 }) => {
   await polje(page, "Porez na prihod od samostalne delatnosti").fill("4950,00");
@@ -102,7 +102,10 @@ test("uspešno čuvanje: redirect na /porez, tačno u bazi, ponovno otvaranje je
   await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
   await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
 
-  await expect(page).toHaveURL(/\/porez$/);
+  // Korak 10e-11: ovo je PRVO ikad sačuvano rešenje za "E2E Probna Firma" u ovom testu (beforeAll briše
+  // sve) - vodi na "Sve je podešeno", ne direktno na /porez (detaljno testirano u
+  // e2e/porez-podeseno.spec.ts; ovde se samo vraćamo na /porez/unos da proverimo da je POPUNJENO).
+  await expect(page).toHaveURL(/\/porez\/podeseno$/);
 
   const godina = new Date().getFullYear();
   const resenje = e2eDb("get-tax-decision", { godina });
@@ -168,7 +171,8 @@ test("čuvanje SA računom primaoca i pozivom na broj - u bazi normalizovano, po
   // bez njih").
 
   await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
-  await expect(page).toHaveURL(/\/porez$/);
+  // Korak 10e-11: prethodni test (gore) briše svoje rešenje na kraju - i ovo je opet PRVO rešenje firme.
+  await expect(page).toHaveURL(/\/porez\/podeseno$/);
 
   const godina = new Date().getFullYear();
   const resenje = e2eDb("get-tax-decision", { godina });

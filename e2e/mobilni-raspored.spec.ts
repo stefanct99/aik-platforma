@@ -161,7 +161,9 @@ test("popunjeno polje na /porez/unos prikazuje zarez kao decimalni separator (i 
   await polje(page, "Zdravstveno osiguranje").fill("5283,59");
   await polje(page, "Osiguranje za slučaj nezaposlenosti").fill("384,73");
   await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
-  await expect(page).toHaveURL(/\/porez$/);
+  // Korak 10e-11: beforeAll briše sve odluke - ovo je PRVO rešenje firme, vodi na "Sve je podešeno".
+  // Poenta OVOG testa je prikaz na /porez/unos posle ponovnog otvaranja, ne redirekt sâm.
+  await expect(page).toHaveURL(/\/porez\/podeseno$/);
 
   await page.goto("/porez/unos");
   await expect(polje(page, "Porez na prihod od samostalne delatnosti")).toHaveValue("4.950,00");

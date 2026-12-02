@@ -41,6 +41,9 @@ async function napraviKorisnikaSaFirmom(nazivFirme: string) {
 const IZNOSI = { porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 };
 
 afterAll(async () => {
+  await prisma.taxDocumentUpload.deleteMany({
+    where: { business: { ownerId: { in: napravljeniKorisnici } } },
+  });
   await prisma.taxDecision.deleteMany({
     where: { business: { ownerId: { in: napravljeniKorisnici } } },
   });
@@ -59,7 +62,7 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
       where: { businessId_year: { businessId: biznis.id, year: 2026 } },
       include: { obligations: true },
     });
-    expect(rezultat).toEqual({ ok: true, decisionId: resenje.id });
+    expect(rezultat).toEqual({ ok: true, decisionId: resenje.id, jePrvoResenje: true });
     expect(resenje.pib).toBeNull();
     expect(resenje.fileName).toBeNull();
     expect(resenje.source).toBe("rucno");
@@ -87,7 +90,8 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
       where: { businessId_year: { businessId: biznis.id, year: 2026 } },
       include: { obligations: true },
     });
-    expect(rezultat).toEqual({ ok: true, decisionId: resenje.id });
+    // Korak 10e-11: NIJE prvo rešenje - firma je VEĆ sačuvala jednom iznad (ovo je ispravka iste godine).
+    expect(rezultat).toEqual({ ok: true, decisionId: resenje.id, jePrvoResenje: false });
     expect(resenje.obligations).toHaveLength(4);
     const poVrsti = Object.fromEntries(resenje.obligations.map((o) => [o.kind, o.monthlyAmount]));
     expect(poVrsti).toEqual(novi);
@@ -109,7 +113,7 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
     const resenjeA = await prisma.taxDecision.findUniqueOrThrow({
       where: { businessId_year: { businessId: a.biznis.id, year: 2026 } },
     });
-    expect(rezultatA).toEqual({ ok: true, decisionId: resenjeA.id });
+    expect(rezultatA).toEqual({ ok: true, decisionId: resenjeA.id, jePrvoResenje: true });
 
     const resenjeB = await prisma.taxDecision.findUniqueOrThrow({
       where: { businessId_year: { businessId: b.biznis.id, year: 2026 } },
@@ -213,5 +217,46 @@ describe("sacuvajRucniUnosPoreza / getTrenutnoResenje (Korak 10b-1)", () => {
 
     const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
     expect(rezultat).toEqual({ ok: false, razlog: "Firma ne postoji." });
+  });
+});
+
+describe("jePrvoResenje (Korak 10e-11)", () => {
+  it("true kad firma nema nijedno ranije potvrđeno rešenje", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Prvo Rešenje Firma 1");
+    const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+    expect(rezultat.ok && rezultat.jePrvoResenje).toBe(true);
+  });
+
+  it("false kad firma već ima potvrđeno rešenje za DRUGU godinu", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Prvo Rešenje Firma 2");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2025, IZNOSI);
+    const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+    expect(rezultat.ok && rezultat.jePrvoResenje).toBe(false);
+  });
+
+  it("rešenje DRUGE firme se ne računa - svaka firma ima sopstveno 'prvo'", async () => {
+    const a = await napraviKorisnikaSaFirmom("Prvo Rešenje Firma A");
+    const b = await napraviKorisnikaSaFirmom("Prvo Rešenje Firma B");
+    await sacuvajRucniUnosPoreza(a.korisnik.id, 2026, IZNOSI);
+    const rezultatB = await sacuvajRucniUnosPoreza(b.korisnik.id, 2026, IZNOSI);
+    expect(rezultatB.ok && rezultatB.jePrvoResenje).toBe(true);
+  });
+
+  it("nepotvrđen upload (status 'procitano', bez TaxDecision) se NE računa kao potvrđeno rešenje", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Prvo Rešenje Firma 3");
+    // Pročitano, ali NIKAD potvrđeno - ne pravi TaxDecision, jePrvoResenje mora i dalje biti true.
+    await prisma.taxDocumentUpload.create({
+      data: {
+        businessId: biznis.id,
+        storageKey: `${randomUUID()}.pdf`,
+        fileName: "nepotvrdjeno.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 10,
+        status: "procitano",
+      },
+    });
+
+    const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+    expect(rezultat.ok && rezultat.jePrvoResenje).toBe(true);
   });
 });

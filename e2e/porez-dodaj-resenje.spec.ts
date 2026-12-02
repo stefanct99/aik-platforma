@@ -280,7 +280,7 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
     e2eDb("delete-tax-decisions");
   });
 
-  test("uspešan tok: potpuno pročitano rešenje - 'Sve je tačno, sačuvaj' čuva i vodi na /porez", async ({
+  test("uspešan tok: potpuno pročitano rešenje - 'Sve je tačno, sačuvaj' čuva i vodi na /porez/podeseno (Korak 10e-11: PRVO rešenje firme)", async ({
     page,
   }) => {
     await page.goto("/porez/dodaj-resenje");
@@ -293,7 +293,10 @@ test.describe("Korak 10e-3: provera i čuvanje pročitanog rešenja", () => {
     await expect(page.getByText("Sve provere prošle")).toBeVisible();
     await expect(page.getByText("22.929,60 din")).toBeVisible(); // Ukupno mesečno
     await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
-    await expect(page).toHaveURL(/\/porez$/);
+    // Korak 10e-11: ovo je PRVO ikad sačuvano rešenje za "E2E Probna Firma" u ovom test-nalogu (probni
+    // nalog je svež, scripts/e2e-seed.ts) - zato vodi na ekran "Sve je podešeno", ne direktno na /porez
+    // (detaljno testirano u e2e/porez-podeseno.spec.ts; ovde samo potvrđujemo da NIJE ostalo na /porez).
+    await expect(page).toHaveURL(/\/porez\/podeseno$/);
 
     const resenje = e2eDb("get-tax-decision", { godina: 2029 });
     expect(resenje.pib).toBe("123456789");
@@ -456,7 +459,9 @@ test.describe("Korak 10e-7c: spajanje dva rešenja otpremljena zasebno", () => {
     await expect(page.getByText("12.311,28 din")).toBeVisible(); // pio - iz DRUGOG uploada
 
     await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
-    await expect(page).toHaveURL(/\/porez$/);
+    // Korak 10e-11: PRVO rešenje firme u OVOM describe bloku (prethodni blok, "Korak 10e-3", svoje
+    // rešenje briše u afterAll) - vodi na "Sve je podešeno", ne direktno na /porez.
+    await expect(page).toHaveURL(/\/porez\/podeseno$/);
 
     const resenje = e2eDb("get-tax-decision", { godina: 2026 });
     const poVrsti = Object.fromEntries(
@@ -595,7 +600,9 @@ test.describe("Korak 10e-7d: fali jedno od dva rešenja", () => {
     await expect(page.getByText("slika-resenja.png")).toBeVisible();
 
     await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
-    await expect(page).toHaveURL(/\/porez$/);
+    // Korak 10e-11: PRVO rešenje firme u OVOM describe bloku (prethodni blok svoje briše u afterAll) -
+    // vodi na "Sve je podešeno", ne direktno na /porez.
+    await expect(page).toHaveURL(/\/porez\/podeseno$/);
 
     const resenje = e2eDb("get-tax-decision", { godina: 2026 });
     const poVrsti = Object.fromEntries(
@@ -837,7 +844,11 @@ test.describe("Korak 10e-8: čuvanje originala i kartica Rešenje sa dva dokumen
     await expect(page.getByRole("button", { name: "Sve je tačno, sačuvaj" })).toBeVisible();
 
     await page.getByRole("button", { name: "Sve je tačno, sačuvaj" }).click();
-    await expect(page).toHaveURL(/\/porez$/);
+    // Korak 10e-11: PRVO rešenje firme u OVOM describe bloku (prethodni blok svoje briše u afterAll) -
+    // vodi na "Sve je podešeno" umesto direktno na /porez. Poenta OVOG testa je kartica Rešenje na
+    // /porez (ne redirekt sâm) - zato se ovde eksplicitno ide na /porez, da ostatak testa ostane isti.
+    await expect(page).toHaveURL(/\/porez\/podeseno$/);
+    await page.goto("/porez");
 
     // Redosled: porez (Resenje.pdf) PA doprinosi (slika-resenja.png) - zadatak tačka 3, bez obzira na to
     // koji je otpremljen/potvrđen posle (ovde je to doprinosi).

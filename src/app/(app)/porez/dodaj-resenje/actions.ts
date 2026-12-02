@@ -40,7 +40,9 @@ export async function potvrdiResenjeAction(uploadId: string): Promise<PotvrdiRez
   const rezultat = await potvrdiProcitanoResenje(korisnik.id, uploadId);
   if (rezultat.ok) {
     revalidatePath("/porez");
-    redirect("/porez");
+    // Korak 10e-11: PRVO rešenje firme (nijedno pre ovog) vodi na ekran "Sve je podešeno" (PorOk) umesto
+    // direktno na /porez - svako naredno čuvanje (nova godina, ispravka) ide kao do sada.
+    redirect(rezultat.jePrvoResenje ? "/porez/podeseno" : "/porez");
   }
   return rezultat;
 }

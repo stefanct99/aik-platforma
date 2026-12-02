@@ -7,7 +7,7 @@ import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
 import { fileStorage } from "./file-storage";
 import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
-import { getPoreskiPregled, imaMejlObavestenje } from "./porez-pregled-db";
+import { getPoreskiPregled, imaMejlObavestenje, ucitajStanjePodeseno } from "./porez-pregled-db";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -189,5 +189,49 @@ describe("imaMejlObavestenje (Korak 10e-10)", () => {
     await napraviUpload(b.biznis.id, { izvor: "mejl", status: "procitano" });
     expect(await imaMejlObavestenje(a.korisnik.id)).toBe(false);
     expect(await imaMejlObavestenje(b.korisnik.id)).toBe(true);
+  });
+});
+
+describe("ucitajStanjePodeseno (Korak 10e-11, zaštita rute /porez/podeseno)", () => {
+  it("vraća null kad firma nema nijedno potvrđeno rešenje - ruta preusmerava na /porez", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Podeseno Firma 1");
+    expect(await ucitajStanjePodeseno(korisnik.id, new Date("2026-01-15"))).toBeNull();
+  });
+
+  it("vraća pregled kad firma ima potvrđeno rešenje - tačan iznos i prvi rok", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Podeseno Firma 2");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+
+    const pregled = await ucitajStanjePodeseno(korisnik.id, new Date("2026-01-15"));
+    expect(pregled?.godina).toBe(2026);
+    expect(pregled?.ukupnoMesecno).toBe(
+      IZNOSI.porez + IZNOSI.pio + IZNOSI.zdravstveno + IZNOSI.nezaposlenost,
+    );
+    expect(pregled?.sledeceUplate.length).toBeGreaterThan(0);
+  });
+
+  it("ostaje dostupna i posle 'prvog puta' (osvežavanje stranice) - ne gleda da li je OVO bilo prvo", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Podeseno Firma 3");
+    // Dve odluke (2025 pa 2026) - druga definitivno NIJE "prvo rešenje" (jePrvoResenje:false), ali ruta
+    // i dalje mora da prikaže ekran ako se na njega ponovo navigira (zadatak: "osveženje je u redu").
+    await sacuvajRucniUnosPoreza(korisnik.id, 2025, IZNOSI);
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+
+    const pregled = await ucitajStanjePodeseno(korisnik.id, new Date("2026-01-15"));
+    expect(pregled).not.toBeNull();
+  });
+
+  it("koristi NAJNOVIJU (po godini) odluku kad firma ima više", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Podeseno Firma 4");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2025, IZNOSI);
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, {
+      porez: 1,
+      pio: 1,
+      zdravstveno: 1,
+      nezaposlenost: 1,
+    });
+
+    const pregled = await ucitajStanjePodeseno(korisnik.id, new Date("2026-01-15"));
+    expect(pregled?.godina).toBe(2026);
   });
 });

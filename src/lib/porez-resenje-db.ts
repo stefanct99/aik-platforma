@@ -50,7 +50,12 @@ export async function getTrenutnoResenje(
 
 // Korak 10e-8: decisionId na uspehu - potreban pozivaocima (resenje-potvrda-db.ts) da POVEŽU potvrđene
 // uploade (originalne fajlove) sa OVOM odlukom, umesto da ih brišu.
-export type SacuvajRucniUnosRezultat = { ok: true; decisionId: string } | { ok: false; razlog: string };
+// Korak 10e-11: jePrvoResenje - true SAMO kad firma PRE ovog čuvanja nije imala NIJEDNO potvrđeno rešenje
+// (nijedan TaxDecision red, ni za jednu godinu) - koriste ga pozivaoci (actions.ts u dodaj-resenje/unos)
+// da odluče da li da redirektuju na /porez/podeseno (PorOk) umesto na /porez.
+export type SacuvajRucniUnosRezultat =
+  | { ok: true; decisionId: string; jePrvoResenje: boolean }
+  | { ok: false; razlog: string };
 
 // Poreklo rešenja (Korak 10e-3) - IZOSTAVLJENO (podrazumevano): pib/fileName null, source "rucno", isto
 // ponašanje kao pre ovog koraka (NIJEDAN postojeći pozivalac/test se ne menja). Prosleđeno (potvrda
@@ -72,6 +77,10 @@ export async function sacuvajRucniUnosPoreza(
 ): Promise<SacuvajRucniUnosRezultat> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
+
+  // Korak 10e-11: snimak PRE upisa - mora se izmeriti pre upsert-a ispod (posle njega bi SVAKO čuvanje,
+  // uključujući ispravku iste godine, izgledalo kao "firma ima rešenje").
+  const brojPostojecihPre = await prisma.taxDecision.count({ where: { businessId: biznis.id } });
 
   const decisionId = await prisma.$transaction(async (tx) => {
     const resenje = await tx.taxDecision.upsert({
@@ -99,5 +108,5 @@ export async function sacuvajRucniUnosPoreza(
     return resenje.id;
   });
 
-  return { ok: true, decisionId };
+  return { ok: true, decisionId, jePrvoResenje: brojPostojecihPre === 0 };
 }

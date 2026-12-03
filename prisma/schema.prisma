@@ -150,6 +150,7 @@ model Business {
   taxDecisions       TaxDecision[]
   taxPayments        TaxPayment[]
   taxDocumentUploads TaxDocumentUpload[]
+  notifications      Notification[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -214,6 +215,42 @@ model NotificationSettings {
   updatedAt DateTime @updatedAt
 
   @@map("notification_settings")
+}
+
+// Obaveštenje u zvoncu (Korak 10e-13, spec 5.4/8.10) - MEJL/PUSH NISU ovde (ti idu preko
+// NotificationSettings/budućeg slanja, ovaj model je samo za aplikaciju). "tip" je opšt za buduće vrste
+// (uplata, mejl banke...) - za sada samo "rok_poreza". "vrstaPodsetnika" razlikuje VARIJANTU unutar tog
+// tipa (spec 7.11/Kl7, 8.10: "7 dana ranije", "3 dana ranije", "na dan roka") - jedinstvenost
+// (businessId, obavezaKljuc, vrstaPodsetnika) sprečava da ISTI podsetnik za ISTU obavezu nastane dvaput
+// (idempotentnost, zadatak). "obavezaKljuc" je OPISNA veza na obavezu, ne FK - značenje zavisi od tipa;
+// za "rok_poreza" je to kljucMeseca ("YYYY-MM", isti format kao SledecaUplata.kljucMeseca,
+// porez-pregled-db.ts) meseca ZA KOJI akontacija dospeva. Nije FK na TaxObligation jer JEDAN podsetnik
+// pokriva SVE četiri stavke meseca (porez/pio/zdravstveno/nezaposlenost) odjednom, kao i kartica
+// "Sledeća uplata" - nema jednog reda koji predstavlja "obavezu meseca" u celini.
+// akcijaNaziv/akcijaAdresa su OPCIONI (buduće vrste obaveštenja mogu biti bez dugmeta) - da li se dugme
+// STVARNO prikazuje (npr. "Plati" nestaje kad je obaveza već plaćena) se NE čuva ovde nego računa pri
+// čitanju (src/lib/obavestenja-db.ts), da ne zastari ako se obaveza plati posle nastanka obaveštenja.
+model Notification {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  tip  String // "rok_poreza" (budući: "uplata", "mejl_banke"...)
+  naslov String
+  tekst  String
+
+  vremeNastanka DateTime @default(now())
+  procitano     Boolean  @default(false)
+
+  akcijaNaziv  String?
+  akcijaAdresa String?
+
+  obavezaKljuc    String
+  vrstaPodsetnika String // "sedam_dana" | "tri_dana" | "na_dan" (za tip "rok_poreza")
+
+  @@unique([businessId, obavezaKljuc, vrstaPodsetnika])
+  @@index([businessId, procitano])
+  @@map("notification")
 }
 
 // Klijent (Korak 8a, spec 3.3, 7.6). "Tip (domaći dinarski ili inostrani)" iz specifikacije je IZVEDENO

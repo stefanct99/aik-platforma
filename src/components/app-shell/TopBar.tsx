@@ -1,15 +1,24 @@
 // Gornja traka (spec 5.2, 5.3): na desktopu pretraga + prekidač teme + zvonce + "Nova faktura", na
-// telefonu znak + zvonce + avatar. Pretraga i zvonce su u frejmu, ali bez prave logike (nema pretrage ni
-// obaveštenja), zato su onemogućeni i bez izmišljenog sadržaja (npr. bez lažne tačkice "ima novo").
+// telefonu znak + zvonce + avatar. Pretraga je u frejmu, ali bez prave logike (nema pretrage), zato je
+// onemogućena, bez izmišljenog sadržaja. Zvonce (Korak 10e-13) ima stvarnu logiku (Zvonce.tsx).
 
 import Link from "next/link";
 import { Wordmark } from "@/components/ui/Wordmark";
-import { IkonaPlus, IkonaPretraga, IkonaZvonce } from "@/components/ui/icons";
+import { IkonaPlus, IkonaPretraga } from "@/components/ui/icons";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { TopBarTemaPrekidac } from "./TopBarTemaPrekidac";
+import { Zvonce, type ObavestenjeZaPrikaz } from "./Zvonce";
 import styles from "./TopBar.module.css";
 
-export function TopBar({ inicijal }: { inicijal: string }) {
+export function TopBar({
+  inicijal,
+  obavestenja,
+  imaNeprocitanih,
+}: {
+  inicijal: string;
+  obavestenja: ObavestenjeZaPrikaz[];
+  imaNeprocitanih: boolean;
+}) {
   return (
     <div className={styles.traka}>
       <div className={styles.mobilnoLevo}>
@@ -27,15 +36,7 @@ export function TopBar({ inicijal }: { inicijal: string }) {
         <div className={styles.temaDesktop}>
           <TopBarTemaPrekidac />
         </div>
-        <button
-          type="button"
-          className={styles.zvonce}
-          disabled
-          aria-label="Obaveštenja (dolazi uskoro)"
-          title="Obaveštenja dolaze uskoro"
-        >
-          <IkonaZvonce size={20} />
-        </button>
+        <Zvonce obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
         <Link href="/podesavanja" className={styles.avatarMobilni} aria-label="Podešavanja i profil">
           {inicijal}
         </Link>

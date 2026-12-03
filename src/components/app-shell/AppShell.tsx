@@ -12,17 +12,22 @@ import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { BottomNav } from "./BottomNav";
 import { TemaProvider } from "./TemaContext";
+import type { ObavestenjeZaPrikaz } from "./Zvonce";
 import styles from "./AppShell.module.css";
 
 export function AppShell({
   ime,
   firma,
   tema,
+  obavestenja,
+  imaNeprocitanih,
   children,
 }: {
   ime: string;
   firma: string;
   tema: Tema;
+  obavestenja: ObavestenjeZaPrikaz[];
+  imaNeprocitanih: boolean;
   children: ReactNode;
 }) {
   const inicijal = (ime.trim().charAt(0) || "?").toUpperCase();
@@ -32,7 +37,7 @@ export function AppShell({
       <TemaProvider initialTema={tema}>
         <Sidebar ime={ime} firma={firma} inicijal={inicijal} />
         <div className={styles.sadrzaj}>
-          <TopBar inicijal={inicijal} />
+          <TopBar inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
           <main className={styles.glavni}>{children}</main>
         </div>
         <BottomNav ime={ime} firma={firma} inicijal={inicijal} />

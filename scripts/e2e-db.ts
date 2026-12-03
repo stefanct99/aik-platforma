@@ -648,6 +648,34 @@ async function main() {
       console.log(JSON.stringify({ id: upload.id }));
       break;
     }
+    case "create-notification-rok-poreza": {
+      // Zvonce (Korak 10e-13, e2e/zvonce.spec.ts) - poziva STVARNU generator funkciju (ne rekonstruiše
+      // njenu logiku ovde), sa "danas" = tačan rok rešenja napravljenog za "E2E Probna Firma"
+      // (create-tax-decision/create-tax-decision-za-firmu u istom testu) - "sledeca uplata" (prvi
+      // neplaćen mesec) tad UVEK pogađa baš taj mesec, nezavisno od stvarnog kalendarskog datuma kad se
+      // paket pokreće (isti princip kao "GODINA = new Date().getFullYear()" u ostalim e2e testovima, ali
+      // bez zavisnosti od toga da rok PADA na stvaran "danas").
+      const { azurirajPodsetnikeZaKorisnika } = await import("../src/lib/obavestenja-db");
+      const { rokPoreza } = await import("../src/lib/porez-rokovi");
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+        include: { owner: true },
+      });
+      const godina = argumenti.godina as number;
+      const mesec = argumenti.mesec as number;
+      const rok = rokPoreza(`${godina}-${String(mesec).padStart(2, "0")}`);
+      await azurirajPodsetnikeZaKorisnika(biznis.ownerId, rok);
+      console.log(JSON.stringify({ rok: rok.toISOString() }));
+      break;
+    }
+    case "delete-notifications": {
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      await prisma.notification.deleteMany({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "get-e2e-firma-inbound": {
       // Korak 10e-9 (e2e/prijem-mejla.spec.ts) - adresa za prijem i mejl vlasnika "E2E Probna Firma",
       // da test sâm sastavi "to"/"from" bez hardkodovanja (isti princip kao ostale e2e-db komande).

@@ -59,6 +59,14 @@
   /* Senke */
   --shadow-card: 0 1px 2px rgba(15, 42, 34, 0.06), 0 8px 24px rgba(15, 42, 34, 0.06);
   --shadow-overlay: 0 24px 64px rgba(15, 42, 34, 0.22);
+  /* Zvonce (Korak 10e-13): senke iz zadatka, drugačije vrednosti od --shadow-overlay iznad (spread
+     -20px), isti iznos za obe teme. */
+  --shadow-zvonce-panel: 0 24px 60px -20px rgba(15, 42, 34, 0.35);
+  --shadow-zvonce-sheet: 0 -20px 60px -20px rgba(15, 42, 34, 0.4);
+
+  /* Zvonce (Korak 10e-13): tačka nepročitanog, ista nijansa u obe teme (zadatak navodi samo jednu
+     vrednost). */
+  --color-notifikacija-tacka: #7bb82d;
 
   /* Raspored (Korak 4b: 260px po frejmovima Poc1/Pd0/Pd1, ne 264px kao u Koraku 4) */
   --sidebar-width: 260px;

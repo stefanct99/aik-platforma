@@ -7,6 +7,8 @@ import { jeDozvoljenaAdminPrijava } from "@/lib/admin-dev-gate";
 import { trebaPreusmeravanjeNaOnboarding } from "@/lib/onboarding-guard";
 import { getBusinessForUser } from "@/lib/business";
 import { isValidTema } from "@/lib/theme";
+import { ucitajObavestenjaZaZvonce } from "@/lib/obavestenja-db";
+import { formatRelativnoVreme } from "@/lib/obavestenja-vreme";
 import { AppShell } from "@/components/app-shell/AppShell";
 
 // Zavisi od sesije (headers()), ne može da se unapred generiše statički.
@@ -28,12 +30,29 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   }
 
   const tema = session!.user.theme;
+  // Korak 10e-13: podsetnici za rok poreza se (iz)generišu i učitavaju OVDE, jednom po zahtevu (zadatak:
+  // "pozivaj je kad korisnik otvori aplikaciju... bez usporavanja stranice") - isti nivo kao
+  // getBusinessForUser iznad, deli se kroz ceo okvir (zvonce je u TopBar-u, prikazuje se na svakom
+  // ekranu). Relativno vreme se računa OVDE (server, "danas" je trenutak zahteva), ne u klijentskoj
+  // komponenti - isti princip kao ostatak aplikacije (datumi/rokovi se računaju na serveru).
+  const danas = new Date();
+  const { obavestenja, imaNeprocitanih } = await ucitajObavestenjaZaZvonce(session!.user.id, danas);
+  const obavestenjaZaPrikaz = obavestenja.map((o) => ({
+    id: o.id,
+    naslov: o.naslov,
+    tekst: o.tekst,
+    vreme: formatRelativnoVreme(o.vreme, danas),
+    procitano: o.procitano,
+    akcija: o.akcija,
+  }));
 
   return (
     <AppShell
       ime={session!.user.name || "Korisnik"}
       firma={biznis!.name}
       tema={isValidTema(tema) ? tema : "sistem"}
+      obavestenja={obavestenjaZaPrikaz}
+      imaNeprocitanih={imaNeprocitanih}
     >
       {children}
     </AppShell>

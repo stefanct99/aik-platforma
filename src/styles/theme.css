@@ -83,6 +83,13 @@
   --color-mejl-obavestenje-ikona-bg: #0f2a22;
   --color-mejl-obavestenje-ikona-ink: #ffffff;
 
+  /* Zvonce (Korak 10e-13): krug ikone za podsetnik "rok_poreza" u panelu obaveštenja. */
+  --color-podsetnik-ikona-bg: #fff4db;
+  --color-podsetnik-ikona-ink: #8a5a00;
+  /* Link "Označi sve kao pročitano"/"Podešavanja obaveštenja" (zadatak: #0F2A22/#F1F3EF) - poklapa se sa
+     mark-bg/text ove teme, ali NIJE isti token u obe teme (vidi tamni blok), zato sopstveni token. */
+  --color-zvonce-link: var(--color-mark-bg);
+
   /* Korak 10e-12 (PorNov) - poređenje starih/novih iznosa: značka "veći"/bg i "manji" tekst se poklapaju
      sa postojećim tokenima (badge-warning-bg, icon-chip-bg - videti izveštaj), ova četiri su genuinski
      nova (nigde drugde ista tačna vrednost). */
@@ -156,6 +163,10 @@
   --color-razlika-manja-text: var(--color-lime-400);
   --color-razlika-ista-bg: rgba(255, 255, 255, 0.08);
   --color-razlika-negativna-text: var(--color-lime-400);
+
+  --color-podsetnik-ikona-bg: rgba(255, 190, 70, 0.16);
+  --color-podsetnik-ikona-ink: #f2c46b;
+  --color-zvonce-link: var(--color-text);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -223,6 +234,10 @@
     --color-razlika-manja-text: var(--color-lime-400);
     --color-razlika-ista-bg: rgba(255, 255, 255, 0.08);
     --color-razlika-negativna-text: var(--color-lime-400);
+
+    --color-podsetnik-ikona-bg: rgba(255, 190, 70, 0.16);
+    --color-podsetnik-ikona-ink: #f2c46b;
+    --color-zvonce-link: var(--color-text);
   }
 }
 

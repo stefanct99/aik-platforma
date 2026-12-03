@@ -25,6 +25,7 @@ const PROCITANO: RezultatOtpremanjaICitanja = {
   },
   svePotpuno: true,
   vecPostojiZaGodinu: false,
+  jeNovijaGodina: false,
 };
 
 describe("ishodDrugogOtpremanja", () => {

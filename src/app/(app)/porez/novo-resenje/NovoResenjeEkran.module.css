@@ -1,0 +1,437 @@
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.putanja {
+  display: flex;
+}
+
+.nazadTelefon {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+.strelicaNazad {
+  transform: rotate(180deg);
+}
+
+.zaglavlje {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
+.podnaslov {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  max-width: 640px;
+}
+.podnaslovTelefon {
+  display: none;
+}
+.podnaslovDesktop {
+  display: block;
+}
+
+.kolone {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.kartica {
+  flex: 1.7;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 28px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.karticaDesna {
+  flex: 1;
+  gap: 20px;
+}
+
+.karticaZaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.karticaNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+/* Značka "veći"/"manji"/"isti" - bg "veći"/tekst "manji" se poklapaju sa postojećim tokenima
+   (badge-warning-bg, icon-chip-bg); ostalo su nova 4 tokena (theme.css, Korak 10e-12). */
+.znacka {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.znackaVeca {
+  background: var(--color-badge-warning-bg);
+  color: var(--color-razlika-veca-text);
+}
+.znackaManja {
+  background: var(--color-icon-chip-bg);
+  color: var(--color-razlika-manja-text);
+}
+.znackaIsta {
+  background: var(--color-razlika-ista-bg);
+  color: var(--color-text-muted);
+}
+
+/* ===== Tabela (desktop/tablet) ===== */
+/* Popravka (širine 800-1100px): kolone su ranije bile RAČUNATE PO REDU (svaki .tabelaRed sopstveni
+   grid), pa su se nazivi prelamali u 2-3 reda kad red ne bi stao u 1.6fr udeo - a budući da je svaki red
+   SVOJ grid, kolone bi se i razjednačile (prva kolona šira u jednom redu, uža u drugom). Ispravka: ceo
+   .tabela je JEDAN grid (grid-template-columns ovde), svaki red (zaglavlje/stavka/ukupno) koristi
+   "grid-template-columns: subgrid" - iste kolone u celoj tabeli, širina "Do sada"/"Novo"/"Razlika" prati
+   NAJŠIRI sadržaj (max-content, iz BILO KOG reda), ne proizvoljan razlomak. */
+.tabela {
+  display: grid;
+  grid-template-columns: 1fr max-content max-content max-content;
+  column-gap: 16px;
+}
+.tabelaZaglavlje {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding-bottom: 12px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.tabelaRed {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 1rem;
+  color: var(--color-text);
+}
+/* Naziv uplate (prva kolona) - NIKAD se ne prelama (zadatak), kolona raste da ga primi dok ima mesta;
+   ispod izmerene širine (media query na kraju fajla) kartice se slažu jedna ispod druge pre nego što bi
+   došlo do preklapanja/skrola. */
+.naziv {
+  white-space: nowrap;
+}
+.desno {
+  text-align: right;
+  white-space: nowrap;
+}
+.staroPolje {
+  color: var(--color-text-muted);
+}
+.razlikaPozitivna {
+  color: var(--color-razlika-veca-text);
+}
+.razlikaNegativna {
+  color: var(--color-razlika-negativna-text);
+}
+.razlikaNula {
+  color: var(--color-text-muted);
+}
+
+/* "Ukupno mesečno" (desktop) - ISTI recept kao PorezPregled.module.css .ukupnoKartica (dijagonalne
+   linije + lime sjaj), ovde preko iste grid-template kao ostatak tabele da kolone ostanu poravnate. */
+.ukupnoKartica {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  margin-top: 4px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 1rem;
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #163d31 0%, #0f2a22 80%);
+}
+:global(.appShell[data-theme="tamni"]) .ukupnoKartica {
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ukupnoKartica {
+    background:
+      linear-gradient(
+        115deg,
+        transparent 0 46%,
+        rgba(255, 255, 255, 0.05) 46% 49%,
+        transparent 49% 55%,
+        rgba(255, 255, 255, 0.04) 55% 57%,
+        transparent 57% 63%,
+        rgba(255, 255, 255, 0.035) 63% 64%,
+        transparent 64%
+      ),
+      radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+      linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+  }
+}
+.ukupnoStaro {
+  color: #c9d6cf;
+}
+.ukupnoRazlika {
+  color: var(--color-lime-400);
+}
+
+/* ===== Tabela (telefon) ===== */
+.tabelaTelefon {
+  display: none;
+  flex-direction: column;
+}
+.redTelefon {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 1rem;
+  color: var(--color-text);
+}
+.redTelefonIznosi {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.strelicaReda {
+  color: var(--color-text-muted);
+  flex: none;
+}
+.razlikaTelefon {
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
+/* "Ukupno" (telefon) - svetla tema PUNA boja #0F2A22 (bez gradijenta), tamna koristi POSTOJEĆI recept
+   (isti kao PorezPregled.module.css mobilni blok, Korak 10b-2) - frejm "Telefon: Novo rešenje" to tako
+   pokazuje, nije pojednostavljena odluka. */
+.ukupnoTelefon {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 16px;
+  border-radius: 12px;
+  color: #fff;
+  background: var(--color-forest-900);
+}
+:global(.appShell[data-theme="tamni"]) .ukupnoTelefon {
+  background: linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ukupnoTelefon {
+    background: linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+  }
+}
+.ukupnoTelefonLabela {
+  font-size: 0.875rem;
+  color: #c9d6cf;
+}
+.ukupnoTelefonRed {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.ukupnoTelefonIznos {
+  font-size: 1.25rem;
+  letter-spacing: -0.02em;
+}
+.ukupnoTelefonRazlika {
+  font-size: 0.875rem;
+  color: var(--color-lime-400);
+}
+.ukupnoTelefonStaro {
+  font-size: 0.875rem;
+  color: #c9d6cf;
+}
+
+/* ===== Desna kartica - "Šta se desi kad primeniš" ===== */
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.stavkaRed {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.stavkaBedz {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--color-icon-chip-bg);
+  color: #0f2a22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+}
+:global(.appShell[data-theme="tamni"]) .stavkaBedz {
+  color: #f1f3ef;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .stavkaBedz {
+    color: #f1f3ef;
+  }
+}
+.stavkaTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+  font-size: 1rem;
+  color: var(--color-text);
+}
+.stavkaOpis {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.dugmad {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+}
+.dugme {
+  height: 44px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-align: center;
+  text-decoration: none;
+}
+.greska {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--color-badge-danger-text);
+}
+
+/* Tablet/uži desktop (popravka): ispod 919px (izmereno - širina na kojoj najduži naziv, "Porez na
+   prihod od samostalne delatnosti", prestaje da stane u jedan red pored desne kartice bez horizontalnog
+   skrola stranice) se dve kartice slažu jedna ispod druge, PREKO CELE ŠIRINE - isto kao na telefonu, ali
+   tabela OSTAJE desktop verzija (.tabela/subgrid), ne telefonska (ta se menja tek ispod 767px, blok
+   ispod). Iznad 919px ostaje raspored iz okvira (leva 1.7, desna 1, gap 24px) - nepromenjeno. */
+@media (max-width: 919px) {
+  .kolone {
+    flex-direction: column;
+  }
+  .kartica {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
+}
+
+/* Telefon (širina do 767px, isti prelom kao ostatak taba Porez) */
+@media (max-width: 767px) {
+  .putanja {
+    display: none;
+  }
+  .nazadTelefon {
+    display: flex;
+  }
+  .podnaslovDesktop {
+    display: none;
+  }
+  .podnaslovTelefon {
+    display: block;
+  }
+  .tabela {
+    display: none;
+  }
+  .tabelaTelefon {
+    display: flex;
+  }
+
+  .naslov {
+    font-size: 1.5rem;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+  }
+
+  .kolone {
+    flex-direction: column;
+    gap: 24px;
+  }
+  .kartica {
+    flex: none;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 16px;
+    gap: 12px;
+  }
+  .karticaDesna {
+    padding: 20px;
+    gap: 16px;
+  }
+  .lista {
+    gap: 12px;
+  }
+
+  .dugme {
+    width: 100%;
+    height: 48px;
+    font-size: 1rem;
+  }
+}

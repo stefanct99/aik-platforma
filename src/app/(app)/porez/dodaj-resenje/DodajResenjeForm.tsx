@@ -66,6 +66,7 @@ export type Pregled = {
   parsedResult: ProcitanoResenje;
   svePotpuno: boolean;
   vecPostojiZaGodinu: boolean;
+  jeNovijaGodina: boolean;
 };
 
 type Stanje =
@@ -436,6 +437,7 @@ function EkranProvere({
         parsedResult: ishod.procitano.parsedResult,
         svePotpuno: ishod.procitano.svePotpuno,
         vecPostojiZaGodinu: ishod.procitano.vecPostojiZaGodinu,
+        jeNovijaGodina: ishod.procitano.jeNovijaGodina,
       });
     }
   }
@@ -528,9 +530,21 @@ function EkranProvere({
 
           <div className={styles.dugmadPregled}>
             {pregled.svePotpuno ? (
-              <Button type="button" varijanta="primarno" disabled={uToku} onClick={() => void potvrdi()}>
-                {uToku ? "Čuvam..." : "Sve je tačno, sačuvaj"}
-              </Button>
+              // Korak 10e-12 (PorNov): godina NOVIJA od najnovije sačuvane NE čuva direktno - prvo ide
+              // ekran poređenja (zaštita rute ponovo proverava isto, server se nikad ne oslanja na ovaj
+              // klijentski izbor). Isti upload, samo druga ruta - server ga PONOVO pronalazi/validira tamo.
+              pregled.jeNovijaGodina ? (
+                <Link
+                  href={`/porez/novo-resenje?uploadId=${encodeURIComponent(pregled.uploadId)}`}
+                  className={dugmeLinkKlase("primarno")}
+                >
+                  Sve je tačno, sačuvaj
+                </Link>
+              ) : (
+                <Button type="button" varijanta="primarno" disabled={uToku} onClick={() => void potvrdi()}>
+                  {uToku ? "Čuvam..." : "Sve je tačno, sačuvaj"}
+                </Button>
+              )
             ) : (
               grupa && (
                 // Korak 10e-7f, zadatak tačka 3: SAMO otvara izbor fajla (isti input kao zona u levoj
@@ -646,6 +660,7 @@ export function DodajResenjeForm({
           parsedResult: rezultat.parsedResult,
           svePotpuno: rezultat.svePotpuno,
           vecPostojiZaGodinu: rezultat.vecPostojiZaGodinu,
+          jeNovijaGodina: rezultat.jeNovijaGodina,
         },
       });
     } else if (rezultat.tip === "pogresna_firma") {

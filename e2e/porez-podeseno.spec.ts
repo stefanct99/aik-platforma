@@ -110,6 +110,13 @@ test("drugo rešenje (nova godina) NE vodi na /porez/podeseno", async ({ page })
   await popuniRucniUnos(page);
   await page.getByRole("button", { name: "Sačuvaj iznose" }).click();
 
+  // Korak 10e-12 (PorNov): tekuća godina je NOVIJA od najnovije sačuvane (GODINA - 1) - prvo ide ekran
+  // poređenja, ne direktno čuvanje (detaljno testirano u e2e/porez-novo-resenje.spec.ts; ovde se samo
+  // potvrđuje da "Primeni nove iznose" vodi na /porez, NE na /porez/podeseno - PorOk je SAMO za prvo
+  // ikad sačuvano rešenje firme, a ovde već postoji jedno za GODINA - 1).
+  await expect(page).toHaveURL(/\/porez\/novo-resenje$/);
+  await page.getByRole("button", { name: "Primeni nove iznose" }).click();
+
   await expect(page).toHaveURL(/\/porez$/);
 });
 

@@ -4,19 +4,12 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
-import { parsirajIznosRucnogUnosa, STAVKE_RESENJA } from "@/lib/porez-resenje";
-import { sacuvajRucniUnosPoreza, type IznosiPoVrsti, type KontaktPoVrsti } from "@/lib/porez-resenje-db";
-import { validirajPozivNaBroj, validirajRacunPrimaoca } from "@/lib/racun-primaoca";
+import { STAVKE_RESENJA } from "@/lib/porez-resenje";
+import { najnovijaGodinaZaKorisnika, sacuvajRucniUnosPoreza } from "@/lib/porez-resenje-db";
+import { jePrikaziPorNov } from "@/lib/porez-novo-resenje";
+import { sacuvajNacrtNovogResenja } from "@/lib/porez-novo-resenje-db";
+import { imePoljaRacuna, imePoljaPoziva, validirajUnosIznosa } from "@/lib/porez-unos-validacija";
 import { nadjiSpojenoZaUpload, zatvoriSpojenoPoCuvanju } from "@/lib/resenje-potvrda-db";
-
-// Korak 10c-1: nazivi polja u formi za račun primaoca/poziv na broj - "<vrsta>_racun"/"<vrsta>_poziv",
-// pored postojećeg "<vrsta>" za iznos.
-function imePoljaRacuna(vrsta: string) {
-  return `${vrsta}_racun`;
-}
-function imePoljaPoziva(vrsta: string) {
-  return `${vrsta}_poziv`;
-}
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -38,43 +31,19 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
   const korisnik = await trenutniKorisnik();
 
   const values: Record<string, string> = {};
-  const greske: Record<string, string> = {};
-  const iznosi = {} as IznosiPoVrsti;
-  const kontakt = {} as KontaktPoVrsti;
-
   for (const stavka of STAVKE_RESENJA) {
-    const sirovo = String(formData.get(stavka.vrsta) ?? "");
-    values[stavka.vrsta] = sirovo;
-    const rezultat = parsirajIznosRucnogUnosa(sirovo);
-    if (!rezultat.ok) {
-      greske[stavka.vrsta] = rezultat.greska;
-    } else {
-      iznosi[stavka.vrsta] = rezultat.iznosPara;
-    }
-
-    const sirovRacun = String(formData.get(imePoljaRacuna(stavka.vrsta)) ?? "");
-    values[imePoljaRacuna(stavka.vrsta)] = sirovRacun;
-    const racunRezultat = validirajRacunPrimaoca(sirovRacun);
-    if (!racunRezultat.ok) {
-      greske[imePoljaRacuna(stavka.vrsta)] = racunRezultat.greska;
-    }
-
-    const sirovPoziv = String(formData.get(imePoljaPoziva(stavka.vrsta)) ?? "");
-    values[imePoljaPoziva(stavka.vrsta)] = sirovPoziv;
-    const pozivRezultat = validirajPozivNaBroj(sirovPoziv);
-    if (!pozivRezultat.ok) {
-      greske[imePoljaPoziva(stavka.vrsta)] = pozivRezultat.greska;
-    }
-
-    kontakt[stavka.vrsta] = {
-      racun: racunRezultat.ok ? racunRezultat.cifre || null : null,
-      poziv: pozivRezultat.ok ? pozivRezultat.vrednost || null : null,
-    };
+    values[stavka.vrsta] = String(formData.get(stavka.vrsta) ?? "");
+    values[imePoljaRacuna(stavka.vrsta)] = String(formData.get(imePoljaRacuna(stavka.vrsta)) ?? "");
+    values[imePoljaPoziva(stavka.vrsta)] = String(formData.get(imePoljaPoziva(stavka.vrsta)) ?? "");
   }
 
-  if (Object.keys(greske).length > 0) {
-    return { greske, values };
+  // Korak 10e-12: ista validacija je sada deljena sa "Primeni nove iznose" (PorNov, nacrt iz kolačića) -
+  // videti porez-unos-validacija.ts.
+  const validacija = validirajUnosIznosa(values);
+  if (!validacija.ok) {
+    return { greske: validacija.greske, values };
   }
+  const { iznosi, kontakt } = validacija;
 
   // Korak 10e-3 ("Ispravi iznose", Rez4c): id uploada se PONOVO provera ovde (nikad se ne veruje
   // vrednosti iz skrivenog polja bez provere vlasništva/statusa) - ako je ispravan, godina/pib/fileName
@@ -84,6 +53,16 @@ export async function sacuvajRucniUnosPoreskogResenjaAction(
   const spojeno = uploadIdSirov ? await nadjiSpojenoZaUpload(korisnik.id, uploadIdSirov) : null;
 
   const godina = spojeno?.spojeno.godina ?? new Date().getFullYear();
+
+  // Korak 10e-12 (PorNov): ciljna godina NOVIJA od najnovije već sačuvane - ništa se još ne čuva, prvo
+  // ekran poređenja (/porez/novo-resenje). Isto važi za "ispravi iznose" preko uploadId-a i za potpuno
+  // ručni unos bez ikakvog uploada (zadatak: "i ekran provere i ručni unos treba da ga koriste").
+  const najnovijaGodina = await najnovijaGodinaZaKorisnika(korisnik.id);
+  if (jePrikaziPorNov(godina, najnovijaGodina)) {
+    await sacuvajNacrtNovogResenja({ godina, values, uploadId: spojeno ? uploadIdSirov : null });
+    redirect("/porez/novo-resenje");
+  }
+
   const rezultat = await sacuvajRucniUnosPoreza(
     korisnik.id,
     godina,

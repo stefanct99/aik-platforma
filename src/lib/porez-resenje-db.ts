@@ -48,6 +48,24 @@ export async function getTrenutnoResenje(
   return { godina, iznosi, kontakt };
 }
 
+// Korak 10e-12 (PorNov): godina NAJNOVIJEG sačuvanog rešenja firme - null ako firma nema nijedno. Odvojeno
+// od jePrvoResenje (porez-resenje-db.ts, sacuvajRucniUnosPoreza) - ta broji SVA rešenja (bilo koje
+// godine), ova traži SAMO najveću godinu, da bi se znalo da li je NOVO rešenje za NOVIJU godinu od te.
+export async function najnovijaGodinaZaFirmu(businessId: string): Promise<number | null> {
+  const najnovije = await prisma.taxDecision.findFirst({
+    where: { businessId },
+    orderBy: { year: "desc" },
+    select: { year: true },
+  });
+  return najnovije?.year ?? null;
+}
+
+export async function najnovijaGodinaZaKorisnika(userId: string): Promise<number | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  return najnovijaGodinaZaFirmu(biznis.id);
+}
+
 // Korak 10e-8: decisionId na uspehu - potreban pozivaocima (resenje-potvrda-db.ts) da POVEŽU potvrđene
 // uploade (originalne fajlove) sa OVOM odlukom, umesto da ih brišu.
 // Korak 10e-11: jePrvoResenje - true SAMO kad firma PRE ovog čuvanja nije imala NIJEDNO potvrđeno rešenje

@@ -6,7 +6,12 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
-import { getTrenutnoResenje, sacuvajRucniUnosPoreza } from "./porez-resenje-db";
+import {
+  getTrenutnoResenje,
+  najnovijaGodinaZaFirmu,
+  najnovijaGodinaZaKorisnika,
+  sacuvajRucniUnosPoreza,
+} from "./porez-resenje-db";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -258,5 +263,72 @@ describe("jePrvoResenje (Korak 10e-11)", () => {
 
     const rezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
     expect(rezultat.ok && rezultat.jePrvoResenje).toBe(true);
+  });
+});
+
+describe("najnovijaGodinaZaFirmu / najnovijaGodinaZaKorisnika (Korak 10e-12)", () => {
+  it("null kad firma nema nijedno sačuvano rešenje", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Najnovija Godina Firma 1");
+    expect(await najnovijaGodinaZaFirmu(biznis.id)).toBeNull();
+    expect(await najnovijaGodinaZaKorisnika(korisnik.id)).toBeNull();
+  });
+
+  it("vraća NAJVEĆU godinu kad firma ima više rešenja, bez obzira na redosled čuvanja", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Najnovija Godina Firma 2");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2025, IZNOSI);
+    await sacuvajRucniUnosPoreza(korisnik.id, 2023, IZNOSI);
+    await sacuvajRucniUnosPoreza(korisnik.id, 2024, IZNOSI);
+    expect(await najnovijaGodinaZaFirmu(biznis.id)).toBe(2025);
+    expect(await najnovijaGodinaZaKorisnika(korisnik.id)).toBe(2025);
+  });
+
+  it("rešenje DRUGE firme se ne računa", async () => {
+    const a = await napraviKorisnikaSaFirmom("Najnovija Godina Firma A");
+    const b = await napraviKorisnikaSaFirmom("Najnovija Godina Firma B");
+    await sacuvajRucniUnosPoreza(a.korisnik.id, 2030, IZNOSI);
+    expect(await najnovijaGodinaZaFirmu(b.biznis.id)).toBeNull();
+  });
+});
+
+// Korak 10e-12 (PorNov) - garancija da čuvanje NOVE godine pravi NOV TaxDecision red i NIKAD ne dira
+// stare iznose (TaxObligation prethodne godine) ni plaćene uplate (TaxPayment) - testirano direktno nad
+// sacuvajRucniUnosPoreza (deljena sa "Primeni nove iznose", primeniNacrtNovogResenja).
+describe("sacuvajRucniUnosPoreza za NOVU godinu ne dira staro (Korak 10e-12)", () => {
+  it("staro rešenje (iznosi, uplate) ostaje netaknuto posle čuvanja novije godine", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Novo Rešenje Ne Dira Staro");
+    const staroIznosi = { porez: 100_00, pio: 200_00, zdravstveno: 300_00, nezaposlenost: 400_00 };
+    const staroRezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2025, staroIznosi);
+    if (!staroRezultat.ok) throw new Error("setup nije uspeo");
+
+    const staraObaveza = await prisma.taxObligation.findFirstOrThrow({
+      where: { decisionId: staroRezultat.decisionId, kind: "porez" },
+    });
+    await prisma.taxPayment.create({
+      data: {
+        businessId: biznis.id,
+        obligationId: staraObaveza.id,
+        year: 2025,
+        month: 1,
+        status: "placeno",
+        paidDate: new Date("2025-02-10"),
+        method: "qr",
+      },
+    });
+
+    const noviIznosi = { porez: 999_00, pio: 999_00, zdravstveno: 999_00, nezaposlenost: 999_00 };
+    const noviRezultat = await sacuvajRucniUnosPoreza(korisnik.id, 2026, noviIznosi);
+    expect(noviRezultat.ok && noviRezultat.decisionId).not.toBe(staroRezultat.decisionId);
+
+    const staroPosle = await prisma.taxDecision.findUniqueOrThrow({
+      where: { businessId_year: { businessId: biznis.id, year: 2025 } },
+      include: { obligations: true },
+    });
+    expect(staroPosle.obligations.find((o) => o.kind === "porez")?.monthlyAmount).toBe(10000);
+
+    const uplataPosle = await prisma.taxPayment.findFirstOrThrow({ where: { obligationId: staraObaveza.id } });
+    expect(uplataPosle.status).toBe("placeno");
+
+    const brojOdlukaFirme = await prisma.taxDecision.count({ where: { businessId: biznis.id } });
+    expect(brojOdlukaFirme).toBe(2);
   });
 });

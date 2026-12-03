@@ -9,11 +9,13 @@ import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { fileStorage } from "./file-storage";
 import {
+  najnovijaGodinaZaFirmu,
   sacuvajRucniUnosPoreza,
   type IznosiPoVrsti,
   type KontaktPoVrsti,
   type SacuvajRucniUnosRezultat,
 } from "./porez-resenje-db";
+import { jePrikaziPorNov } from "./porez-novo-resenje";
 import { STAVKE_RESENJA, type VrstaStavke } from "./porez-resenje";
 import { STAVKE_ZA_VRSTU_DOKUMENTA, type ProcitanoResenje, type StavkaCitanja } from "./resenje-citanje";
 
@@ -48,6 +50,9 @@ export type PregledZaPotvrdu = {
   parsedResult: ProcitanoResenje;
   svePotpuno: boolean;
   vecPostojiZaGodinu: boolean;
+  // Korak 10e-12 (PorNov): true kad je pročitana/spojena godina NOVIJA od najnovije već sačuvane rešenja
+  // firme - tad "Sve je tačno, sačuvaj" ne čuva direktno, nego vodi na /porez/novo-resenje (poređenje).
+  jeNovijaGodina: boolean;
 };
 
 // ===== Korak 10e-7c: spajanje dva (ili više) nepotvrđena uploada u jednu celinu =====
@@ -327,6 +332,7 @@ export function pregledOdSpojenog(rezultat: SpojenoZaUpload): PregledZaPotvrdu {
     },
     svePotpuno: spojeno.spremnoZaCuvanje,
     vecPostojiZaGodinu: false, // postavlja pozivalac ispod (treba businessId, ovde ga nema smisla duplirati)
+    jeNovijaGodina: false, // postavlja pozivalac ispod, isti razlog kao vecPostojiZaGodinu
   };
 }
 
@@ -340,7 +346,12 @@ export async function sastaviPregledZaFirmu(
   const rezultat = await nadjiSpojenoZaUploadZaFirmu(biznis, uploadId);
   if (!rezultat) return null;
   const pregled = pregledOdSpojenog(rezultat);
-  return { ...pregled, vecPostojiZaGodinu: await vecPostojiResenjeZaGodinu(biznis.id, rezultat.spojeno.godina) };
+  const najnovijaGodina = await najnovijaGodinaZaFirmu(biznis.id);
+  return {
+    ...pregled,
+    vecPostojiZaGodinu: await vecPostojiResenjeZaGodinu(biznis.id, rezultat.spojeno.godina),
+    jeNovijaGodina: jePrikaziPorNov(rezultat.spojeno.godina, najnovijaGodina),
+  };
 }
 
 export async function sastaviPregled(userId: string, uploadId: string): Promise<PregledZaPotvrdu | null> {
@@ -377,9 +388,14 @@ export async function ucitajStanjeDodajResenje(userId: string): Promise<StanjeDo
   const rezultat = await nadjiSpojenoZaUpload(userId, najnoviji.id);
   if (!rezultat) return null; // ne treba da se desi (najnoviji je upravo nađen kao "procitano")
   const pregled = pregledOdSpojenog(rezultat);
+  const najnovijaGodina = await najnovijaGodinaZaFirmu(biznis.id);
   return {
     tip: "provera",
-    pregled: { ...pregled, vecPostojiZaGodinu: await vecPostojiResenjeZaGodinu(biznis.id, rezultat.spojeno.godina) },
+    pregled: {
+      ...pregled,
+      vecPostojiZaGodinu: await vecPostojiResenjeZaGodinu(biznis.id, rezultat.spojeno.godina),
+      jeNovijaGodina: jePrikaziPorNov(rezultat.spojeno.godina, najnovijaGodina),
+    },
   };
 }
 

@@ -82,6 +82,14 @@
   --color-mejl-obavestenje-opis: #4b514d;
   --color-mejl-obavestenje-ikona-bg: #0f2a22;
   --color-mejl-obavestenje-ikona-ink: #ffffff;
+
+  /* Korak 10e-12 (PorNov) - poređenje starih/novih iznosa: značka "veći"/bg i "manji" tekst se poklapaju
+     sa postojećim tokenima (badge-warning-bg, icon-chip-bg - videti izveštaj), ova četiri su genuinski
+     nova (nigde drugde ista tačna vrednost). */
+  --color-razlika-veca-text: #8a5a00;
+  --color-razlika-manja-text: var(--color-forest-900);
+  --color-razlika-ista-bg: rgba(22, 26, 23, 0.06);
+  --color-razlika-negativna-text: #3b6d11;
 }
 
 .appShell[data-theme="tamni"] {
@@ -143,6 +151,11 @@
   --color-mejl-obavestenje-opis: #c4cac5;
   --color-mejl-obavestenje-ikona-bg: rgba(200, 241, 105, 0.14);
   --color-mejl-obavestenje-ikona-ink: #c8f169;
+
+  --color-razlika-veca-text: var(--color-badge-warning-text);
+  --color-razlika-manja-text: var(--color-lime-400);
+  --color-razlika-ista-bg: rgba(255, 255, 255, 0.08);
+  --color-razlika-negativna-text: var(--color-lime-400);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -205,6 +218,11 @@
     --color-mejl-obavestenje-opis: #c4cac5;
     --color-mejl-obavestenje-ikona-bg: rgba(200, 241, 105, 0.14);
     --color-mejl-obavestenje-ikona-ink: #c8f169;
+
+    --color-razlika-veca-text: var(--color-badge-warning-text);
+    --color-razlika-manja-text: var(--color-lime-400);
+    --color-razlika-ista-bg: rgba(255, 255, 255, 0.08);
+    --color-razlika-negativna-text: var(--color-lime-400);
   }
 }
 

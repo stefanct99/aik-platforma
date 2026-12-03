@@ -32,6 +32,7 @@ export type RezultatOtpremanjaICitanja =
       parsedResult: ProcitanoResenje;
       svePotpuno: boolean;
       vecPostojiZaGodinu: boolean;
+      jeNovijaGodina: boolean;
     }
   | { tip: "pogresna_firma"; uploadId: string; pibNaResenju: string; pibFirme: string }
   | { tip: "greska"; razlog: string };
@@ -151,6 +152,7 @@ export async function otpremiIProcitajResenjeZaFirmu(
     parsedResult: pregled.parsedResult,
     svePotpuno: pregled.svePotpuno,
     vecPostojiZaGodinu: pregled.vecPostojiZaGodinu,
+    jeNovijaGodina: pregled.jeNovijaGodina,
   };
 }
 

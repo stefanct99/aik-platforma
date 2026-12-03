@@ -676,6 +676,55 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "create-invoice-poslata": {
+      // Kalendar (Korak 10f-1, e2e/kalendar.spec.ts) - poziva STVARNU funkciju (createInvoiceWithHistory,
+      // ne ručni prisma.invoice.create) da broj/istorija/items budu isti kao kad aplikacija stvarno pošalje
+      // fakturu. "klijent" je deo imena klijenta (contains) - "Acme" ili "Dinarska" iz glavnog e2e seed-a.
+      const { createInvoiceWithHistory } = await import("../src/lib/invoices");
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = await prisma.client.findFirstOrThrow({
+        where: { businessId: biznis.id, name: { contains: argumenti.klijent as string } },
+      });
+      const faktura = await createInvoiceWithHistory(biznis.id, {
+        clientId: klijent.id,
+        currency: argumenti.valuta as string,
+        lang: "sr",
+        issueDate: new Date(argumenti.issueDateIso as string),
+        dueDays: argumenti.dueDays as number,
+        items: [{ desc: "Usluga", qty: 1, price: argumenti.cenaPara as number }],
+        status: "poslata",
+        sentAt: new Date(argumenti.issueDateIso as string),
+      });
+      console.log(JSON.stringify({ id: faktura.id, broj: faktura.number }));
+      break;
+    }
+    case "create-recurring-aktivna": {
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = await prisma.client.findFirstOrThrow({
+        where: { businessId: biznis.id, name: { contains: argumenti.klijent as string } },
+      });
+      const ponavljajuca = await prisma.recurringInvoice.create({
+        data: {
+          businessId: biznis.id,
+          clientId: klijent.id,
+          amount: argumenti.cenaPara as number,
+          dayOfMonth: new Date(argumenti.nextDateIso as string).getUTCDate(),
+          startDate: new Date(argumenti.nextDateIso as string),
+          nextDate: new Date(argumenti.nextDateIso as string),
+          status: "aktivna",
+        },
+      });
+      console.log(JSON.stringify({ id: ponavljajuca.id }));
+      break;
+    }
+    case "kalendar-cisti": {
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.invoice.deleteMany({ where: { businessId: biznis.id } });
+      await prisma.recurringInvoice.deleteMany({ where: { businessId: biznis.id } });
+      await prisma.taxDecision.deleteMany({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "get-e2e-firma-inbound": {
       // Korak 10e-9 (e2e/prijem-mejla.spec.ts) - adresa za prijem i mejl vlasnika "E2E Probna Firma",
       // da test sâm sastavi "to"/"from" bez hardkodovanja (isti princip kao ostale e2e-db komande).

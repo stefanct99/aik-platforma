@@ -1,0 +1,82 @@
+.kartica {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-kalendar-kasni-kartica-bg);
+  border: 1px solid var(--color-kalendar-kasni-kartica-border);
+}
+
+.zaglavlje {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ikona {
+  flex: none;
+  color: var(--color-kalendar-kasni-text);
+}
+
+.naslov {
+  font-size: 1rem;
+  color: var(--color-kalendar-kasni-text);
+  white-space: nowrap;
+}
+
+.red {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.klijent {
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.iznos {
+  flex: none;
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.detalj {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.dugmad {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: 4px;
+}
+
+.dugmePrimarno {
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-button);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 0;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.dugmeSporedno {
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-input);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}

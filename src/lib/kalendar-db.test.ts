@@ -1,0 +1,325 @@
+// Kalendar (Korak 10f-1) - integracioni test (aik_test), isti obrazac kao porez-novo-resenje-db.test.ts.
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "./prisma";
+import { saveOnboardingStep1 } from "./business";
+import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
+import { createInvoiceWithHistory } from "./invoices";
+import { ucitajPodatkeMeseca, ucitajListuDogadjaja } from "./kalendar-db";
+
+const napravljeniKorisnici: string[] = [];
+
+function nasumicniPib() {
+  return String(Math.floor(100000000 + Math.random() * 899999999));
+}
+
+async function napraviKorisnikaSaFirmomIKlijentom(nazivFirme: string) {
+  const korisnik = await prisma.user.create({
+    data: { id: randomUUID(), name: "Test korisnik", email: `test-${randomUUID()}@primer.rs` },
+  });
+  napravljeniKorisnici.push(korisnik.id);
+  await saveOnboardingStep1(korisnik.id, {
+    ownerName: "Test",
+    name: nazivFirme,
+    pib: nasumicniPib(),
+    mb: "11112222",
+    delatnostCode: "6201",
+    delatnostName: "Računarsko programiranje",
+    regDate: new Date("2024-01-01"),
+  });
+  const biznis = await prisma.business.findFirstOrThrow({ where: { ownerId: korisnik.id } });
+  const klijent = await prisma.client.create({
+    data: { businessId: biznis.id, name: "Test klijent", address: "Test adresa 1" },
+  });
+  return { korisnik, biznis, klijent };
+}
+
+const IZNOSI = { porez: 495_000, pio: 1_231_128, zdravstveno: 528_359, nezaposlenost: 38_473 };
+// Mesec dovoljno daleko u budućnosti da se nikad ne poklopi sa stvarnim "danas" testnog okruženja.
+const TEST_GODINA = new Date().getFullYear() + 5;
+
+afterAll(async () => {
+  await prisma.invoice.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.recurringInvoice.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.client.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.taxDecision.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.business.deleteMany({ where: { ownerId: { in: napravljeniKorisnici } } });
+  await prisma.user.deleteMany({ where: { id: { in: napravljeniKorisnici } } });
+});
+
+describe("ucitajPodatkeMeseca", () => {
+  it("prazan mesec (bez rešenja/faktura/ponavljajućih) - nema događaja", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Prazno");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    expect(podaci!.dogadjajiMeseca).toHaveLength(0);
+  });
+
+  it("porez: događaj postoji kad nije plaćen, nestaje kad JESTE plaćen za taj mesec", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Porez");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const danas = new Date(TEST_GODINA, 10, 15);
+
+    const nijePlaceno = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    const drzavaDogadjaj = nijePlaceno!.dogadjajiMeseca.find((d) => d.tip === "drzava");
+    expect(drzavaDogadjaj).toBeTruthy();
+    expect(drzavaDogadjaj!.tipLabela).toBe("Plaćanje državi");
+    expect(drzavaDogadjaj!.iznosPara).toBe(2_292_960);
+
+    const obligacije = await prisma.taxObligation.findMany({
+      where: { decision: { businessId: biznis.id, year: TEST_GODINA } },
+    });
+    for (const o of obligacije) {
+      await prisma.taxPayment.create({
+        data: { businessId: biznis.id, obligationId: o.id, year: TEST_GODINA, month: 11, status: "placeno" },
+      });
+    }
+    const jestePlaceno = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    expect(jestePlaceno!.dogadjajiMeseca.find((d) => d.tip === "drzava")).toBeUndefined();
+  });
+
+  it("trajni nalog (automatsko plaćanje) - događaj i dalje postoji", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Trajni Nalog");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    await prisma.taxDecision.update({
+      where: { businessId_year: { businessId: biznis.id, year: TEST_GODINA } },
+      data: { paymentMode: "trajni_nalog" },
+    });
+    const danas = new Date(TEST_GODINA, 10, 15);
+    const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    expect(podaci!.dogadjajiMeseca.some((d) => d.tip === "drzava")).toBe(true);
+  });
+
+  it("faktura 'poslata' sa rokom u prikazanom mesecu -> 'dospeva'; rok u prošlosti -> 'kasni'", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Fakture");
+    const danas = new Date(TEST_GODINA, 10, 15); // 15. novembar (mesecIndeks 10)
+
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 1)),
+      dueDays: 10, // rok 11. novembar - PROŠAO u odnosu na danas (15.) -> kasni
+      items: [{ desc: "Usluga", qty: 1, price: 90_000 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 1)),
+    });
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 10)),
+      dueDays: 20, // rok 30. novembar - u budućnosti u odnosu na danas (15.) -> dospeva
+      items: [{ desc: "Usluga", qty: 1, price: 50_000 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 10)),
+    });
+
+    const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    const kasni = podaci!.dogadjajiMeseca.find((d) => d.tip === "kasni");
+    const dospeva = podaci!.dogadjajiMeseca.find((d) => d.tip === "dospeva");
+    expect(kasni).toBeTruthy();
+    expect(kasni!.tipLabela).toBe("Dospelo 11.11., kasni 4 dana");
+    expect(dospeva).toBeTruthy();
+    expect(dospeva!.celijaTekst).toMatch(/dospeva$/);
+  });
+
+  it("'trenutnoKasneFakture' se vidi i kad prikazan mesec NIJE mesec roka fakture", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Kasni Drugi Mesec");
+    // Rok u oktobru (mesecIndeks 9), "danas" je 15. novembar - faktura je kasni VEĆ mesec dana.
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "USD",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 9, 1)),
+      dueDays: 5,
+      items: [{ desc: "Usluga", qty: 1, price: 44_128 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 9, 1)),
+    });
+    const danas = new Date(TEST_GODINA, 10, 15);
+
+    const podaciNovembar = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    // Rok je bio u oktobru - ne pojavljuje se kao događaj NOVEMBARSKE mreže...
+    expect(podaciNovembar!.dogadjajiMeseca.some((d) => d.tip === "kasni")).toBe(false);
+    // ...ali JESTE u "trenutno kasne fakture" (nezavisno od prikazanog meseca).
+    expect(podaciNovembar!.trenutnoKasneFakture).toHaveLength(1);
+  });
+
+  it("nacrt/plaćena/stornirana faktura ne pravi događaj", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Ostali Statusi");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    for (const status of ["nacrt", "placena", "stornirana"] as const) {
+      await createInvoiceWithHistory(biznis.id, {
+        clientId: klijent.id,
+        currency: "EUR",
+        lang: "sr",
+        issueDate: new Date(Date.UTC(TEST_GODINA, 10, 1)),
+        dueDays: 10,
+        items: [{ desc: "Usluga", qty: 1, price: 90_000 }],
+        status,
+        ...(status === "placena" ? { sentAt: new Date(Date.UTC(TEST_GODINA, 10, 1)), paidDate: danas } : {}),
+        ...(status === "stornirana" ? { voidedAt: danas } : {}),
+      });
+    }
+    const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    expect(podaci!.dogadjajiMeseca).toHaveLength(0);
+    expect(podaci!.trenutnoKasneFakture).toHaveLength(0);
+  });
+
+  it("ponavljajuća faktura: aktivna sa sledećim slanjem u mesecu -> događaj sa nazivom klijenta", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Ponavljajuce");
+    await prisma.recurringInvoice.create({
+      data: {
+        businessId: biznis.id,
+        clientId: klijent.id,
+        amount: 90_000,
+        dayOfMonth: 17,
+        startDate: new Date(Date.UTC(TEST_GODINA, 0, 17)),
+        nextDate: new Date(Date.UTC(TEST_GODINA, 10, 17)),
+        status: "aktivna",
+      },
+    });
+    const danas = new Date(TEST_GODINA, 10, 15);
+    const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    const dogadjaj = podaci!.dogadjajiMeseca.find((d) => d.tip === "ponavljajuca");
+    expect(dogadjaj).toBeTruthy();
+    expect(dogadjaj!.celijaTekst).toBe("Test klijent se šalje");
+  });
+
+  it("ponavljajuća faktura: pauzirana se ne prikazuje", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Firma Pauzirano");
+    await prisma.recurringInvoice.create({
+      data: {
+        businessId: biznis.id,
+        clientId: klijent.id,
+        amount: 90_000,
+        dayOfMonth: 17,
+        startDate: new Date(Date.UTC(TEST_GODINA, 0, 17)),
+        nextDate: new Date(Date.UTC(TEST_GODINA, 10, 17)),
+        status: "pauzirana",
+      },
+    });
+    const danas = new Date(TEST_GODINA, 10, 15);
+    const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    expect(podaci!.dogadjajiMeseca.some((d) => d.tip === "ponavljajuca")).toBe(false);
+  });
+});
+
+describe("ucitajListuDogadjaja (Lista - ispravka 10f-1, 60 dana od danas + kasne nezavisno od datuma)", () => {
+  it("kasna faktura se vidi bez obzira koliko je stara (van 60-dnevnog prozora)", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Lista Kasni Stari");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    // Rok pre 200 dana - daleko van prozora od 60 dana, ali i dalje "trenutno kasni".
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "USD",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 15 - 205)),
+      dueDays: 5,
+      items: [{ desc: "Usluga", qty: 1, price: 44_128 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 15 - 205)),
+    });
+    const dogadjaji = await ucitajListuDogadjaja(korisnik.id, danas);
+    expect(dogadjaji!.filter((d) => d.tip === "kasni")).toHaveLength(1);
+  });
+
+  it("događaj unutar 60 dana se uključuje, događaj VAN 60 dana se ne uključuje", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Lista 60 Dana");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    // Dospeva za 10 dana - unutar prozora.
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+      dueDays: 10,
+      items: [{ desc: "Usluga", qty: 1, price: 90_000 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+    });
+    // Dospeva za 90 dana - VAN prozora od 60 dana, ne kasni.
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+      dueDays: 90,
+      items: [{ desc: "Usluga", qty: 1, price: 50_000 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+    });
+    const dogadjaji = await ucitajListuDogadjaja(korisnik.id, danas);
+    expect(dogadjaji).toHaveLength(1);
+    expect(dogadjaji![0].iznosPara).toBe(90_000);
+  });
+
+  it("'drzava' se pojavljuje ako njen rok pada unutar 60-dnevnog prozora (proverava do 3 meseca unapred)", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Lista Drzava");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const danas = new Date(TEST_GODINA, 10, 15);
+    const dogadjaji = await ucitajListuDogadjaja(korisnik.id, danas);
+    expect(dogadjaji!.some((d) => d.tip === "drzava")).toBe(true);
+  });
+
+  it("faktura koja je i dospela i trenutno kasni (u istom momentu) se ne duplira", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Lista Dedup");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 1)),
+      dueDays: 10, // rok 11.11. - već kasni, a i unutar 60-dnevnog prozora
+      items: [{ desc: "Usluga", qty: 1, price: 90_000 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 1)),
+    });
+    const dogadjaji = await ucitajListuDogadjaja(korisnik.id, danas);
+    expect(dogadjaji).toHaveLength(1);
+  });
+
+  it("događaji su sortirani hronološki", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Lista Sortiranje");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+      dueDays: 20,
+      items: [{ desc: "Usluga", qty: 1, price: 1 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+    });
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+      dueDays: 5,
+      items: [{ desc: "Usluga", qty: 1, price: 1 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 10, 15)),
+    });
+    const dogadjaji = await ucitajListuDogadjaja(korisnik.id, danas);
+    const datumi = dogadjaji!.map((d) => d.datum.getTime());
+    expect(datumi).toEqual([...datumi].sort((a, b) => a - b));
+  });
+});
+
+describe("izolacija po firmi", () => {
+  it("događaji jedne firme ne dotiču drugu", async () => {
+    const { korisnik: korisnikA } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Izolacija A");
+    const { korisnik: korisnikB, biznis: biznisB } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Izolacija B");
+    await sacuvajRucniUnosPoreza(korisnikA.id, TEST_GODINA, IZNOSI);
+    const danas = new Date(TEST_GODINA, 10, 15);
+
+    const zaB = await ucitajPodatkeMeseca(korisnikB.id, TEST_GODINA, 10, danas);
+    expect(zaB!.dogadjajiMeseca).toHaveLength(0);
+
+    const brojKodB = await prisma.taxDecision.count({ where: { businessId: biznisB.id } });
+    expect(brojKodB).toBe(0);
+  });
+});

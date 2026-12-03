@@ -97,6 +97,49 @@
   --color-razlika-manja-text: var(--color-forest-900);
   --color-razlika-ista-bg: rgba(22, 26, 23, 0.06);
   --color-razlika-negativna-text: #3b6d11;
+
+  /* Kalendar (Korak 10f-1, ispravka izgleda) - boje po tipu događaja, izmereno iz frejma (svetla tema).
+     Dospeva/Ponavljajuća se POKLAPAJU sa postojećim badge-warning/icon-chip tokenima (potvrđeno
+     poređenjem heksova) - preuzeto, ne duplirano. Država/Kasni su genuinski nove nijanse (tekst/tačka
+     su BLIZU ali NE identični postojećim mark-bg/alert-danger-text - tačna vrednost iz frejma je
+     zadržana, ne zaokružena na postojeći token). Tamne vrednosti su MOJ razuman izbor iz postojeće
+     palete (korisnik je najavio da će ih sam proveriti/ispraviti).
+     - Država: ista zelena porodica kao --color-mark-bg (tekst se poklapa tačno), SOPSTVENA (svetlija)
+       pozadina - nije ista kao --color-icon-chip-* (ta je rezervisana za Ponavljajuća, ispod).
+     - Kasni: pozadina se poklapa sa --color-alert-danger-bg, tekst je nova (tačna) nijansa crvene.
+     - Dospeva/Ponavljajuća: direktna ponovna upotreba postojećih tokena (bg+text), samo "tačka" (dot)
+       je nova nijansa gde se razlikuje od teksta. */
+  --color-kalendar-drzava-bg: #e6efea;
+  --color-kalendar-drzava-text: var(--color-mark-bg);
+  --color-kalendar-drzava-dot: var(--color-mark-bg);
+
+  --color-kalendar-dospeva-bg: var(--color-badge-warning-bg);
+  --color-kalendar-dospeva-text: var(--color-badge-warning-text);
+  --color-kalendar-dospeva-dot: #d98e04;
+
+  --color-kalendar-kasni-bg: var(--color-alert-danger-bg);
+  --color-kalendar-kasni-text: #b4281e;
+  --color-kalendar-kasni-dot: #b4281e;
+
+  --color-kalendar-ponavljajuca-bg: var(--color-icon-chip-bg);
+  --color-kalendar-ponavljajuca-text: var(--color-icon-chip-ink);
+  --color-kalendar-ponavljajuca-dot: #6bb21e;
+
+  /* Segment Mesec/Lista/Godina (ispravka 10f-1) - traka #EDEAE6, aktivni segment je BELA pozadina (ne
+     tamna/lime kao postojeći --color-pill-*, koji je rezervisan za druge prekidače u aplikaciji) -
+     zato sopstveni tokeni, ne deljeni sa --color-pill-track. Ista pozadina se koristi i za krug ikone
+     u praznom stanju (Kl9) i segment je i dalje čitljiv u obe teme jer aktivni segment uvek koristi
+     --color-surface/--color-text (već postojeći, menjaju se sami po temi). */
+  --color-kalendar-segment-bg: #edeae6;
+
+  /* Kartica "kasna faktura" (Kl1/Kl3) - IDENTIČNA postojećoj --color-invoice-late-bg/border (Fakture,
+     Korak 8a) - potvrđeno poređenjem heksova, samo referencirano ovde radi jasnoće u kalendar fajlovima. */
+  --color-kalendar-kasni-kartica-bg: var(--color-invoice-late-bg);
+  --color-kalendar-kasni-kartica-border: var(--color-invoice-late-border);
+
+  /* Ćelije van prikazanog meseca (Kl1) - nove, tačne vrednosti iz zadatka. */
+  --color-kalendar-van-meseca-bg: #fbfaf8;
+  --color-kalendar-van-meseca-broj: #b5b2ac;
 }
 
 .appShell[data-theme="tamni"] {
@@ -167,6 +210,34 @@
   --color-podsetnik-ikona-bg: rgba(255, 190, 70, 0.16);
   --color-podsetnik-ikona-ink: #f2c46b;
   --color-zvonce-link: var(--color-text);
+
+  /* Kalendar (Korak 10f-1) - tamna tema: tačne vrednosti iz druge ispravke (korisnik ih je sam dao i
+     proverio, ne više moj izbor). Dot boje (Dospeva/Kasni/Ponavljajuća) su ISTI heks u obe teme (ne
+     izvedene iz teksta/bg tokena), Država dot/text prate --color-lime-400/--color-text (isti recept kao
+     --btn-primary-*: zelena u svetloj, lime u tamnoj). */
+  --color-kalendar-drzava-bg: rgba(201, 214, 207, 0.14);
+  --color-kalendar-drzava-text: var(--color-text);
+  --color-kalendar-drzava-dot: var(--color-lime-400);
+
+  --color-kalendar-dospeva-bg: var(--color-badge-warning-bg);
+  --color-kalendar-dospeva-text: var(--color-badge-warning-text);
+  --color-kalendar-dospeva-dot: #d98e04;
+
+  --color-kalendar-kasni-bg: var(--color-alert-danger-bg);
+  --color-kalendar-kasni-text: var(--color-alert-danger-text);
+  --color-kalendar-kasni-dot: #b4281e;
+
+  --color-kalendar-ponavljajuca-bg: var(--color-icon-chip-bg);
+  --color-kalendar-ponavljajuca-text: var(--color-icon-chip-ink);
+  --color-kalendar-ponavljajuca-dot: #6bb21e;
+
+  --color-kalendar-segment-bg: #262c28;
+
+  --color-kalendar-kasni-kartica-bg: var(--color-invoice-late-bg);
+  --color-kalendar-kasni-kartica-border: var(--color-invoice-late-border);
+
+  --color-kalendar-van-meseca-bg: #14171a;
+  --color-kalendar-van-meseca-broj: var(--color-text-faint);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -238,6 +309,30 @@
     --color-podsetnik-ikona-bg: rgba(255, 190, 70, 0.16);
     --color-podsetnik-ikona-ink: #f2c46b;
     --color-zvonce-link: var(--color-text);
+
+    --color-kalendar-drzava-bg: rgba(201, 214, 207, 0.14);
+    --color-kalendar-drzava-text: var(--color-text);
+    --color-kalendar-drzava-dot: var(--color-lime-400);
+
+    --color-kalendar-dospeva-bg: var(--color-badge-warning-bg);
+    --color-kalendar-dospeva-text: var(--color-badge-warning-text);
+    --color-kalendar-dospeva-dot: #d98e04;
+
+    --color-kalendar-kasni-bg: var(--color-alert-danger-bg);
+    --color-kalendar-kasni-text: var(--color-alert-danger-text);
+    --color-kalendar-kasni-dot: #b4281e;
+
+    --color-kalendar-ponavljajuca-bg: var(--color-icon-chip-bg);
+    --color-kalendar-ponavljajuca-text: var(--color-icon-chip-ink);
+    --color-kalendar-ponavljajuca-dot: #6bb21e;
+
+    --color-kalendar-segment-bg: #262c28;
+
+    --color-kalendar-kasni-kartica-bg: var(--color-invoice-late-bg);
+    --color-kalendar-kasni-kartica-border: var(--color-invoice-late-border);
+
+    --color-kalendar-van-meseca-bg: #14171a;
+    --color-kalendar-van-meseca-broj: var(--color-text-faint);
   }
 }
 

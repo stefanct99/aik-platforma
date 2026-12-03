@@ -1,0 +1,49 @@
+.kartica {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.krug {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-kalendar-segment-bg);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.naslov {
+  font-size: 1.25rem;
+  color: var(--color-text);
+}
+
+.tekst {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+
+.dugme {
+  width: 100%;
+  box-sizing: border-box;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-button);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 0;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}

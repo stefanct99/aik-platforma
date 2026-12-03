@@ -1,0 +1,315 @@
+// Kalendar (Korak 10f-1, ispravka izgleda) - čisti test, bez baze.
+import { describe, expect, it } from "vitest";
+import {
+  filtrirajZaListaFilter,
+  naslovDana,
+  nedeljeMeseca,
+  razvrstajZaListu,
+  sastaviDogadjajeMeseca,
+  tekstBrojFakturaKasni,
+  tipoviUDanu,
+  nazivIGodinaMeseca,
+  type KalendarDogadjaj,
+} from "./kalendar";
+
+function dan(godina: number, mesec: number, dan: number): Date {
+  return new Date(godina, mesec - 1, dan);
+}
+
+function osnovniDogadjaj(delovi: Partial<KalendarDogadjaj> & Pick<KalendarDogadjaj, "tip" | "datum" | "kljuc">): KalendarDogadjaj {
+  return {
+    celijaTekst: "",
+    naslov: "",
+    brojFakture: null,
+    tipLabela: "",
+    mobilniNaslov: "",
+    mobilniPodnaslov: "",
+    iznosPara: null,
+    valuta: "RSD",
+    ...delovi,
+  };
+}
+
+describe("nedeljeMeseca", () => {
+  it("novembar 2026 (počinje nedeljom 1.11, završava ponedeljkom 30.11.) - 6 nedelja, sve dužine 7", () => {
+    const nedelje = nedeljeMeseca(2026, 10); // mesecIndeks 10 = novembar
+    expect(nedelje.length).toBe(6);
+    for (const n of nedelje) expect(n.length).toBe(7);
+  });
+
+  it("prva nedelja počinje ponedeljkom, dani iz prethodnog meseca imaju uMesecu:false", () => {
+    const nedelje = nedeljeMeseca(2026, 10);
+    const prvaNedelja = nedelje[0];
+    expect(prvaNedelja[0].datum.getDay()).toBe(1); // ponedeljak
+    // 1. novembar 2026. je nedelja -> prvih 6 dana prikaza (pon-sub) su iz oktobra.
+    expect(prvaNedelja.slice(0, 6).every((d) => !d.uMesecu)).toBe(true);
+    expect(prvaNedelja[6].uMesecu).toBe(true);
+    expect(prvaNedelja[6].datum.getDate()).toBe(1);
+  });
+
+  it("poslednja nedelja sadrži dane iz sledećeg meseca kao uMesecu:false", () => {
+    const nedelje = nedeljeMeseca(2026, 10);
+    const poslednja = nedelje[nedelje.length - 1];
+    expect(poslednja.some((d) => !d.uMesecu && d.datum.getMonth() === 11)).toBe(true);
+  });
+
+  it("februar (kratak mesec) i dalje daje pune nedelje od po 7 dana", () => {
+    const nedelje = nedeljeMeseca(2026, 1); // februar
+    for (const n of nedelje) expect(n.length).toBe(7);
+    const sviDaniUMesecu = nedelje.flat().filter((d) => d.uMesecu);
+    expect(sviDaniUMesecu.length).toBe(28); // 2026 nije prestupna
+  });
+});
+
+describe("nazivIGodinaMeseca", () => {
+  it("veliko početno slovo meseca + godina", () => {
+    expect(nazivIGodinaMeseca(2026, 10)).toBe("Novembar 2026");
+    expect(nazivIGodinaMeseca(2027, 0)).toBe("Januar 2027");
+  });
+});
+
+describe("sastaviDogadjajeMeseca", () => {
+  it("pravi 'drzava' događaj sa tačnim tekstom, bez njega ako je plaćeno", () => {
+    const placeno = sastaviDogadjajeMeseca({
+      drzava: {
+        rok: dan(2026, 11, 16),
+        mesecUslugeNaziv: "oktobar",
+        ukupnoPara: 2_292_960,
+        placeno: true,
+        automatskoPlacanje: false,
+      },
+      fakture: [],
+      ponavljajuce: [],
+    });
+    expect(placeno).toHaveLength(0);
+
+    const neplaceno = sastaviDogadjajeMeseca({
+      drzava: {
+        rok: dan(2026, 11, 16),
+        mesecUslugeNaziv: "oktobar",
+        ukupnoPara: 2_292_960,
+        placeno: false,
+        automatskoPlacanje: false,
+      },
+      fakture: [],
+      ponavljajuce: [],
+    });
+    expect(neplaceno).toHaveLength(1);
+    expect(neplaceno[0]).toMatchObject({
+      tip: "drzava",
+      celijaTekst: "Porez i doprinosi",
+      naslov: "Porez i doprinosi za oktobar",
+      brojFakture: null,
+      tipLabela: "Plaćanje državi",
+      mobilniNaslov: "Porez i doprinosi",
+      mobilniPodnaslov: "Za oktobar",
+      iznosPara: 2_292_960,
+    });
+  });
+
+  it("trajni nalog (automatsko plaćanje) i dalje pravi događaj kad nije plaćeno", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({
+      drzava: {
+        rok: dan(2026, 11, 16),
+        mesecUslugeNaziv: "oktobar",
+        ukupnoPara: 2_292_960,
+        placeno: false,
+        automatskoPlacanje: true,
+      },
+      fakture: [],
+      ponavljajuce: [],
+    });
+    expect(dogadjaji).toHaveLength(1);
+  });
+
+  it("faktura dospeva -> tip 'dospeva', tekst '{broj} dospeva', brojFakture postavljen", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({
+      drzava: null,
+      fakture: [
+        {
+          id: "f1",
+          broj: "25/26-13",
+          klijentNaziv: "Northwind Ltd.",
+          rokDatum: dan(2026, 11, 20),
+          ukupnoPara: 90_000,
+          valuta: "EUR",
+          kasni: false,
+          brojDanaKasnjenja: 0,
+        },
+      ],
+      ponavljajuce: [],
+    });
+    expect(dogadjaji[0]).toMatchObject({
+      tip: "dospeva",
+      celijaTekst: "25/26-13 dospeva",
+      naslov: "Northwind Ltd.",
+      brojFakture: "25/26-13",
+      tipLabela: "Dospeva",
+      mobilniNaslov: "25/26-13, Northwind",
+      mobilniPodnaslov: "Dospeva",
+    });
+  });
+
+  it("faktura kasni -> tip 'kasni', tekst '{broj} dospela', labela 'Dospelo D.M., kasni N dana'", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({
+      drzava: null,
+      fakture: [
+        {
+          id: "f2",
+          broj: "25/26-11",
+          klijentNaziv: "Joam Technologies LLC",
+          rokDatum: dan(2026, 11, 4),
+          ukupnoPara: 44_128,
+          valuta: "USD",
+          kasni: true,
+          brojDanaKasnjenja: 12,
+        },
+      ],
+      ponavljajuce: [],
+    });
+    expect(dogadjaji[0]).toMatchObject({
+      tip: "kasni",
+      celijaTekst: "25/26-11 dospela",
+      tipLabela: "Dospelo 04.11., kasni 12 dana",
+      mobilniNaslov: "25/26-11, Joam",
+      mobilniPodnaslov: "Kasni 12 dana",
+    });
+  });
+
+  it("ponavljajuća -> tekst sa nazivom klijenta (ne brojem fakture), bez brojFakture", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({
+      drzava: null,
+      fakture: [],
+      ponavljajuce: [
+        { id: "p1", klijentNaziv: "Acme Inc.", datum: dan(2026, 11, 17), iznosPara: 90_000, valuta: "EUR" },
+      ],
+    });
+    expect(dogadjaji[0]).toMatchObject({
+      tip: "ponavljajuca",
+      celijaTekst: "Acme Inc. se šalje",
+      naslov: "Acme Inc.",
+      brojFakture: null,
+      tipLabela: "Ponavljajuća faktura se šalje",
+      mobilniNaslov: "Acme", // bez broja fakture (zadatak tačka 5)
+      mobilniPodnaslov: "Se šalje",
+    });
+  });
+
+  it("svi događaji su sortirani hronološki", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({
+      drzava: {
+        rok: dan(2026, 11, 16),
+        mesecUslugeNaziv: "oktobar",
+        ukupnoPara: 1,
+        placeno: false,
+        automatskoPlacanje: false,
+      },
+      fakture: [
+        {
+          id: "f1",
+          broj: "A",
+          klijentNaziv: "A",
+          rokDatum: dan(2026, 11, 3),
+          ukupnoPara: 1,
+          valuta: "EUR",
+          kasni: false,
+          brojDanaKasnjenja: 0,
+        },
+      ],
+      ponavljajuce: [{ id: "p1", klijentNaziv: "B", datum: dan(2026, 11, 25), iznosPara: 1, valuta: "EUR" }],
+    });
+    expect(dogadjaji.map((d) => d.datum.getDate())).toEqual([3, 16, 25]);
+  });
+});
+
+describe("filtrirajZaListaFilter", () => {
+  const dogadjaji: KalendarDogadjaj[] = [
+    osnovniDogadjaj({ tip: "drzava", datum: dan(2026, 11, 16), kljuc: "a" }),
+    osnovniDogadjaj({ tip: "dospeva", datum: dan(2026, 11, 20), kljuc: "b" }),
+    osnovniDogadjaj({ tip: "kasni", datum: dan(2026, 11, 4), kljuc: "c" }),
+    osnovniDogadjaj({ tip: "ponavljajuca", datum: dan(2026, 11, 25), kljuc: "d" }),
+  ];
+
+  it("'svi' vraća sve", () => {
+    expect(filtrirajZaListaFilter(dogadjaji, "svi")).toHaveLength(4);
+  });
+  it("'drzava' vraća samo državu", () => {
+    expect(filtrirajZaListaFilter(dogadjaji, "drzava").map((d) => d.kljuc)).toEqual(["a"]);
+  });
+  it("'kasne' vraća samo kasne", () => {
+    expect(filtrirajZaListaFilter(dogadjaji, "kasne").map((d) => d.kljuc)).toEqual(["c"]);
+  });
+  it("'fakture' vraća dospeva+kasni+ponavljajuća (sve osim države)", () => {
+    expect(filtrirajZaListaFilter(dogadjaji, "fakture").map((d) => d.kljuc)).toEqual(["b", "c", "d"]);
+  });
+});
+
+describe("tipoviUDanu", () => {
+  it("vraća jedinstvene tipove prisutne tog dana, najviše 3", () => {
+    const datum = dan(2026, 11, 16);
+    const dogadjaji: KalendarDogadjaj[] = [
+      osnovniDogadjaj({ tip: "drzava", datum, kljuc: "a" }),
+      osnovniDogadjaj({ tip: "dospeva", datum, kljuc: "b" }),
+      osnovniDogadjaj({ tip: "kasni", datum, kljuc: "c" }),
+      osnovniDogadjaj({ tip: "ponavljajuca", datum, kljuc: "d" }),
+      osnovniDogadjaj({ tip: "dospeva", datum, kljuc: "e" }), // isti tip ponovo - ne duplira se
+    ];
+    expect(tipoviUDanu(dogadjaji, datum)).toEqual(["drzava", "dospeva", "kasni"]);
+  });
+
+  it("prazan dan -> prazna lista", () => {
+    expect(tipoviUDanu([], dan(2026, 11, 16))).toEqual([]);
+  });
+});
+
+describe("tekstBrojFakturaKasni", () => {
+  it("srpska gramatika (1/2-4/5+)", () => {
+    expect(tekstBrojFakturaKasni(1)).toBe("1 faktura kasni");
+    expect(tekstBrojFakturaKasni(2)).toBe("2 fakture kasne");
+    expect(tekstBrojFakturaKasni(4)).toBe("4 fakture kasne");
+    expect(tekstBrojFakturaKasni(5)).toBe("5 fakture kasne");
+  });
+});
+
+describe("naslovDana", () => {
+  const danas = dan(2026, 11, 15);
+  it("Danas/Sutra UVEK sa kratkim datumom, inače samo datum", () => {
+    expect(naslovDana(dan(2026, 11, 15), danas)).toBe("Danas, 15.11.");
+    expect(naslovDana(dan(2026, 11, 16), danas)).toBe("Sutra, 16.11.");
+    expect(naslovDana(dan(2026, 11, 20), danas)).toBe("20.11.");
+    expect(naslovDana(dan(2026, 11, 3), danas)).toBe("03.11.");
+  });
+});
+
+describe("razvrstajZaListu", () => {
+  const danas = dan(2026, 11, 15);
+
+  it("'Kasni' grupa je prva kad ima kasnih, zatim dani hronološki", () => {
+    const dogadjaji: KalendarDogadjaj[] = [
+      osnovniDogadjaj({ tip: "dospeva", datum: dan(2026, 11, 20), kljuc: "dospeva-20" }),
+      osnovniDogadjaj({ tip: "kasni", datum: dan(2026, 11, 4), kljuc: "kasni-4" }),
+      osnovniDogadjaj({ tip: "drzava", datum: dan(2026, 11, 16), kljuc: "drzava" }),
+    ];
+    const grupe = razvrstajZaListu(dogadjaji, danas);
+    expect(grupe[0].naslov).toBe("Kasni");
+    expect(grupe[0].stavke.map((d) => d.kljuc)).toEqual(["kasni-4"]);
+    expect(grupe[1].naslov).toBe("Sutra, 16.11.");
+    expect(grupe[2].naslov).toBe("20.11.");
+  });
+
+  it("bez kasnih - nema 'Kasni' grupe", () => {
+    const dogadjaji: KalendarDogadjaj[] = [osnovniDogadjaj({ tip: "drzava", datum: dan(2026, 11, 15), kljuc: "drzava" })];
+    const grupe = razvrstajZaListu(dogadjaji, danas);
+    expect(grupe.map((g) => g.naslov)).toEqual(["Danas, 15.11."]);
+  });
+
+  it("više stavki istog dana se grupišu zajedno", () => {
+    const dogadjaji: KalendarDogadjaj[] = [
+      osnovniDogadjaj({ tip: "drzava", datum: dan(2026, 11, 20), kljuc: "a" }),
+      osnovniDogadjaj({ tip: "dospeva", datum: dan(2026, 11, 20), kljuc: "b" }),
+    ];
+    const grupe = razvrstajZaListu(dogadjaji, danas);
+    expect(grupe).toHaveLength(1);
+    expect(grupe[0].stavke).toHaveLength(2);
+  });
+});

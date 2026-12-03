@@ -1,0 +1,407 @@
+.desktop {
+  display: none;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+@media (min-width: 1280px) {
+  .desktop {
+    display: flex;
+  }
+}
+
+.zaglavljeRed {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.naslovBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+
+.zaglavljeDugmad {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.dugmeSporedno {
+  height: 40px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-input);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.dugmePrimarno {
+  height: 40px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-button);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 0;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.kontrole {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.navigacijaMeseca {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.krugDugme {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-input);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.strelicaLeva {
+  transform: scaleX(-1);
+}
+
+.nazivMeseca {
+  min-width: 160px;
+  text-align: center;
+  font-size: 1.5rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.dugmeDanas {
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-input);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.cipoviLista {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.cip {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 20px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-input);
+  color: var(--color-text);
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cipAktivan {
+  background: var(--color-mark-bg);
+  border-color: var(--color-mark-bg);
+  color: #fff;
+}
+
+.segment {
+  flex: none;
+  display: flex;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--color-kalendar-segment-bg);
+}
+
+.deoSegmenta {
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-size: 0.875rem;
+  color: var(--color-nav-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.deoSegmentaAktivan {
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+.deoSegmentaOnemogucen {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.legendaStavka {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  color: var(--color-nav-text);
+  white-space: nowrap;
+}
+
+.legendaTacka {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
+.mesecRaspored {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.mreza {
+  flex: 1;
+  min-width: 0;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.zaglavljeDana {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 12px 12px 8px;
+}
+
+.nazivDana {
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.red {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.celija {
+  min-height: 110px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--color-border);
+  margin: -1px 0 0 -1px;
+}
+
+.celijaVanMeseca {
+  background: var(--color-kalendar-van-meseca-bg);
+}
+
+.brojDana {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  width: 28px;
+  font-size: 0.875rem;
+  color: var(--color-text);
+}
+
+.brojVanMeseca {
+  color: var(--color-kalendar-van-meseca-broj);
+}
+
+.brojDanasPilula {
+  border-radius: var(--radius-full);
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+}
+
+.dogadjajiCelije {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dogadjaj {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 21px;
+  border-radius: 6px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dogadjajTacka {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+}
+
+.bocnaKolona {
+  flex: none;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.listaPrazno {
+  margin: 0;
+  padding: var(--space-6) var(--space-4);
+  font-size: 1rem;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.listaKartica {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.listaGrupa {
+  display: flex;
+  flex-direction: column;
+}
+
+.listaNaslovGrupe {
+  padding: var(--space-3) var(--space-4) var(--space-2);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+.listaNaslovGrupeKasni {
+  color: var(--color-kalendar-kasni-text);
+}
+
+.listaRed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.listaIkonaKrug {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.listaTekst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.listaRedNaslov {
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.listaRedPodnaslov {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.listaIznos {
+  flex: none;
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.dugmePrimarnoMalo {
+  flex: none;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-button);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 0;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.dugmeSporednoMalo {
+  flex: none;
+  height: 36px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-input);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}

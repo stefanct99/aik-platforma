@@ -3,7 +3,7 @@
 
 import type { SVGProps } from "react";
 
-type IkonicaProps = SVGProps<SVGSVGElement> & { size?: number };
+export type IkonicaProps = SVGProps<SVGSVGElement> & { size?: number };
 
 function Ikonica({ size = 20, children, ...props }: IkonicaProps) {
   return (

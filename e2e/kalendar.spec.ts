@@ -1,0 +1,193 @@
+// Kalendar (Korak 10f-1, spec 7.11, Kl1/Kl3/Kl9) - Mesec i Lista, bez klika na dan/detalja (zadatak:
+// taj deo dolazi u 10f-2). Datumi faktura/ponavljajućih se računaju u odnosu na STVARNO "danas" (rok
+// fakture/mesec ponavljajuće zavise od servera koji uvek čita pravo "sada", nema parametra za lažno
+// "danas" kao kod zvonca/Koraka 10e-13) - isti princip kao e2e/porez-placanje.spec.ts
+// (sledeciMesec()): uvozi se STVARNA čista funkcija (rokFakture) da se izračuna OČEKIVAN mesec, bez
+// nagađanja/dupliranja logike.
+import { test, expect } from "@playwright/test";
+import { e2eDb } from "./db";
+import { rokFakture } from "../src/lib/invoice-status";
+
+test.describe.configure({ mode: "serial" });
+
+const GODINA = new Date().getFullYear();
+
+function kljucMeseca(d: Date): string {
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+function isoDanasPlus(dani: number): string {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + dani);
+  return d.toISOString();
+}
+
+function ociscenaBaza() {
+  e2eDb("kalendar-cisti");
+}
+
+test.beforeAll(() => ociscenaBaza());
+test.afterAll(() => ociscenaBaza());
+
+test.describe("mesec sa događajima", () => {
+  const issueDospeva = isoDanasPlus(0);
+  const dueDaysDospeva = 10;
+  const dospevaKljuc = kljucMeseca(rokFakture(new Date(issueDospeva), dueDaysDospeva));
+
+  const issueKasni = isoDanasPlus(-40);
+  const dueDaysKasni = 5;
+
+  const issueRecurring = isoDanasPlus(5);
+  const recurringKljuc = kljucMeseca(new Date(issueRecurring));
+
+  test.beforeAll(() => {
+    e2eDb("create-tax-decision", { godina: GODINA });
+    e2eDb("create-invoice-poslata", {
+      klijent: "Acme",
+      valuta: "EUR",
+      issueDateIso: issueDospeva,
+      dueDays: dueDaysDospeva,
+      cenaPara: 90_000,
+    });
+    e2eDb("create-invoice-poslata", {
+      klijent: "Dinarska",
+      valuta: "RSD",
+      issueDateIso: issueKasni,
+      dueDays: dueDaysKasni,
+      cenaPara: 4_412_800,
+    });
+    e2eDb("create-recurring-aktivna", { klijent: "Acme", nextDateIso: issueRecurring, cenaPara: 90_000 });
+  });
+  test.afterAll(() => ociscenaBaza());
+
+  test("faktura 'dospeva' se prikazuje u svom mesecu, kasna faktura u bočnoj kartici nezavisno od meseca", async ({
+    page,
+  }) => {
+    await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
+    await expect(page.getByText(/dospeva$/).first()).toBeVisible();
+    // Desktop i Telefon su OBA u DOM-u istovremeno (CSS bira koji se vidi - videti KalendarEkran.tsx),
+    // pa deljeni tekst (karticа "kasni") postoji dvaput - .first() bira vidljivu instancu na podrazumevanom
+    // Playwright viewportu (1280px, tačno na granici desktop CSS-a).
+    await expect(page.getByText("1 faktura kasni").first()).toBeVisible();
+    await expect(page.getByText("Dinarska Firma (E2E)").first()).toBeVisible();
+  });
+
+  test("ponavljajuća faktura se prikazuje u mesecu sledećeg slanja, sa nazivom klijenta", async ({ page }) => {
+    await page.goto(`/kalendar?mesec=${recurringKljuc}&pogled=mesec`);
+    await expect(page.getByText("Acme Inc. (E2E) se šalje")).toBeVisible();
+  });
+
+  test("Lista: 'Kasni' grupa prva (nezavisno od meseca), čipovi Svi/Država/Fakture/Kasne", async ({ page }) => {
+    await page.goto("/kalendar?pogled=lista");
+    await expect(page.getByText("Kasni", { exact: true }).first()).toBeVisible();
+
+    // Čipovi (Svi/Država/Fakture/Kasne) postoje SAMO na desktopu (telefon namerno nema čipove - Lista
+    // na telefonu uvek prikazuje sve, bez filtriranja - videti KalendarTelefon.tsx). Zato se filter-efekat
+    // proverava u okviru kalendar-desktop kontejnera, ne na celoj strani (na telefonu bi "Acme Inc. (E2E)"
+    // ostao vidljiv i posle filtera "Kasne", jer ta grana ignoriše listaFilter).
+    const desktop = page.getByTestId("kalendar-desktop");
+    await desktop.getByRole("link", { name: "Kasne" }).click();
+    await expect(page).toHaveURL(/filter=kasne/);
+    await expect(desktop.getByText("Dinarska Firma (E2E)")).toBeVisible();
+    await expect(desktop.getByText("Acme Inc. (E2E)")).toHaveCount(0);
+
+    await desktop.getByRole("link", { name: "Fakture" }).click();
+    await expect(page).toHaveURL(/filter=fakture/);
+    await expect(desktop.getByText("Dinarska Firma (E2E)")).toBeVisible(); // kasna faktura JESTE i "Fakture"
+    await expect(desktop.getByText("Acme Inc. (E2E)").first()).toBeVisible();
+  });
+
+  test("zaglavlje: 'Podsetnici'/'Dodaj događaj' su prikazani punim stilom, ali bez akcije (ne koriste disabled)", async ({
+    page,
+  }) => {
+    await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
+    const podsetnici = page.getByRole("button", { name: "Podsetnici" });
+    const dodajDogadjaj = page.getByRole("button", { name: "Dodaj događaj" }).first();
+    await expect(podsetnici).toBeVisible();
+    await expect(podsetnici).toBeEnabled();
+    await expect(dodajDogadjaj).toBeVisible();
+    await expect(dodajDogadjaj).toBeEnabled();
+  });
+
+  test("legenda je prikazana ispod mreže, nije interaktivna (nema čipova iznad mreže)", async ({ page }) => {
+    await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
+    await expect(page.getByText("Država", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Ponavljajuća", { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Dospeva" })).toHaveCount(0);
+  });
+
+  test("prebacivanje Mesec/Lista/Godina (Godina onemogućena)", async ({ page }) => {
+    await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
+    await page.getByRole("link", { name: "Lista", exact: true }).first().click();
+    await expect(page).toHaveURL(/pogled=lista/);
+    await expect(page.getByRole("link", { name: "Godina" })).toHaveCount(0);
+  });
+
+  test("navigacija meseca i 'Danas'", async ({ page }) => {
+    await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
+    await page.getByRole("link", { name: "Danas" }).click();
+    const danasKljuc = kljucMeseca(new Date());
+    await expect(page).toHaveURL(new RegExp(`mesec=${danasKljuc}`));
+  });
+});
+
+test("prazan mesec (Kl9) - daleko u prošlosti, sigurno bez podataka - mreža ostaje, samo kartica u bočnoj traci", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  await page.goto("/kalendar?mesec=2019-01&pogled=mesec");
+  // Ispravka 10f-1: mreža OSTAJE vidljiva i prazna (bez tačaka), samo bočna kartica postaje "Nema rokova"
+  // (KarticaPrazno.tsx - naslov i tekst su odvojeni elementi, .first() zbog Desktop+Telefon dupliranja).
+  await expect(page.getByTestId("kalendar-desktop").getByText("Pon", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nema rokova u ovom mesecu", { exact: true }).first()).toBeVisible();
+  await expect(
+    page.getByText("Rokovi se pojave čim izdaš fakturu ili povežeš uplatu. Možeš i sam da dodaš događaj.").first(),
+  ).toBeVisible();
+});
+
+for (const tema of ["light", "dark"] as const) {
+  for (const sirina of [
+    { naziv: "desktop", width: 1440, height: 900 },
+    // 365 - ista širina koju je korisnik zadao za telefon-screenshotove u ispravci (ne 390), radi doslednosti
+    // sa stvarnim ciljnim uređajem iz frejmova.
+    { naziv: "telefon", width: 365, height: 900 },
+  ] as const) {
+    test(`${tema}/${sirina.naziv}: Mesec i Lista bez horizontalnog skrola`, async ({ page }) => {
+      ociscenaBaza();
+      const issueDospeva = isoDanasPlus(0);
+      const dospevaKljuc = kljucMeseca(rokFakture(new Date(issueDospeva), 10));
+      e2eDb("create-tax-decision", { godina: GODINA });
+      e2eDb("create-invoice-poslata", {
+        klijent: "Acme",
+        valuta: "EUR",
+        issueDateIso: issueDospeva,
+        dueDays: 10,
+        cenaPara: 90_000,
+      });
+      e2eDb("create-invoice-poslata", {
+        klijent: "Dinarska",
+        valuta: "RSD",
+        issueDateIso: isoDanasPlus(-40),
+        dueDays: 5,
+        cenaPara: 4_412_800,
+      });
+      e2eDb("create-recurring-aktivna", { klijent: "Acme", nextDateIso: isoDanasPlus(5), cenaPara: 90_000 });
+
+      await page.emulateMedia({ colorScheme: tema });
+      await page.setViewportSize({ width: sirina.width, height: sirina.height });
+
+      for (const pogled of ["mesec", "lista"] as const) {
+        await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=${pogled}`);
+        await expect(page.getByRole("heading", { name: "Kalendar" })).toBeVisible();
+        const { skrol, klijent } = await page.evaluate(() => ({
+          skrol: document.documentElement.scrollWidth,
+          klijent: document.documentElement.clientWidth,
+        }));
+        expect(skrol).toBeLessThanOrEqual(klijent + 1);
+      }
+
+      ociscenaBaza();
+    });
+  }
+}

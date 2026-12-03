@@ -1,0 +1,42 @@
+/* Boje po tipu događaja (ispravka 10f-1) - deljeno preko "composes" u ostale *.module.css fajlove ovog
+   ekrana, da se bg/text/dot tokeni ne ponavljaju u svakom fajlu posebno. */
+
+.bgDrzava {
+  background: var(--color-kalendar-drzava-bg);
+}
+.textDrzava {
+  color: var(--color-kalendar-drzava-text);
+}
+.dotDrzava {
+  background: var(--color-kalendar-drzava-dot);
+}
+
+.bgDospeva {
+  background: var(--color-kalendar-dospeva-bg);
+}
+.textDospeva {
+  color: var(--color-kalendar-dospeva-text);
+}
+.dotDospeva {
+  background: var(--color-kalendar-dospeva-dot);
+}
+
+.bgKasni {
+  background: var(--color-kalendar-kasni-bg);
+}
+.textKasni {
+  color: var(--color-kalendar-kasni-text);
+}
+.dotKasni {
+  background: var(--color-kalendar-kasni-dot);
+}
+
+.bgPonavljajuca {
+  background: var(--color-kalendar-ponavljajuca-bg);
+}
+.textPonavljajuca {
+  color: var(--color-kalendar-ponavljajuca-text);
+}
+.dotPonavljajuca {
+  background: var(--color-kalendar-ponavljajuca-dot);
+}

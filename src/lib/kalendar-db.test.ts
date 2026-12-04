@@ -65,6 +65,9 @@ describe("ucitajPodatkeMeseca", () => {
     expect(drzavaDogadjaj).toBeTruthy();
     expect(drzavaDogadjaj!.tipLabela).toBe("Plaćanje državi");
     expect(drzavaDogadjaj!.iznosPara).toBe(2_292_960);
+    // Korak 10f-3: "manual" (podrazumevano) -> automatskoPlacanje:false, dugme "Označi kao plaćeno" se
+    // prikazuje (videti KalendarDesktop.tsx/KalendarTelefon.tsx).
+    expect(drzavaDogadjaj!.automatskoPlacanje).toBe(false);
 
     const obligacije = await prisma.taxObligation.findMany({
       where: { decision: { businessId: biznis.id, year: TEST_GODINA } },
@@ -87,7 +90,10 @@ describe("ucitajPodatkeMeseca", () => {
     });
     const danas = new Date(TEST_GODINA, 10, 15);
     const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
-    expect(podaci!.dogadjajiMeseca.some((d) => d.tip === "drzava")).toBe(true);
+    const drzavaDogadjaj = podaci!.dogadjajiMeseca.find((d) => d.tip === "drzava");
+    expect(drzavaDogadjaj).toBeTruthy();
+    // Korak 10f-3: trajni nalog -> automatskoPlacanje:true, dugme "Označi kao plaćeno" se NE prikazuje.
+    expect(drzavaDogadjaj!.automatskoPlacanje).toBe(true);
   });
 
   it("faktura 'poslata' sa rokom u prikazanom mesecu -> 'dospeva'; rok u prošlosti -> 'kasni'", async () => {

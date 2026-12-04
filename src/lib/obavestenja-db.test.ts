@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
 import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
-import { oznaciStavkuPlacenom } from "./porez-placanje-db";
+import { oznaciStavkuPlacenom, oznaciMesecPlacenim } from "./porez-placanje-db";
 import { rokPoreza } from "./porez-rokovi";
 import { azurirajPodsetnikeZaKorisnika, oznaciSveKaoProcitano, ucitajObavestenjaZaZvonce } from "./obavestenja-db";
 
@@ -143,6 +143,29 @@ describe("azurirajPodsetnikeZaKorisnika (Korak 10e-13)", () => {
       await oznaciStavkuPlacenom(korisnik.id, o.id, TEST_GODINA, 1);
     }
 
+    ucitano = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
+    expect(ucitano.obavestenja).toHaveLength(1);
+    expect(ucitano.obavestenja[0].id).toBe(id);
+    expect(ucitano.obavestenja[0].akcija).toBeNull();
+  });
+
+  it("Korak 10f-3 (Kalendar 'Označi kao plaćeno' za ceo mesec): dugme 'Plati' nestaje, obaveštenje ostaje, ponovljen poziv ne pravi novi red", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 7");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
+    let ucitano = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
+    expect(ucitano.obavestenja).toHaveLength(1);
+    expect(ucitano.obavestenja[0].akcija).not.toBeNull();
+    const id = ucitano.obavestenja[0].id;
+
+    const rezultat = await oznaciMesecPlacenim(korisnik.id, TEST_GODINA, 1);
+    expect(rezultat).toEqual({ ok: true });
+
+    // Ponovljen poziv (kao kad korisnik ponovo otvori aplikaciju) - generator je idempotentan: ne pravi
+    // NOVI red za isti (već plaćen) mesec, stari ostaje u istoriji, bez dugmeta "Plati".
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
     ucitano = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
     expect(ucitano.obavestenja).toHaveLength(1);
     expect(ucitano.obavestenja[0].id).toBe(id);

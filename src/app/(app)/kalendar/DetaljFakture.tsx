@@ -4,7 +4,6 @@
 // "Kasni" značka i crveni podnaslov SAMO za kasni (zadatak ih opisuje samo za kasnu fakturu - za
 // 'dospeva' nema zamenskog teksta, nije izmišljen - videti izveštaj).
 import Link from "next/link";
-import { Button } from "@/components/ui/Button";
 import { IkonaX } from "@/components/ui/icons";
 import { formatNovacPuno } from "@/lib/money";
 import { datumPun } from "@/lib/kalendar";
@@ -13,6 +12,7 @@ import type { DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
 import { NapomenaIskra } from "./NapomenaIskra";
 import { DugmePodsetnik } from "./DugmePodsetnik";
 import { DugmeOtpis } from "./DugmeOtpis";
+import { DugmeOznaciFakturuPlacenom } from "./DugmeOznaciFakturuPlacenom";
 import styles from "./DetaljFakture.module.css";
 
 export function DetaljFakture({
@@ -89,9 +89,13 @@ export function DetaljFakture({
               varijanta="primarno"
               className={styles.dugmePunaSirina}
             />
-            <Button type="button" varijanta="sekundarno" className={styles.dugmePunaSirina}>
-              Označi kao plaćeno
-            </Button>
+            <DugmeOznaciFakturuPlacenom
+              invoiceId={detalj.invoiceId}
+              broj={detalj.broj}
+              varijanta="sekundarno"
+              className={styles.dugmePunaSirina}
+              zatvoriHref={zatvoriHref}
+            />
             <DugmeOtpis
               invoiceId={detalj.invoiceId}
               broj={detalj.broj}
@@ -110,9 +114,12 @@ export function DetaljFakture({
             zatvoriHref={zatvoriHref}
           />
           <div className={styles.podnozjeDesno}>
-            <Button type="button" varijanta="sekundarno">
-              Označi kao plaćeno
-            </Button>
+            <DugmeOznaciFakturuPlacenom
+              invoiceId={detalj.invoiceId}
+              broj={detalj.broj}
+              varijanta="sekundarno"
+              zatvoriHref={zatvoriHref}
+            />
             <DugmePodsetnik
               invoiceId={detalj.invoiceId}
               broj={detalj.broj}

@@ -730,7 +730,13 @@ async function main() {
       break;
     }
     case "kalendar-cisti": {
+      // Korak 10f-3: e2e/kalendar-placanje.spec.ts sad označava fakture KAO PLAĆENE preko stvarnog
+      // markInvoicePaid toka (Income.invoiceId je onDelete:SetNull, NE Cascade - brisanje same fakture
+      // NE briše njen Income red, koji bi inače zauvek ostao i kvario zbirove u
+      // e2e/knjiga-prihoda.spec.ts, čiji fixture komentar izričito pretpostavlja da NIJEDAN drugi fajl u
+      // paketu ne pravi "placena" fakturu). Zato se Income redovi OVDE brišu eksplicitno, pre fakture.
       const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.income.deleteMany({ where: { businessId: biznis.id } });
       await prisma.invoice.deleteMany({ where: { businessId: biznis.id } });
       await prisma.recurringInvoice.deleteMany({ where: { businessId: biznis.id } });
       await prisma.taxDecision.deleteMany({ where: { businessId: biznis.id } });

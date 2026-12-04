@@ -64,6 +64,20 @@
   flex: none;
   white-space: nowrap;
 }
+/* "Plaćeno" (Korak 10f-3) - vidi komentar u DetaljPoreza.tsx: isti tokeni kao pilula "Plaćeno" na
+   /porez/placanje (PlacanjeMeseca.module.css ".pilulaPlaceno"), ne generička Badge "uspeh" varijanta
+   (druga boja/token) - "u istom stilu kao u /porez" iz zadatka znači ISTE tokene, ne isti ui komponenta. */
+.znackaPlaceno {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 4px var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-icon-chip-bg);
+  color: var(--color-icon-chip-ink);
+}
 .sitanTekst {
   font-size: 0.875rem;
   color: var(--color-text-muted);
@@ -180,13 +194,18 @@
 
 .podnozje {
   flex: none;
-  height: 80px;
+  min-height: 80px;
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
   padding: 0 32px;
   border-top: 1px solid var(--color-border);
+  /* flex-wrap (Korak 10f-3) - poruka greške dugmeta "Označi kao plaćeno" (redak slučaj - DB/vlasništvo),
+     ako se ne uklopi pored "Zatvori"/dugmeta, pada u sopstveni red umesto da se zgužva (zadatak: prikaži
+     postojeći stil poruke, ne tiho - videti DugmeOznaciMesecPlacenim.tsx). Visina je min-height (ne fiksna
+     80px) baš zbog ovog retkog slučaja - u normalnom (jednored) prikazu ništa se vizuelno ne menja. */
+  flex-wrap: wrap;
 }
 
 .dugmePunaSirina {

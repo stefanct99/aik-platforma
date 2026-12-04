@@ -400,6 +400,9 @@
   flex: none;
   display: flex;
   gap: var(--space-2);
+  /* flex-wrap (Korak 10f-3) - poruka greške dugmeta "Označi kao plaćeno" (redak slučaj) pada u sopstveni
+     red umesto da se zgužva pored "Detalji" (videti DugmeOznaciMesecPlacenim.tsx). */
+  flex-wrap: wrap;
 }
 
 /* Kartica izabranog dana (Kl2, ispravka 10f-2) - zamenjuje "kasna faktura"+"Sledeći rokovi" u bočnoj
@@ -507,4 +510,6 @@
   width: 100%;
   display: flex;
   gap: var(--space-2);
+  /* flex-wrap (Korak 10f-3) - isto obrazloženje kao .listaDugmad iznad. */
+  flex-wrap: wrap;
 }

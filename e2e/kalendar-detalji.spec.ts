@@ -319,15 +319,21 @@ test.describe("povezivanje dugmadi u Listi (Kl3, ispravka) - ista akcija kao u k
     await expect(page).toHaveURL(/\/fakture\//);
   });
 
-  test("'Označi kao plaćeno' (država) je prisutno, ali samo vizuelno (dolazi u 10f-3)", async ({ page }) => {
+  // Korak 10f-3: dugme je sad PRAVA radnja (plaća CEO mesec) - test detaljno u
+  // e2e/kalendar-placanje.spec.ts, ovde samo potvrda da red iz Liste nestaje nakon klika (isto obrazloženje
+  // za .first()/brojanje kao "Detalji" iznad - 60-dnevni prozor Liste može imati 2 drzava kandidata).
+  test("'Označi kao plaćeno' (država, Korak 10f-3) - plaća ceo mesec, taj red nestaje iz Liste", async ({ page }) => {
     await page.goto("/kalendar?pogled=lista");
     const desktop = page.getByTestId("kalendar-desktop");
-    const dugme = desktop.getByRole("button", { name: "Označi kao plaćeno" }).first();
-    await expect(dugme).toBeVisible();
-    await dugme.click();
-    // Nema href-a/akcije - klik ne menja URL ni ne otvara ništa.
+    const dugmad = desktop.getByRole("button", { name: "Označi kao plaćeno" });
+    const brojPre = await dugmad.count();
+    expect(brojPre).toBeGreaterThan(0);
+
+    await dugmad.first().click();
+    // Nema drawer-a ovde (dugme je u redu Liste, ne u panelu) - URL ostaje na Listi, ništa se ne otvara.
     await expect(page).toHaveURL(/pogled=lista/);
     await expect(page).not.toHaveURL(/detalj=/);
+    await expect(dugmad).toHaveCount(brojPre - 1);
   });
 });
 

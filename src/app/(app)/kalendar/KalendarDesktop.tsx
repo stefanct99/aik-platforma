@@ -33,6 +33,7 @@ import { PanelDetalja } from "./PanelDetalja";
 import { DetaljPoreza } from "./DetaljPoreza";
 import { DetaljFakture } from "./DetaljFakture";
 import { DugmePodsetnik } from "./DugmePodsetnik";
+import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import tipStyles from "./TipoviBoja.module.css";
 import styles from "./KalendarDesktop.module.css";
 
@@ -213,9 +214,10 @@ function DugmadListaReda({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
     const mesecStavke = kljucMeseca(dogadjaj.datum.getFullYear(), dogadjaj.datum.getMonth());
     return (
       <>
-        <Button type="button" varijanta="primarno">
-          Označi kao plaćeno
-        </Button>
+        {/* Trajni nalog (10f-2) nema dugme (10f-3) - "drzava" događaj bez svih stavki plaćenih se inače
+            uvek prikazuje (sastaviDogadjajeMeseca ga uklanja čim je ceo mesec plaćen), zato ovde NIJE
+            potrebna provera "već plaćen mesec" (ne bi se ni stiglo do ovog reda - videti izveštaj). */}
+        {!dogadjaj.automatskoPlacanje && <DugmeOznaciMesecPlacenim mesec={mesecStavke} />}
         <Link
           id={`desktop-otvori-drzava-${danKljucVrednost}`}
           href={hrefOtvoriDetalj(mesecStavke, "lista", danKljucVrednost, "drzava")}
@@ -325,9 +327,7 @@ function RedDogadjajaDana({
       <div className={styles.redDanaDugmad}>
         {dogadjaj.tip === "drzava" && (
           <>
-            <Button type="button" varijanta="primarno">
-              Označi kao plaćeno
-            </Button>
+            {!dogadjaj.automatskoPlacanje && <DugmeOznaciMesecPlacenim mesec={mesec} />}
             <Link
               id={`desktop-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`}
               href={hrefOtvoriDetalj(mesec, "mesec", danKljucVrednost, dogadjaj.kljuc)}
@@ -505,7 +505,7 @@ export function KalendarDesktop({
           trigerId={`desktop-otvori-drzava-${izabraniDanKljuc}`}
           vrsta="drawer"
         >
-          <DetaljPoreza detalj={detaljDrzave} vrsta="drawer" zatvoriHref={hrefZatvoriDetaljAktuelni} />
+          <DetaljPoreza detalj={detaljDrzave} vrsta="drawer" zatvoriHref={hrefZatvoriDetaljAktuelni} mesec={mesec} />
         </PanelDetalja>
       )}
       {detaljFakture && (

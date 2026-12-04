@@ -171,3 +171,55 @@ export async function ponistiStavkuPlacenu(
   });
   return { ok: true };
 }
+
+// "Označi kao plaćeno" za CEO mesec odjednom (Korak 10f-3, Kalendar dugme "Označi kao plaćeno" na kartici
+// dana/drawer-u/Listi) - ISTI upsert/oblik zapisa kao oznaciStavkuPlacenom iznad (ne pravi drugi put
+// beleženja plaćanja), samo primenjen na SVE obaveze meseca u JEDNOJ $transaction (zadatak). Već plaćene
+// stavke se PRESKAČU (ne diraju se - ne prepisuje im se paidDate/method), da mesec gde je NEKA stavka već
+// ručno plaćena ne duplira ništa i ne menja postojeći datum uplate te stavke. "biznis" se izvodi SAMO iz
+// ulogovanog korisnika (nema spoljašnjeg businessId/decisionId parametra) - izolacija po firmi je zato
+// strukturna, ne treba posebna provera vlasništva kao obligationBiznis (koja postoji jer oznaciStavkuPlacenom
+// prima STRANI obligationId).
+export async function oznaciMesecPlacenim(
+  userId: string,
+  godina: number,
+  mesecBroj: number,
+): Promise<RezultatOznake> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ok: false, razlog: "Obaveza ne postoji." };
+
+  const resenje = await prisma.taxDecision.findUnique({
+    where: { businessId_year: { businessId: biznis.id, year: godina } },
+    include: { obligations: true },
+  });
+  if (!resenje || resenje.obligations.length === 0) return { ok: false, razlog: "Obaveza ne postoji." };
+
+  const placeniRedovi = await prisma.taxPayment.findMany({
+    where: { businessId: biznis.id, year: godina, month: mesecBroj, status: "placeno" },
+    select: { obligationId: true },
+  });
+  const placeniSet = new Set(placeniRedovi.map((p) => p.obligationId));
+  const neplacene = resenje.obligations.filter((o) => !placeniSet.has(o.id));
+  // Mesec je VEĆ u celosti plaćen - ne dozvoljava ponovno plaćanje (zadatak; ekran dugme tada i ne
+  // prikazuje, ovo je odbrana na nivou servera, isti princip kao obligationBiznis iznad).
+  if (neplacene.length === 0) return { ok: false, razlog: "Mesec je već u celosti plaćen." };
+
+  await prisma.$transaction(
+    neplacene.map((o) =>
+      prisma.taxPayment.upsert({
+        where: { obligationId_year_month: { obligationId: o.id, year: godina, month: mesecBroj } },
+        create: {
+          businessId: biznis.id,
+          obligationId: o.id,
+          year: godina,
+          month: mesecBroj,
+          status: "placeno",
+          paidDate: new Date(),
+          method: "rucno",
+        },
+        update: { status: "placeno", paidDate: new Date(), method: "rucno" },
+      }),
+    ),
+  );
+  return { ok: true };
+}

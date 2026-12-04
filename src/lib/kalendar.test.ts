@@ -33,6 +33,7 @@ function osnovniDogadjaj(delovi: Partial<KalendarDogadjaj> & Pick<KalendarDogadj
     valuta: "RSD",
     billingEmail: null,
     jezik: null,
+    automatskoPlacanje: null,
     ...delovi,
   };
 }
@@ -113,10 +114,11 @@ describe("sastaviDogadjajeMeseca", () => {
       iznosPara: 2_292_960,
       billingEmail: null,
       jezik: null,
+      automatskoPlacanje: false,
     });
   });
 
-  it("trajni nalog (automatsko plaćanje) i dalje pravi događaj kad nije plaćeno", () => {
+  it("trajni nalog (automatsko plaćanje) i dalje pravi događaj kad nije plaćeno, sa automatskoPlacanje:true (Korak 10f-3 - dugme 'Označi kao plaćeno' se ne prikazuje za ovaj mesec)", () => {
     const dogadjaji = sastaviDogadjajeMeseca({
       drzava: {
         rok: dan(2026, 11, 16),
@@ -129,6 +131,7 @@ describe("sastaviDogadjajeMeseca", () => {
       ponavljajuce: [],
     });
     expect(dogadjaji).toHaveLength(1);
+    expect(dogadjaji[0].automatskoPlacanje).toBe(true);
   });
 
   it("faktura dospeva -> tip 'dospeva', tekst '{broj} dospeva', brojFakture postavljen", () => {

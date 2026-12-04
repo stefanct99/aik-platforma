@@ -31,6 +31,10 @@ export type KalendarDogadjaj = {
   // ponavljajuca (to dugme postoji SAMO za dospeva/kasni, zadatak).
   billingEmail: string | null;
   jezik: "sr" | "en" | null;
+  // Za dugme "Označi kao plaćeno" (Korak 10f-3) - trajni nalog NE dobija dugme (ekran poziva ručno
+  // plaćanje preko iste logike kao /porez, trajni nalog se ne dira ovde) - null za dospeva/kasni/
+  // ponavljajuca (dugme tamo zavisi od FAKTURE, ne od ovog polja, videti DetaljFakture.tsx).
+  automatskoPlacanje: boolean | null;
 };
 
 function prvaRecKlijenta(naziv: string): string {
@@ -303,6 +307,7 @@ export function sastaviDogadjajeMeseca(ulaz: {
       valuta: "RSD",
       billingEmail: null,
       jezik: null,
+      automatskoPlacanje: d.automatskoPlacanje,
     });
   }
 
@@ -326,6 +331,7 @@ export function sastaviDogadjajeMeseca(ulaz: {
       valuta: f.valuta,
       billingEmail: f.billingEmail,
       jezik: f.jezik,
+      automatskoPlacanje: null,
     });
   }
 
@@ -344,6 +350,7 @@ export function sastaviDogadjajeMeseca(ulaz: {
       valuta: p.valuta,
       billingEmail: null,
       jezik: null,
+      automatskoPlacanje: null,
     });
   }
 

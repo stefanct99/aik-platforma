@@ -4,7 +4,6 @@
 // dugmadi "Podsetnici"/"Dodaj događaj" (zadatak ih ne pominje za telefon - videti izveštaj).
 import Link from "next/link";
 import { IkonaStrelicaDesno } from "@/components/ui/icons";
-import { Button } from "@/components/ui/Button";
 import { formatNovacPuno } from "@/lib/money";
 import { nazivMesecaUsluge } from "@/lib/porez-rokovi";
 import {
@@ -31,6 +30,7 @@ import { NapomenaIskra } from "./NapomenaIskra";
 import { PanelDetalja } from "./PanelDetalja";
 import { DetaljPoreza } from "./DetaljPoreza";
 import { DetaljFakture } from "./DetaljFakture";
+import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import tipStyles from "./TipoviBoja.module.css";
 import styles from "./KalendarTelefon.module.css";
 
@@ -248,7 +248,7 @@ function KarticaIzabranogDana({
   mesec: string;
 }) {
   const danKljucVrednost = danKljuc(datum);
-  const imaDrzavu = dogadjaji.some((d) => d.tip === "drzava");
+  const drzavaDogadjaj = dogadjaji.find((d) => d.tip === "drzava");
   return (
     <>
       <div className={styles.karticaDana}>
@@ -263,10 +263,9 @@ function KarticaIzabranogDana({
           ))
         )}
       </div>
-      {imaDrzavu && (
-        <Button type="button" varijanta="primarno" className={styles.dugmePunaSirinaDana}>
-          Označi kao plaćeno
-        </Button>
+      {/* Trajni nalog (10f-2) nema dugme (10f-3) - isto obrazloženje kao KalendarDesktop.tsx. */}
+      {drzavaDogadjaj && !drzavaDogadjaj.automatskoPlacanje && (
+        <DugmeOznaciMesecPlacenim mesec={mesec} className={styles.dugmePunaSirinaDana} />
       )}
     </>
   );
@@ -356,7 +355,7 @@ export function KalendarTelefon({
           trigerId={`telefon-otvori-drzava-${izabraniDanKljuc}`}
           vrsta="sheet"
         >
-          <DetaljPoreza detalj={detaljDrzave} vrsta="sheet" zatvoriHref={hrefZatvoriDetaljAktuelni} />
+          <DetaljPoreza detalj={detaljDrzave} vrsta="sheet" zatvoriHref={hrefZatvoriDetaljAktuelni} mesec={mesec} />
         </PanelDetalja>
       )}
       {detaljFakture && (

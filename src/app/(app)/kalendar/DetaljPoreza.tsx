@@ -1,18 +1,18 @@
 // Detalj "Porez i doprinosi" (ispravka 10f-2, Kl4 drawer / PhKl4 donji list) - sadržaj dele desktop i
 // telefon (isti podaci, "vrsta" bira samo zaglavlje/podnožje - drawer ih ima, list nema, videti
-// PanelDetalja.tsx). "Označi kao plaćeno" je OVDE SAMO VIZUELNO (zadatak: radi u 10f-3) - obično dugme
-// bez onClick/href, puno obojeno (isti princip kao ostala "jos ne radi" dugmad iz 10f-1/10f-2).
+// PanelDetalja.tsx). "Označi kao plaćeno" (Korak 10f-3) je sad PRAVA radnja (DugmeOznaciMesecPlacenim) -
+// posle uspeha zatvara panel (zatvoriHref), isto kao ostala dugmad u ovom panelu.
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { KopirajPolje } from "@/components/ui/KopirajPolje";
-import { IkonaX } from "@/components/ui/icons";
+import { IkonaX, IkonaKvacica } from "@/components/ui/icons";
 import { formatNovacPuno } from "@/lib/money";
 import { datumPun } from "@/lib/kalendar";
 import { NAZIV_PRIMAOCA } from "@/lib/porez-ips-qr";
 import { formatirajRacunPrimaoca } from "@/lib/racun-primaoca";
 import type { DetaljDrzave } from "@/lib/kalendar-db";
+import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import styles from "./DetaljPoreza.module.css";
 
 // "Svrha" (red ispod) koristi NAZIV STAVKE direktno (porez-resenje.ts, već pun/opisan - "Porez na
@@ -91,15 +91,22 @@ export function DetaljPoreza({
   detalj,
   vrsta,
   zatvoriHref,
+  mesec,
 }: {
   detalj: DetaljDrzave;
   vrsta: "drawer" | "sheet";
   zatvoriHref: string;
+  mesec: string;
 }) {
   const stavkeSaPodacima = detalj.stavke.filter(
     (s): s is typeof s & { racun: string; poziv: string } => s.racun != null && s.poziv != null,
   );
   const jeTrajniNalog = detalj.nacinPlacanja === "trajni_nalog";
+  // Dugme "Označi kao plaćeno" se NE prikazuje za trajni nalog (10f-2) NI za mesec koji je VEĆ u celosti
+  // plaćen (10f-3, zadatak) - ovaj drugi slučaj je u praksi dostupan samo preko direktnog/ranije
+  // otvorenog URL-a (mesec koji je potpuno plaćen više NE pravi "drzava" događaj, pa nema klika kroz
+  // normalnu navigaciju koji bi ponovo otvorio ovaj panel - videti izveštaj).
+  const prikaziDugme = !jeTrajniNalog && !detalj.placeno;
 
   return (
     <>
@@ -117,7 +124,16 @@ export function DetaljPoreza({
             <span className={`${styles.sitanTekst} ${styles.oznakaLabela}`}>
               Porez i doprinosi za {detalj.mesecUslugeNaziv}
             </span>
-            {!detalj.placeno && (
+            {detalj.placeno ? (
+              // Stil IDENTIČAN pilula "Plaćeno" sa /porez/placanje (--color-icon-chip-bg/-ink, zadatak:
+              // "u istom stilu kao u /porez") - obična <span>, ne <Badge> (Badge dodaje tačku ispred
+              // teksta preko ::before, koje /porez pilula nema - isti princip kao .znackaKasni u
+              // DetaljFakture.tsx, bespoke klasa kad se tokeni/oblik ne poklapaju sa generičkim Badge-om).
+              <span className={`${styles.znackaNowrap} ${styles.znackaPlaceno}`}>
+                <IkonaKvacica size={12} />
+                Plaćeno
+              </span>
+            ) : (
               <Badge varijanta="upozorenje" className={styles.znackaNowrap}>
                 Čeka plaćanje
               </Badge>
@@ -150,10 +166,8 @@ export function DetaljPoreza({
             />
           ))
         )}
-        {vrsta === "sheet" && !jeTrajniNalog && (
-          <Button type="button" varijanta="primarno" className={styles.dugmePunaSirina}>
-            Označi kao plaćeno
-          </Button>
+        {vrsta === "sheet" && prikaziDugme && (
+          <DugmeOznaciMesecPlacenim mesec={mesec} className={styles.dugmePunaSirina} zatvoriHref={zatvoriHref} />
         )}
       </div>
       {vrsta === "drawer" && (
@@ -161,11 +175,7 @@ export function DetaljPoreza({
           <Link href={zatvoriHref} className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
             Zatvori
           </Link>
-          {!jeTrajniNalog && (
-            <Button type="button" varijanta="primarno">
-              Označi kao plaćeno
-            </Button>
-          )}
+          {prikaziDugme && <DugmeOznaciMesecPlacenim mesec={mesec} zatvoriHref={zatvoriHref} />}
         </div>
       )}
     </>

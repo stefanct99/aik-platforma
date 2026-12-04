@@ -15,6 +15,25 @@
   gap: 4px;
 }
 
+/* "Podsetnici" (Korak 10f-4, ispravka) - ISTI recept kao KalendarDesktop.module.css ".dugmeSporedno" (ne
+   deljena klasa - svaki raspored ima sopstveni CSS modul, isti obrazac kao ostatak projekta), mere/boje
+   iz zadatka su već tačno ovi postojeći tokeni. */
+.dugmeSporedno {
+  align-self: flex-start;
+  height: 40px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-button);
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-input);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
 .naslov {
   margin: 0;
   font-size: 2rem;

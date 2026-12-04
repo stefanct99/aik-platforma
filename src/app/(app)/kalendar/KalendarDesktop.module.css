@@ -55,6 +55,8 @@
   border: 1px solid var(--color-border-input);
   font-size: 0.875rem;
   white-space: nowrap;
+  /* Korak 10f-4: dugme je sad <Link> (otvara panel Podsetnici), ne <button> - reset podvlačenja. */
+  text-decoration: none;
 }
 
 .dugmePrimarno {
@@ -512,4 +514,11 @@
   gap: var(--space-2);
   /* flex-wrap (Korak 10f-3) - isto obrazloženje kao .listaDugmad iznad. */
   flex-wrap: wrap;
+}
+
+/* Ispravka (Korak 10f-4) - "Detalji"/"Otvori fakturu" su <Link>, nasleđivali su stil linka (podvučeno/
+   podebljano). Isto obrazloženje kao DetaljPoreza.module.css ".linkDugme". */
+.linkDugme {
+  font-weight: 400 !important;
+  text-decoration: none !important;
 }

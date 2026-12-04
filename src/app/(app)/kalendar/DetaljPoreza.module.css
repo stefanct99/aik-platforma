@@ -212,3 +212,13 @@
   width: 100%;
   height: 48px;
 }
+
+/* Ispravka (Korak 10f-4): "Zatvori" je <Link> (navigacija), ne <button> - prikazivao se podvučen i
+   podebljan (nasleđeni stil linka). !important jer redosled CSS modula u snopu (ne redosled klasa u
+   className) odlučuje ko pobeđuje nad dugmeStyles.dugme - isti princip već korišćen drugde u projektu
+   (npr. RecurringPanel.module.css). Isti propust je postojao i na "Detalji"/"Otvori" u
+   KalendarDesktop.tsx/KarticaKasneFakture.tsx - ispravljeno svuda (ista klasa, isti razlog). */
+.linkDugme {
+  font-weight: 400 !important;
+  text-decoration: none !important;
+}

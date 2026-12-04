@@ -1,9 +1,11 @@
 // Kalendar - telefon raspored (PhKl1/PhKl3/PhKl9, ispravka 10f-1) - POTPUNO drugačiji raspored od
 // desktopa (zadatak eksplicitno traži drugačiju strukturu, ne samo reflow): mreža bez teksta događaja
 // (samo brojevi i do 3 tačke), Lista bez čipova/dugmadi sa svaka grupa kao zasebna kartica. Header BEZ
-// dugmadi "Podsetnici"/"Dodaj događaj" (zadatak ih ne pominje za telefon - videti izveštaj).
+// dugmeta "Dodaj događaj" (zadatak ga ne pominje za telefon - videti izveštaj iz 10f-1). "Podsetnici"
+// (Korak 10f-4, ispravka) - dugme ISPOD opisa, IZNAD segmenta Mesec/Lista/Godina (zadatak, tačne mere -
+// prva verzija je bila ikona zvonca pored naslova, zamenjena po ispravci).
 import Link from "next/link";
-import { IkonaStrelicaDesno } from "@/components/ui/icons";
+import { IkonaStrelicaDesno, IkonaZvonce } from "@/components/ui/icons";
 import { formatNovacPuno } from "@/lib/money";
 import { nazivMesecaUsluge } from "@/lib/porez-rokovi";
 import {
@@ -21,7 +23,7 @@ import {
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
 import type { PodaciMeseca, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
-import type { Pogled } from "./KalendarEkran";
+import type { Pogled, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
 import { KarticaSledeciRokovi } from "./KarticaSledeciRokovi";
@@ -30,6 +32,7 @@ import { NapomenaIskra } from "./NapomenaIskra";
 import { PanelDetalja } from "./PanelDetalja";
 import { DetaljPoreza } from "./DetaljPoreza";
 import { DetaljFakture } from "./DetaljFakture";
+import { PanelPodsetnici } from "./PanelPodsetnici";
 import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import tipStyles from "./TipoviBoja.module.css";
 import styles from "./KalendarTelefon.module.css";
@@ -65,6 +68,15 @@ function hrefOtvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: strin
 }
 function hrefZatvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: string): string {
   return `/kalendar?mesec=${mesec}&pogled=${pogled}&dan=${danKljucVrednost}`;
+}
+// Panel "Podsetnici" (Korak 10f-4) - isto obrazloženje kao KalendarDesktop.tsx (nezavisan od "dan"/
+// "detalj", čuva samo mesec/pogled koji su već u URL-u - telefon Lista nema "filter" čipove, pa se ni ne
+// prosleđuje ovde, za razliku od desktop verzije).
+function hrefOtvoriPodsetnici(mesec: string, pogled: Pogled): string {
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}&podsetnici=1`;
+}
+function hrefZatvoriPodsetnici(mesec: string, pogled: Pogled): string {
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}`;
 }
 function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
@@ -279,6 +291,7 @@ export function KalendarTelefon({
   izabraniDan,
   detaljDrzave,
   detaljFakture,
+  podsetnici,
 }: {
   podaci: PodaciMeseca;
   danas: Date;
@@ -287,6 +300,7 @@ export function KalendarTelefon({
   izabraniDan: Date | null;
   detaljDrzave: DetaljDrzave | null;
   detaljFakture: DetaljFaktureTip | null;
+  podsetnici: PodsetniciStanje | null;
 }) {
   const { godina, mesecIndeks } = podaci;
   const mesec = kljucMeseca(godina, mesecIndeks);
@@ -301,6 +315,7 @@ export function KalendarTelefon({
   const hrefZatvoriDetaljAktuelni = izabraniDanKljuc
     ? hrefZatvoriDetalj(mesec, pogled, izabraniDanKljuc)
     : hrefMesec2(mesec);
+  const hrefZatvoriPodsetniciAktuelni = hrefZatvoriPodsetnici(mesec, pogled);
 
   return (
     <div className={styles.telefon} data-testid="kalendar-telefon">
@@ -308,6 +323,20 @@ export function KalendarTelefon({
         <h1 className={styles.naslov}>Kalendar</h1>
         <p className={styles.opis}>Rokovi za državu, fakture i ponavljajuće fakture na jednom mestu.</p>
       </div>
+
+      {/* "Podsetnici" (Korak 10f-4, ispravka) - ispod opisa, iznad segmenta Mesec/Lista/Godina (zadatak) -
+          isti recept kao desktop .dugmeSporedno (iste tačne boje/mere iz zadatka su već postojeći tokeni:
+          --color-surface/--color-text/--color-border-input/--space-2/--radius-button). align-self:
+          flex-start - roditelj (.telefon) je flex-column bez align-items, podrazumevano "stretch" bi
+          razvuklo dugme preko cele širine (zadatak: "ne razvučeno"). */}
+      <Link
+        id="telefon-otvori-podsetnici"
+        href={hrefOtvoriPodsetnici(mesec, pogled)}
+        className={styles.dugmeSporedno}
+      >
+        <IkonaZvonce size={18} />
+        Podsetnici
+      </Link>
 
       <Segment mesec={mesec} pogled={pogled} />
 
@@ -366,6 +395,20 @@ export function KalendarTelefon({
           vrsta="sheet"
         >
           <DetaljFakture detalj={detaljFakture} vrsta="sheet" zatvoriHref={hrefZatvoriDetaljAktuelni} />
+        </PanelDetalja>
+      )}
+      {podsetnici && (
+        <PanelDetalja
+          naslov="Podsetnici"
+          zatvoriHref={hrefZatvoriPodsetniciAktuelni}
+          trigerId="telefon-otvori-podsetnici"
+          vrsta="sheet"
+        >
+          <PanelPodsetnici
+            vrsta="sheet"
+            zatvoriHref={hrefZatvoriPodsetniciAktuelni}
+            pocetnoStanje={podsetnici}
+          />
         </PanelDetalja>
       )}
     </div>

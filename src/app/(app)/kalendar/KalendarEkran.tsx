@@ -11,6 +11,13 @@ import { KalendarTelefon } from "./KalendarTelefon";
 export type Pogled = "mesec" | "lista" | "godina";
 export type { ListaFilter };
 
+export type PodsetniciStanje = {
+  obavestenjeUAplikaciji: boolean;
+  sedamDana: boolean;
+  triDana: boolean;
+  naDan: boolean;
+};
+
 export function KalendarEkran({
   podaci,
   danas,
@@ -20,6 +27,7 @@ export function KalendarEkran({
   izabraniDan,
   detaljDrzave,
   detaljFakture,
+  podsetnici,
 }: {
   podaci: PodaciMeseca;
   danas: Date;
@@ -29,6 +37,7 @@ export function KalendarEkran({
   izabraniDan: Date | null;
   detaljDrzave: DetaljDrzave | null;
   detaljFakture: DetaljFakture | null;
+  podsetnici: PodsetniciStanje | null;
 }) {
   return (
     <>
@@ -41,6 +50,7 @@ export function KalendarEkran({
         izabraniDan={izabraniDan}
         detaljDrzave={detaljDrzave}
         detaljFakture={detaljFakture}
+        podsetnici={podsetnici}
       />
       <KalendarTelefon
         podaci={podaci}
@@ -50,6 +60,7 @@ export function KalendarEkran({
         izabraniDan={izabraniDan}
         detaljDrzave={detaljDrzave}
         detaljFakture={detaljFakture}
+        podsetnici={podsetnici}
       />
     </>
   );

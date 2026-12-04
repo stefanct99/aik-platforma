@@ -10,11 +10,13 @@ export function Toggle({
   onChange,
   disabled,
   label,
+  className,
 }: {
   on: boolean;
   onChange: (vrednost: boolean) => void;
   disabled?: boolean;
   label?: string;
+  className?: string;
 }) {
   return (
     <button
@@ -23,7 +25,7 @@ export function Toggle({
       aria-checked={on}
       aria-label={label}
       disabled={disabled}
-      className={`${styles.prekidac} ${on ? styles.ukljucen : ""}`}
+      className={[styles.prekidac, on ? styles.ukljucen : "", className].filter(Boolean).join(" ")}
       onClick={() => onChange(!on)}
     >
       <span className={styles.klizac} />

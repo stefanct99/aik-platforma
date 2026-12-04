@@ -1,0 +1,149 @@
+.zaglavlje {
+  flex: none;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 32px;
+  border-bottom: 1px solid var(--color-border);
+}
+.naslov {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--color-text);
+}
+.dugmeX {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-kalendar-segment-bg);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.telo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 32px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.teloList {
+  width: 100%;
+  padding: 0;
+}
+
+.sekcija {
+  display: flex;
+  flex-direction: column;
+}
+.oznakaSekcije {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  padding: var(--space-4) 0 var(--space-2);
+}
+
+.red {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-border);
+}
+.redTekst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.redTekstUskoro {
+  opacity: 0.6;
+}
+.redNaslovRed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.redNaslov {
+  font-size: 1rem;
+  color: var(--color-text);
+}
+.redOpis {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* "Uskoro" - tačno zadati tokeni (ne generička Badge varijanta - videti izveštaj), isti princip kao
+   .znackaPlaceno (DetaljPoreza.module.css): bespoke klasa kad tačni hex iz zadatka ne postoji kao token. */
+.pilulaUskoro {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.875rem;
+  background: #f4f2f0;
+  color: #6b706c;
+}
+:global(.appShell[data-theme="tamni"]) .pilulaUskoro {
+  background: #232824;
+  color: #8c948e;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .pilulaUskoro {
+    background: #232824;
+    color: #8c948e;
+  }
+}
+
+/* Prekidač "Uskoro" - opacity 0.6 iz zadatka (Toggle.module.css ima podrazumevano 0.5 za :disabled, ovo
+   je namerno drugačija vrednost SAMO za ovaj panel, zato !important - isti princip već korišćen drugde u
+   projektu, npr. RecurringPanel.module.css). Boje staze/kuglice su VEĆ tačne iz postojećih tokena
+   (--color-toggle-off-bg/--color-surface se tačno poklapaju sa #D9D6D0/#fff i #343A36/#171B18 iz zadatka),
+   ne treba ih ponovo navoditi.*/
+.prekidacUskoro {
+  opacity: 0.6 !important;
+}
+
+.greska {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--color-badge-danger-text);
+}
+
+.podnozje {
+  flex: none;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: 0 32px;
+  border-top: 1px solid var(--color-border);
+  flex-wrap: wrap;
+}
+.dugmeMali {
+  height: 40px;
+  min-height: 40px;
+}
+/* Ispravka (Korak 10f-4) - "Odustani" je <Link>, nasleđivao stil linka (podvučeno/podebljano). Isto
+   obrazloženje kao DetaljPoreza.module.css ".linkDugme" (isti propust, isti uzrok, drugde u Kalendaru). */
+.linkDugme {
+  font-weight: 400 !important;
+  text-decoration: none !important;
+}
+
+.dugmePunaSirina {
+  width: 100%;
+  height: 48px;
+}

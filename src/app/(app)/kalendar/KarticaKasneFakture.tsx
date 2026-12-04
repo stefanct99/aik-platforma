@@ -53,7 +53,7 @@ export function KarticaKasneFakture({
         <Link
           id={`${prefiksId}-otvori-faktura-${invoiceId}`}
           href={hrefOtvori}
-          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}
         >
           Otvori
         </Link>

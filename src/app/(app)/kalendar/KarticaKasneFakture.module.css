@@ -80,3 +80,10 @@
   font-size: 0.875rem;
   white-space: nowrap;
 }
+
+/* Ispravka (Korak 10f-4) - "Otvori" je <Link>, nasleđivao stil linka (podvučeno/podebljano). Isto
+   obrazloženje/isti princip kao DetaljPoreza.module.css ".linkDugme". */
+.linkDugme {
+  font-weight: 400 !important;
+  text-decoration: none !important;
+}

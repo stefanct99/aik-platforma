@@ -98,11 +98,13 @@ test.describe("mesec sa događajima", () => {
     await expect(desktop.getByText("Acme Inc. (E2E)").first()).toBeVisible();
   });
 
-  test("zaglavlje: 'Podsetnici'/'Dodaj događaj' su prikazani punim stilom, ali bez akcije (ne koriste disabled)", async ({
+  // "Podsetnici" je od Koraka 10f-4 PRAVA akcija (otvara panel - videti e2e/kalendar-podsetnici.spec.ts),
+  // zato <Link>, ne <button> - "Dodaj događaj" ostaje vizuelni stub (10f-6), i dalje <button> bez akcije.
+  test("zaglavlje: 'Podsetnici' je pravi link (otvara panel), 'Dodaj događaj' je i dalje vizuelni stub", async ({
     page,
   }) => {
     await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
-    const podsetnici = page.getByRole("button", { name: "Podsetnici" });
+    const podsetnici = page.getByTestId("kalendar-desktop").getByRole("link", { name: "Podsetnici" });
     const dodajDogadjaj = page.getByRole("button", { name: "Dodaj događaj" }).first();
     await expect(podsetnici).toBeVisible();
     await expect(podsetnici).toBeEnabled();

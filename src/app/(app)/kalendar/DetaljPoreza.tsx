@@ -172,7 +172,7 @@ export function DetaljPoreza({
       </div>
       {vrsta === "drawer" && (
         <div className={styles.podnozje}>
-          <Link href={zatvoriHref} className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
+          <Link href={zatvoriHref} className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}>
             Zatvori
           </Link>
           {prikaziDugme && <DugmeOznaciMesecPlacenim mesec={mesec} zatvoriHref={zatvoriHref} />}

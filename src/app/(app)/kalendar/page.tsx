@@ -12,6 +12,7 @@ import {
   ucitajDetaljDrzave,
   ucitajDetaljFakture,
 } from "@/lib/kalendar-db";
+import { getNotificationSettings } from "@/lib/notification-settings";
 import { KalendarEkran, type Pogled, type ListaFilter } from "./KalendarEkran";
 
 export const instant = false;
@@ -46,9 +47,16 @@ function parsirajDetalj(detaljParam: string | undefined): DetaljOtvoren | null {
 export default async function KalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mesec?: string; pogled?: string; filter?: string; dan?: string; detalj?: string }>;
+  searchParams: Promise<{
+    mesec?: string;
+    pogled?: string;
+    filter?: string;
+    dan?: string;
+    detalj?: string;
+    podsetnici?: string;
+  }>;
 }) {
-  const { mesec, pogled, filter, dan, detalj } = await searchParams;
+  const { mesec, pogled, filter, dan, detalj, podsetnici } = await searchParams;
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/prijava");
 
@@ -64,12 +72,14 @@ export default async function KalendarPage({
     danDatum && danDatum.getFullYear() === godina && danDatum.getMonth() === mesecIndeks ? danDatum : null;
 
   const detaljOtvoren = parsirajDetalj(detalj);
+  // "podsetnici=1" (Korak 10f-4, Kl7/PhKl7) - nezavisan panel od "detalj" (ne zavisi od izabranog dana).
+  const podsetniciOtvoreni = podsetnici === "1";
 
   // Lista (ispravka 10f-1) je nezavisna od "mesec" parametra (kasne fakture + narednih 60 dana) - čita se
   // samo kad JESTE prikazana (oba uređaja - Desktop/Telefon - su u DOM-u istovremeno, CSS bira koji se
   // vidi, pa oba traže ove podatke kad je pogled "lista"). Detalj (drawer/list, Kl4/Kl5) se čita samo kad
   // je i izabran dan I otvoren - sprečava upit uzalud na svakom učitavanju ekrana.
-  const [podaci, listaDogadjaji, detaljDrzave, detaljFakture] = await Promise.all([
+  const [podaci, listaDogadjaji, detaljDrzave, detaljFakture, postavkeObavestenja] = await Promise.all([
     ucitajPodatkeMeseca(session.user.id, godina, mesecIndeks, danas),
     pogledVrednost === "lista" ? ucitajListuDogadjaja(session.user.id, danas) : Promise.resolve([]),
     detaljOtvoren?.tip === "drzava" && izabraniDan
@@ -78,6 +88,7 @@ export default async function KalendarPage({
     detaljOtvoren?.tip === "faktura"
       ? ucitajDetaljFakture(session.user.id, detaljOtvoren.invoiceId, danas)
       : Promise.resolve(null),
+    podsetniciOtvoreni ? getNotificationSettings(session.user.id) : Promise.resolve(null),
   ]);
   if (!podaci) redirect("/pocetna");
 
@@ -91,6 +102,16 @@ export default async function KalendarPage({
       izabraniDan={izabraniDan}
       detaljDrzave={detaljOtvoren?.tip === "drzava" ? detaljDrzave : null}
       detaljFakture={detaljOtvoren?.tip === "faktura" ? detaljFakture : null}
+      podsetnici={
+        podsetniciOtvoreni
+          ? {
+              obavestenjeUAplikaciji: postavkeObavestenja!.rokoviPush,
+              sedamDana: postavkeObavestenja!.rokoviSedamDana,
+              triDana: postavkeObavestenja!.rokoviTriDana,
+              naDan: postavkeObavestenja!.rokoviNaDan,
+            }
+          : null
+      }
     />
   );
 }

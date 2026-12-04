@@ -23,7 +23,7 @@ import {
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
 import type { PodaciMeseca, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
-import type { Pogled, ListaFilter } from "./KalendarEkran";
+import type { Pogled, ListaFilter, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
 import { KarticaSledeciRokovi } from "./KarticaSledeciRokovi";
@@ -32,6 +32,7 @@ import { NapomenaIskra } from "./NapomenaIskra";
 import { PanelDetalja } from "./PanelDetalja";
 import { DetaljPoreza } from "./DetaljPoreza";
 import { DetaljFakture } from "./DetaljFakture";
+import { PanelPodsetnici } from "./PanelPodsetnici";
 import { DugmePodsetnik } from "./DugmePodsetnik";
 import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import tipStyles from "./TipoviBoja.module.css";
@@ -75,11 +76,22 @@ function hrefOtvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: strin
 function hrefZatvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: string): string {
   return `/kalendar?mesec=${mesec}&pogled=${pogled}&dan=${danKljucVrednost}`;
 }
+// Panel "Podsetnici" (Korak 10f-4) - nezavisan od "dan"/"detalj" (zadatak), zato čuva SAMO mesec/pogled/
+// filter koji su već u URL-u (ne "dan", ne "detalj" - otvaranje Podsetnika namerno zatvara bilo koji
+// otvoren drawer dana, isti princip kao što hrefOtvoriDetalj ispod nikad ne nosi "podsetnici").
+function hrefOtvoriPodsetnici(mesec: string, pogled: Pogled, filter: ListaFilter): string {
+  const dodatno = pogled === "lista" ? `&filter=${filter}` : "";
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}${dodatno}&podsetnici=1`;
+}
+function hrefZatvoriPodsetnici(mesec: string, pogled: Pogled, filter: ListaFilter): string {
+  const dodatno = pogled === "lista" ? `&filter=${filter}` : "";
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}${dodatno}`;
+}
 function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
 }
 
-function Zaglavlje() {
+function Zaglavlje({ hrefPodsetnici }: { hrefPodsetnici: string }) {
   return (
     <div className={styles.zaglavljeRed}>
       <div className={styles.naslovBlok}>
@@ -87,10 +99,10 @@ function Zaglavlje() {
         <p className={styles.opis}>Rokovi za državu, fakture i ponavljajuće fakture na jednom mestu.</p>
       </div>
       <div className={styles.zaglavljeDugmad}>
-        <button type="button" className={styles.dugmeSporedno} title="Dolazi u koraku 10f-4">
+        <Link id="desktop-otvori-podsetnici" href={hrefPodsetnici} className={styles.dugmeSporedno}>
           <IkonaZvonce size={18} />
           Podsetnici
-        </button>
+        </Link>
         <button type="button" className={styles.dugmePrimarno} title="Dolazi u koraku 10f-6">
           <IkonaPlus size={18} />
           Dodaj događaj
@@ -221,7 +233,7 @@ function DugmadListaReda({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
         <Link
           id={`desktop-otvori-drzava-${danKljucVrednost}`}
           href={hrefOtvoriDetalj(mesecStavke, "lista", danKljucVrednost, "drzava")}
-          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}
         >
           Detalji
         </Link>
@@ -241,7 +253,7 @@ function DugmadListaReda({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
         />
         <Link
           href={`/fakture/${dogadjaj.kljuc.replace("faktura-", "")}`}
-          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}
         >
           Otvori fakturu
         </Link>
@@ -331,7 +343,7 @@ function RedDogadjajaDana({
             <Link
               id={`desktop-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`}
               href={hrefOtvoriDetalj(mesec, "mesec", danKljucVrednost, dogadjaj.kljuc)}
-              className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+              className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}
             >
               Detalji
             </Link>
@@ -347,7 +359,7 @@ function RedDogadjajaDana({
               tekst="Pošalji podsetnik"
               varijanta="sekundarno"
             />
-            <Link href={`/fakture/${dogadjaj.kljuc.replace("faktura-", "")}`} className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
+            <Link href={`/fakture/${dogadjaj.kljuc.replace("faktura-", "")}`} className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}>
               Otvori fakturu
             </Link>
           </>
@@ -406,6 +418,7 @@ export function KalendarDesktop({
   izabraniDan,
   detaljDrzave,
   detaljFakture,
+  podsetnici,
 }: {
   podaci: PodaciMeseca;
   danas: Date;
@@ -415,6 +428,7 @@ export function KalendarDesktop({
   izabraniDan: Date | null;
   detaljDrzave: DetaljDrzave | null;
   detaljFakture: DetaljFaktureTip | null;
+  podsetnici: PodsetniciStanje | null;
 }) {
   const { godina, mesecIndeks } = podaci;
   const mesec = kljucMeseca(godina, mesecIndeks);
@@ -430,10 +444,11 @@ export function KalendarDesktop({
   const hrefZatvoriDetaljAktuelni = izabraniDanKljuc
     ? hrefZatvoriDetalj(mesec, pogled, izabraniDanKljuc)
     : hrefMesec2(mesec);
+  const hrefZatvoriPodsetniciAktuelni = hrefZatvoriPodsetnici(mesec, pogled, listaFilter);
 
   return (
     <div className={styles.desktop} data-testid="kalendar-desktop">
-      <Zaglavlje />
+      <Zaglavlje hrefPodsetnici={hrefOtvoriPodsetnici(mesec, pogled, listaFilter)} />
 
       <div className={styles.kontrole}>
         {pogled === "lista" ? (
@@ -516,6 +531,20 @@ export function KalendarDesktop({
           vrsta="drawer"
         >
           <DetaljFakture detalj={detaljFakture} vrsta="drawer" zatvoriHref={hrefZatvoriDetaljAktuelni} />
+        </PanelDetalja>
+      )}
+      {podsetnici && (
+        <PanelDetalja
+          naslov="Podsetnici"
+          zatvoriHref={hrefZatvoriPodsetniciAktuelni}
+          trigerId="desktop-otvori-podsetnici"
+          vrsta="drawer"
+        >
+          <PanelPodsetnici
+            vrsta="drawer"
+            zatvoriHref={hrefZatvoriPodsetniciAktuelni}
+            pocetnoStanje={podsetnici}
+          />
         </PanelDetalja>
       )}
     </div>

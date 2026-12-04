@@ -8,6 +8,7 @@ import { saveOnboardingStep1 } from "./business";
 import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
 import { oznaciStavkuPlacenom, oznaciMesecPlacenim } from "./porez-placanje-db";
 import { rokPoreza } from "./porez-rokovi";
+import { setNotification } from "./notification-settings";
 import { azurirajPodsetnikeZaKorisnika, oznaciSveKaoProcitano, ucitajObavestenjaZaZvonce } from "./obavestenja-db";
 
 const napravljeniKorisnici: string[] = [];
@@ -185,6 +186,142 @@ describe("azurirajPodsetnikeZaKorisnika (Korak 10e-13)", () => {
     const { obavestenja } = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
     expect(obavestenja).toHaveLength(1);
     expect(obavestenja[0].akcija).toBeNull();
+  });
+
+  it("Korak 10f-4: isključeno 'Obaveštenje u aplikaciji' (rokoviPush) - generator ne pravi NIJEDAN podsetnik", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 7");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+
+    await setNotification(korisnik.id, "rokovi", "push", false);
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
+
+    const { obavestenja } = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
+    expect(obavestenja).toHaveLength(0);
+  });
+
+  it("Korak 10f-4: već napravljen podsetnik OSTAJE kad se 'Obaveštenje u aplikaciji' naknadno isključi (ponovljen poziv ne briše istoriju)", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 8");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
+    let ucitano = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
+    expect(ucitano.obavestenja).toHaveLength(1);
+    const id = ucitano.obavestenja[0].id;
+
+    await setNotification(korisnik.id, "rokovi", "push", false);
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok); // poziva se ponovo (npr. korisnik otvori app)
+
+    ucitano = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
+    expect(ucitano.obavestenja).toHaveLength(1);
+    expect(ucitano.obavestenja[0].id).toBe(id);
+  });
+
+  it("Korak 10f-4: uključeno (podrazumevano) - generator i dalje pravi podsetnik kao pre", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 9");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+
+    await setNotification(korisnik.id, "rokovi", "push", true);
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
+
+    const { obavestenja } = await ucitajObavestenjaZaZvonce(korisnik.id, rok);
+    expect(obavestenja).toHaveLength(1);
+  });
+
+  // Korak 10f-4 (ispravka) - polja PO PONUDI (migracija korak_10f4_rokovi_po_ponudi): isključena SAMO ta
+  // jedna ponuda se ne generiše, ostale dve rade normalno (ostala dva naslova i dalje nastaju).
+  it("Korak 10f-4 (ispravka): isključeno 'rokoviSedamDana' - generator PRESKAČE samo 'sedam_dana', 'tri_dana'/'na_dan' i dalje rade", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 10");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+    const danPre = (n: number) => {
+      const d = new Date(rok);
+      d.setDate(d.getDate() - n);
+      return d;
+    };
+
+    await prisma.notificationSettings.upsert({
+      where: { userId: korisnik.id },
+      create: { userId: korisnik.id, rokoviSedamDana: false },
+      update: { rokoviSedamDana: false },
+    });
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, danPre(7));
+    expect((await ucitajObavestenjaZaZvonce(korisnik.id, danPre(7))).obavestenja).toHaveLength(0);
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, danPre(3));
+    let { obavestenja } = await ucitajObavestenjaZaZvonce(korisnik.id, danPre(3));
+    expect(obavestenja.map((o) => o.naslov)).toEqual(["Rok za akontaciju je za 3 dana"]);
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
+    ({ obavestenja } = await ucitajObavestenjaZaZvonce(korisnik.id, rok));
+    expect(obavestenja.map((o) => o.naslov).sort()).toEqual(
+      ["Rok za akontaciju je danas", "Rok za akontaciju je za 3 dana"].sort(),
+    );
+  });
+
+  it("Korak 10f-4 (ispravka): isključeno 'rokoviTriDana' - generator preskače samo 'tri_dana'", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 11");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+    const danPre = (n: number) => {
+      const d = new Date(rok);
+      d.setDate(d.getDate() - n);
+      return d;
+    };
+
+    await prisma.notificationSettings.upsert({
+      where: { userId: korisnik.id },
+      create: { userId: korisnik.id, rokoviTriDana: false },
+      update: { rokoviTriDana: false },
+    });
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, danPre(3));
+    expect((await ucitajObavestenjaZaZvonce(korisnik.id, danPre(3))).obavestenja).toHaveLength(0);
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, danPre(7));
+    const { obavestenja } = await ucitajObavestenjaZaZvonce(korisnik.id, danPre(7));
+    expect(obavestenja.map((o) => o.naslov)).toEqual(["Rok za akontaciju je za 7 dana"]);
+  });
+
+  it("Korak 10f-4 (ispravka): isključeno 'rokoviNaDan' - generator preskače samo 'na_dan'", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 12");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+
+    await prisma.notificationSettings.upsert({
+      where: { userId: korisnik.id },
+      create: { userId: korisnik.id, rokoviNaDan: false },
+      update: { rokoviNaDan: false },
+    });
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
+    expect((await ucitajObavestenjaZaZvonce(korisnik.id, rok)).obavestenja).toHaveLength(0);
+  });
+
+  it("Korak 10f-4 (ispravka): sva tri polja po ponudi isključena - generator ne pravi NIJEDAN od tri podsetnika, nijedan dan", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 13");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const rok = rokPoreza(`${TEST_GODINA}-01`);
+    const danPre = (n: number) => {
+      const d = new Date(rok);
+      d.setDate(d.getDate() - n);
+      return d;
+    };
+
+    await prisma.notificationSettings.upsert({
+      where: { userId: korisnik.id },
+      create: { userId: korisnik.id, rokoviSedamDana: false, rokoviTriDana: false, rokoviNaDan: false },
+      update: { rokoviSedamDana: false, rokoviTriDana: false, rokoviNaDan: false },
+    });
+
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, danPre(7));
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, danPre(3));
+    await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);
+
+    expect((await ucitajObavestenjaZaZvonce(korisnik.id, rok)).obavestenja).toHaveLength(0);
   });
 });
 

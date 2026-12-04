@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "./prisma";
-import { getNotificationSettings, setNotification } from "./notification-settings";
+import { getNotificationSettings, setNotification, sacuvajPodsetnikeKalendara } from "./notification-settings";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -35,6 +35,11 @@ describe("getNotificationSettings", () => {
     expect(podesavanja.propisiPush).toBe(false);
     expect(podesavanja.nedeljniMail).toBe(false);
     expect(podesavanja.nedeljniPush).toBe(false);
+    // Korak 10f-4 (ispravka, migracija korak_10f4_rokovi_po_ponudi) - podrazumevano uključeno (isto
+    // ponašanje kao generator imao PRE ovog koraka, niko nije mogao da isključi pojedinačnu ponudu).
+    expect(podesavanja.rokoviSedamDana).toBe(true);
+    expect(podesavanja.rokoviTriDana).toBe(true);
+    expect(podesavanja.rokoviNaDan).toBe(true);
   });
 
   it("drugi poziv vraća isti red, ne pravi duplikat", async () => {
@@ -67,5 +72,40 @@ describe("setNotification", () => {
 
     const podesavanjaB = await getNotificationSettings(korisnikB.id);
     expect(podesavanjaB.rokoviMail).toBe(true);
+  });
+});
+
+describe("sacuvajPodsetnikeKalendara (Korak 10f-4, ispravka - panel 'Podsetnici')", () => {
+  it("upisuje sva 4 polja u JEDNOM pozivu, ostala polja ostaju nepromenjena", async () => {
+    const korisnik = await napraviKorisnika();
+    await getNotificationSettings(korisnik.id);
+
+    await sacuvajPodsetnikeKalendara(korisnik.id, {
+      obavestenjeUAplikaciji: false,
+      sedamDana: false,
+      triDana: true,
+      naDan: false,
+    });
+
+    const posle = await getNotificationSettings(korisnik.id);
+    expect(posle.rokoviPush).toBe(false);
+    expect(posle.rokoviSedamDana).toBe(false);
+    expect(posle.rokoviTriDana).toBe(true);
+    expect(posle.rokoviNaDan).toBe(false);
+    expect(posle.rokoviMail).toBe(true); // nepromenjeno (nije deo ovog panela)
+  });
+
+  it("radi i kad red za korisnika još ne postoji (prvi put)", async () => {
+    const korisnik = await napraviKorisnika();
+    await sacuvajPodsetnikeKalendara(korisnik.id, {
+      obavestenjeUAplikaciji: true,
+      sedamDana: false,
+      triDana: false,
+      naDan: true,
+    });
+
+    const posle = await getNotificationSettings(korisnik.id);
+    expect(posle.rokoviSedamDana).toBe(false);
+    expect(posle.rokoviNaDan).toBe(true);
   });
 });

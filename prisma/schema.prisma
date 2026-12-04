@@ -201,6 +201,13 @@ model NotificationSettings {
 
   rokoviMail   Boolean @default(true)
   rokoviPush   Boolean @default(true)
+  // Korak 10f-4 (ispravka, panel "Podsetnici" u Kalendaru) - pojedinačna kontrola PO PONUDI unutar
+  // kategorije "rokovi" (rokoviPush/rokoviMail iznad ostaju "Obaveštenje u aplikaciji"/"Mejl" - master
+  // prekidači za ceo tip), ne menjaju postojeća polja/značenje. Podrazumevano uključeno (isto ponašanje
+  // kao generator imao PRE ovog koraka - niko nije mogao da isključi pojedinačnu ponudu).
+  rokoviSedamDana Boolean @default(true)
+  rokoviTriDana   Boolean @default(true)
+  rokoviNaDan     Boolean @default(true)
   kasneMail    Boolean @default(true)
   kasnePush    Boolean @default(true)
   mejlMail     Boolean @default(true)

@@ -12,11 +12,21 @@ import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { jeMesecPlacen } from "./porez-rokovi";
 import { ucitajStanjePodeseno } from "./porez-pregled-db";
-import { vrstaPodsetnikaZaRok, naslovPodsetnika, tekstPodsetnika } from "./porez-podsetnici";
+import { getNotificationSettings } from "./notification-settings";
+import { vrstaPodsetnikaZaRok, naslovPodsetnika, tekstPodsetnika, type VrstaPodsetnika } from "./porez-podsetnici";
 
+// Korak 10f-4 (panel "Podsetnici", Kalendar), ispravka: "Obaveštenje u aplikaciji" isključeno (rokoviPush)
+// - generator ne pravi NIJEDAN podsetnik za rok_poreza (master prekidač). Svaka ponuda (sedam_dana/
+// tri_dana/na_dan) ima SOPSTVENO polje (rokoviSedamDana/rokoviTriDana/rokoviNaDan, migracija
+// 20261204211542_korak_10f4_rokovi_po_ponudi) - isključena ponuda se ne generiše, ostale rade normalno.
+// Već napravljena obaveštenja (postojeći redovi) OSTAJU - ovo gejtuje samo upsert ispod, ne i
+// ucitajObavestenjaZaZvonce (čitanje istorije ostaje nepromenjeno).
 export async function azurirajPodsetnikeZaKorisnika(userId: string, danas: Date): Promise<void> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return;
+
+  const postavke = await getNotificationSettings(userId);
+  if (!postavke.rokoviPush) return;
 
   const pregled = await ucitajStanjePodeseno(userId, danas);
   const sledeca = pregled?.sledeceUplate[0];
@@ -24,6 +34,13 @@ export async function azurirajPodsetnikeZaKorisnika(userId: string, danas: Date)
 
   const vrsta = vrstaPodsetnikaZaRok(sledeca.rok, danas);
   if (!vrsta) return;
+
+  const ukljucenoPoVrsti: Record<VrstaPodsetnika, boolean> = {
+    sedam_dana: postavke.rokoviSedamDana,
+    tri_dana: postavke.rokoviTriDana,
+    na_dan: postavke.rokoviNaDan,
+  };
+  if (!ukljucenoPoVrsti[vrsta]) return;
 
   await prisma.notification.upsert({
     where: {

@@ -112,6 +112,21 @@ test.describe("drawer/list: detalj poreza (Kl4/PhKl4)", () => {
     await expect(dugmeDetalji).toBeFocused();
   });
 
+  // Ispravka (Korak 10f-4, tačka 3) - "Detalji"/"Otvori"/"Otvori fakturu" su <Link> stilizovani kao
+  // sekundarno dugme, isti propust kao "Odustani" u panelu Podsetnici (nasleđen stil linka).
+  test("ispravka: 'Detalji' NIJE podvučeno ni podebljano (isti propust kao 'Odustani' u panelu Podsetnici)", async ({
+    page,
+  }) => {
+    const rok = rokPoreza(kljucMeseca(new Date(isoDanasPlus(0))));
+    const mesec = kljucMeseca(rok);
+    const dan = danKljuc(rok);
+
+    await page.goto(`/kalendar?mesec=${mesec}&pogled=mesec&dan=${dan}`);
+    const dugmeDetalji = page.getByTestId("kalendar-desktop").getByRole("link", { name: "Detalji" });
+    await expect(dugmeDetalji).toHaveCSS("text-decoration-line", "none");
+    await expect(dugmeDetalji).toHaveCSS("font-weight", "400");
+  });
+
   test("trajni nalog: bez QR kartice i 'Označi kao plaćeno', sa napomenom", async ({ page }) => {
     e2eDb("postavi-nacin-placanja", { godina: GODINA, nacin: "trajni_nalog" });
     const rok = rokPoreza(kljucMeseca(new Date(isoDanasPlus(0))));
@@ -149,7 +164,11 @@ test.describe("drawer/list: detalj kasne fakture (Kl5/PhKl5)", () => {
   test("'Otvori' na kartici kasne fakture otvara drawer sa tačnim podacima", async ({ page }) => {
     await page.goto(`/kalendar?mesec=${mesecTekuci}&pogled=mesec`);
     const desktop = page.getByTestId("kalendar-desktop");
-    await desktop.getByRole("link", { name: "Otvori" }).click();
+    const dugmeOtvori = desktop.getByRole("link", { name: "Otvori" });
+    // Ispravka (Korak 10f-4, tačka 3) - isti propust kao "Odustani"/"Detalji" (nasleđen stil linka).
+    await expect(dugmeOtvori).toHaveCSS("text-decoration-line", "none");
+    await expect(dugmeOtvori).toHaveCSS("font-weight", "400");
+    await dugmeOtvori.click();
     const drawer = page.getByRole("dialog", { name: "Kasna faktura" }).first();
     await expect(drawer.getByText("Dinarska Firma (E2E)")).toBeVisible();
     await expect(drawer.getByText(/^Kasni \d+ dana?$/)).toBeVisible();

@@ -668,6 +668,20 @@ async function main() {
       console.log(JSON.stringify({ rok: rok.toISOString() }));
       break;
     }
+    case "azuriraj-podsetnike": {
+      // Panel "Podsetnici" (Korak 10f-4, ispravka, e2e/kalendar-podsetnici.spec.ts) - poziva STVARNU
+      // generator funkciju za proizvoljan "danas" (ne samo tačan rok rešenja kao
+      // "create-notification-rok-poreza" iznad) - potrebno da se generator pozove VIŠE PUTA za različite
+      // dane (7/3/na dan) NAKON što je korisnik promenio podešavanja preko UI-a u istom testu.
+      const { azurirajPodsetnikeZaKorisnika } = await import("../src/lib/obavestenja-db");
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+        include: { owner: true },
+      });
+      await azurirajPodsetnikeZaKorisnika(biznis.ownerId, new Date(argumenti.danasIso as string));
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "delete-notifications": {
       const biznis = await prisma.business.findFirstOrThrow({
         where: { name: "E2E Probna Firma" },
@@ -735,8 +749,12 @@ async function main() {
       // NE briše njen Income red, koji bi inače zauvek ostao i kvario zbirove u
       // e2e/knjiga-prihoda.spec.ts, čiji fixture komentar izričito pretpostavlja da NIJEDAN drugi fajl u
       // paketu ne pravi "placena" fakturu). Zato se Income redovi OVDE brišu eksplicitno, pre fakture.
+      // Korak 10f-4: isto za Notification - kalendar-placanje.spec.ts (test "zvonce: ...") namerno pravi
+      // podsetnik i NAMERNO ga ne briše u TOM testu (proverava "obaveštenje ostaje u istoriji"), ali bi bez
+      // brisanja ovde zauvek ostao i kvario e2e/kalendar-podsetnici.spec.ts-ovu proveru "zvonce je prazno".
       const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       await prisma.income.deleteMany({ where: { businessId: biznis.id } });
+      await prisma.notification.deleteMany({ where: { businessId: biznis.id } });
       await prisma.invoice.deleteMany({ where: { businessId: biznis.id } });
       await prisma.recurringInvoice.deleteMany({ where: { businessId: biznis.id } });
       await prisma.taxDecision.deleteMany({ where: { businessId: biznis.id } });
@@ -755,6 +773,43 @@ async function main() {
           inboundSlug: biznis.inboundSlug,
           inboundCode: biznis.inboundCode,
           vlasnikEmail: biznis.owner.email,
+        }),
+      );
+      break;
+    }
+    case "set-notification-rokovi-push": {
+      // Panel "Podsetnici" (Korak 10f-4, e2e/kalendar-podsetnici.spec.ts) - postavlja NotificationSettings
+      // DIREKTNO (ne preko UI-a), da test pouzdano krene sa poznatim početnim stanjem (upsert - red
+      // možda još ne postoji, isti princip kao getNotificationSettings). "vrednost" (rokoviPush) je
+      // obavezan (ime komande iz 10f-4, pre ispravke), "sedamDana"/"triDana"/"naDan" opcioni (ispravka -
+      // polja po ponudi, migracija korak_10f4_rokovi_po_ponudi) - izostavljeni ostaju nepromenjeni/
+      // podrazumevani.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const vrednost = argumenti.vrednost as boolean;
+      const podaci: Record<string, boolean> = { rokoviPush: vrednost };
+      if (typeof argumenti.sedamDana === "boolean") podaci.rokoviSedamDana = argumenti.sedamDana;
+      if (typeof argumenti.triDana === "boolean") podaci.rokoviTriDana = argumenti.triDana;
+      if (typeof argumenti.naDan === "boolean") podaci.rokoviNaDan = argumenti.naDan;
+      await prisma.notificationSettings.upsert({
+        where: { userId: biznis.ownerId },
+        create: { userId: biznis.ownerId, ...podaci },
+        update: podaci,
+      });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "get-notification-rokovi-push": {
+      // Panel "Podsetnici" (Korak 10f-4) - čita NAKON "Sačuvaj" u testu, da potvrdi da je UI stvarno
+      // upisao u bazu (ne samo da je panel zatvoren/UI izgleda ispravno). Vraća i polja po ponudi
+      // (ispravka) - isti red, isti upit, bez razloga za posebnu komandu.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const postavke = await prisma.notificationSettings.findUnique({ where: { userId: biznis.ownerId } });
+      console.log(
+        JSON.stringify({
+          rokoviPush: postavke?.rokoviPush ?? null,
+          rokoviSedamDana: postavke?.rokoviSedamDana ?? null,
+          rokoviTriDana: postavke?.rokoviTriDana ?? null,
+          rokoviNaDan: postavke?.rokoviNaDan ?? null,
         }),
       );
       break;

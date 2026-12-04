@@ -10,9 +10,12 @@ import { formatNovacPuno } from "@/lib/money";
 import { nazivMesecaUsluge } from "@/lib/porez-rokovi";
 import {
   DANI_SR_KRATKO,
+  MESECI_SR_KRATKO,
   SVI_TIPOVI,
   danKljuc,
   isteDatumi,
+  jeTekuciMesecUGodini,
+  mesecIndeksZaPrelazIzGodine,
   napomenaPomerenogRoka,
   naslovDanaPun,
   nazivIGodinaMeseca,
@@ -20,9 +23,10 @@ import {
   oznakaDana,
   razvrstajZaListu,
   tipoviUDanu,
+  tipoviUDogadjajima,
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
-import type { PodaciMeseca, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
+import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
 import type { Pogled, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
@@ -69,6 +73,10 @@ function hrefOtvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: strin
 function hrefZatvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: string): string {
   return `/kalendar?mesec=${mesec}&pogled=${pogled}&dan=${danKljucVrednost}`;
 }
+// Pogled Godina (Korak 10f-5) - isto obrazloženje kao KalendarDesktop.tsx (nezavisan "godina" param).
+function hrefGodina(godina: number): string {
+  return `/kalendar?godina=${godina}&pogled=godina`;
+}
 // Panel "Podsetnici" (Korak 10f-4) - isto obrazloženje kao KalendarDesktop.tsx (nezavisan od "dan"/
 // "detalj", čuva samo mesec/pogled koji su već u URL-u - telefon Lista nema "filter" čipove, pa se ni ne
 // prosleđuje ovde, za razliku od desktop verzije).
@@ -82,18 +90,23 @@ function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
 }
 
-function Segment({ mesec, pogled }: { mesec: string; pogled: Pogled }) {
+// Prelazi (Korak 10f-5) - isto obrazloženje kao KalendarDesktop.tsx/Segment.
+function Segment({ mesec, godina, pogled, danas }: { mesec: string; godina: number; pogled: Pogled; danas: Date }) {
+  const hrefKaMesecu =
+    pogled === "godina" ? hrefMesec(godina, mesecIndeksZaPrelazIzGodine(godina, danas)) : hrefPogled(mesec, "mesec");
+  const godinaMeseca = Number(mesec.slice(0, 4));
+  const hrefKaGodini = pogled === "mesec" ? hrefGodina(godinaMeseca) : hrefGodina(godina);
   return (
     <div className={styles.segment}>
-      <Link href={hrefPogled(mesec, "mesec")} className={`${styles.deoSegmenta} ${pogled === "mesec" ? styles.deoSegmentaAktivan : ""}`}>
+      <Link href={hrefKaMesecu} className={`${styles.deoSegmenta} ${pogled === "mesec" ? styles.deoSegmentaAktivan : ""}`}>
         Mesec
       </Link>
       <Link href={hrefPogled(mesec, "lista")} className={`${styles.deoSegmenta} ${pogled === "lista" ? styles.deoSegmentaAktivan : ""}`}>
         Lista
       </Link>
-      <span className={`${styles.deoSegmenta} ${styles.deoSegmentaOnemogucen}`} title="Dolazi u koraku 10f-5">
+      <Link href={hrefKaGodini} className={`${styles.deoSegmenta} ${pogled === "godina" ? styles.deoSegmentaAktivan : ""}`}>
         Godina
-      </span>
+      </Link>
     </div>
   );
 }
@@ -106,6 +119,70 @@ function Legenda() {
           <span className={`${styles.legendaTacka} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
           {NAZIV_TIPA[tip]}
         </span>
+      ))}
+    </div>
+  );
+}
+
+// Zaglavlje pogleda Godina (PhKl8, Korak 10f-5) - strelice levo/desno sa naslovom "2026" 1.25rem između,
+// BEZ "Danas" (zadatak ga ne pominje za telefon, isto kao postojeća .navigacijaMeseca na telefonu koja
+// takođe nema "Danas" - samo desktop verzija ga ima).
+function NavigacijaGodine({ godina }: { godina: number }) {
+  return (
+    <div className={styles.navigacijaMeseca}>
+      <Link href={hrefGodina(godina - 1)} className={styles.krugDugme} aria-label="Prethodna godina">
+        <IkonaStrelicaDesno size={18} className={styles.strelicaLeva} />
+      </Link>
+      <span className={styles.nazivGodine}>{godina}</span>
+      <Link href={hrefGodina(godina + 1)} className={styles.krugDugme} aria-label="Sledeća godina">
+        <IkonaStrelicaDesno size={18} />
+      </Link>
+    </div>
+  );
+}
+
+// Kartica meseca (PhKl8, Korak 10f-5) - 3x4, skraćen naziv, BEZ broja događaja i "sad" (zadatak), samo
+// okvir za tekući mesec. "Nema događaja" takođe izostavljen ovde (nema reda za broj uopšte) - dosledno sa
+// zadatkom koji za telefon eksplicitno nabraja SAMO naziv+tačkice+okvir.
+function KarticaMeseca({
+  godina,
+  mesecIndeks,
+  dogadjaji,
+  danas,
+}: {
+  godina: number;
+  mesecIndeks: number;
+  dogadjaji: KalendarDogadjaj[];
+  danas: Date;
+}) {
+  const tekuci = jeTekuciMesecUGodini(godina, mesecIndeks, danas);
+  const tipovi = tipoviUDogadjajima(dogadjaji);
+  return (
+    <Link
+      href={hrefMesec(godina, mesecIndeks)}
+      className={`${styles.karticaMeseca} ${tekuci ? styles.karticaMesecaTekuca : ""}`}
+    >
+      <span className={styles.karticaMesecaNaziv}>{MESECI_SR_KRATKO[mesecIndeks]}</span>
+      <div className={styles.karticaMesecaTacke}>
+        {tipovi.map((tip) => (
+          <span key={tip} className={`${styles.tackaMeseca} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
+        ))}
+      </div>
+    </Link>
+  );
+}
+
+function MrezaGodine({ podaciGodine, danas }: { podaciGodine: PodaciGodine; danas: Date }) {
+  return (
+    <div className={styles.mrezaGodine}>
+      {podaciGodine.meseci.map((m) => (
+        <KarticaMeseca
+          key={m.mesecIndeks}
+          godina={podaciGodine.godina}
+          mesecIndeks={m.mesecIndeks}
+          dogadjaji={m.dogadjaji}
+          danas={danas}
+        />
       ))}
     </div>
   );
@@ -285,6 +362,8 @@ function KarticaIzabranogDana({
 
 export function KalendarTelefon({
   podaci,
+  podaciGodine,
+  godina: godinaPrikaza,
   danas,
   pogled,
   listaDogadjaji,
@@ -294,6 +373,8 @@ export function KalendarTelefon({
   podsetnici,
 }: {
   podaci: PodaciMeseca;
+  podaciGodine: PodaciGodine | null;
+  godina: number;
   danas: Date;
   pogled: Pogled;
   listaDogadjaji: KalendarDogadjaj[];
@@ -338,10 +419,18 @@ export function KalendarTelefon({
         Podsetnici
       </Link>
 
-      <Segment mesec={mesec} pogled={pogled} />
+      <Segment mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
 
       {pogled === "lista" ? (
         <ListaKartice stavke={listaDogadjaji} danas={danas} />
+      ) : pogled === "godina" ? (
+        podaciGodine && (
+          <>
+            <NavigacijaGodine godina={podaciGodine.godina} />
+            <MrezaGodine podaciGodine={podaciGodine} danas={danas} />
+            <Legenda />
+          </>
+        )
       ) : (
         <>
           <div className={styles.navigacijaMeseca}>

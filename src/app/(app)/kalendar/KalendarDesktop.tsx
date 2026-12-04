@@ -13,16 +13,21 @@ import {
   danKljuc,
   filtrirajZaListaFilter,
   isteDatumi,
+  jeTekuciMesecUGodini,
   kratakDatum,
+  mesecIndeksZaPrelazIzGodine,
   napomenaPomerenogRoka,
   naslovDanaPun,
   nazivIGodinaMeseca,
+  nazivMesecaVelikoPocetno,
   nedeljeMeseca,
   oznakaDana,
   razvrstajZaListu,
+  tekstBrojDogadjaja,
+  tipoviUDogadjajima,
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
-import type { PodaciMeseca, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
+import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
 import type { Pogled, ListaFilter, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
@@ -53,6 +58,11 @@ function hrefPogled(mesec: string, pogled: Pogled): string {
 }
 function hrefListaFilter(filter: ListaFilter): string {
   return `/kalendar?pogled=lista&filter=${filter}`;
+}
+// Pogled Godina (Korak 10f-5) - "godina" je NEZAVISAN searchParam od "mesec" (zadatak tačka A: prelazi
+// imaju sopstveno pravilo, ne prost "zadrži isti param" kao Mesec<->Lista).
+function hrefGodina(godina: number): string {
+  return `/kalendar?godina=${godina}&pogled=godina`;
 }
 // Izbor dana (Kl2, ispravka 10f-2) - klik na VEĆ izabran dan ga uklanja (zadatak: "ponovni klik...
 // zatvara"), što automatski zatvara i otvoren detalj (nema "dan" u URL-u bez koga "detalj" nema smisla).
@@ -112,18 +122,29 @@ function Zaglavlje({ hrefPodsetnici }: { hrefPodsetnici: string }) {
   );
 }
 
-function Segment({ mesec, pogled }: { mesec: string; pogled: Pogled }) {
+// Prelazi (Korak 10f-5, zadatak tačka A) - "Mesec"/"Lista" i dalje prosto čuvaju trenutni "mesec" param
+// (nepromenjeno iz 10f-1) OSIM kad se dolazi IZ Godine: tad cilja tekući mesec (tekuća godina) ili januar
+// izabrane godine. "Godina" tab cilja godinu TRENUTNOG meseca kad se dolazi iz pogleda Mesec (zadatak); iz
+// Liste nema eksplicitno pravilo u zadatku - zadržava već upamćenu/trenutnu godinu (isti princip kao što
+// Mesec/Lista već čuvaju "mesec" međusobno - prijavljeno u izveštaju).
+function Segment({ mesec, godina, pogled, danas }: { mesec: string; godina: number; pogled: Pogled; danas: Date }) {
+  const hrefKaMesecu =
+    pogled === "godina"
+      ? hrefMesec(godina, mesecIndeksZaPrelazIzGodine(godina, danas), "mesec")
+      : hrefPogled(mesec, "mesec");
+  const godinaMeseca = Number(mesec.slice(0, 4));
+  const hrefKaGodini = pogled === "mesec" ? hrefGodina(godinaMeseca) : hrefGodina(godina);
   return (
     <div className={styles.segment}>
-      <Link href={hrefPogled(mesec, "mesec")} className={`${styles.deoSegmenta} ${pogled === "mesec" ? styles.deoSegmentaAktivan : ""}`}>
+      <Link href={hrefKaMesecu} className={`${styles.deoSegmenta} ${pogled === "mesec" ? styles.deoSegmentaAktivan : ""}`}>
         Mesec
       </Link>
       <Link href={hrefPogled(mesec, "lista")} className={`${styles.deoSegmenta} ${pogled === "lista" ? styles.deoSegmentaAktivan : ""}`}>
         Lista
       </Link>
-      <span className={`${styles.deoSegmenta} ${styles.deoSegmentaOnemogucen}`} title="Dolazi u koraku 10f-5">
+      <Link href={hrefKaGodini} className={`${styles.deoSegmenta} ${pogled === "godina" ? styles.deoSegmentaAktivan : ""}`}>
         Godina
-      </span>
+      </Link>
     </div>
   );
 }
@@ -136,6 +157,80 @@ function Legenda() {
           <span className={`${styles.legendaTacka} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
           {NAZIV_TIPA[tip]}
         </span>
+      ))}
+    </div>
+  );
+}
+
+// Zaglavlje pogleda Godina (Kl8, Korak 10f-5) - strelica levo (krug 48) / naziv godine 1.5rem / strelica
+// desno / "Danas" - isti raspored kao .navigacijaMeseca, samo veći krug (48 umesto 38, zadatak).
+function NavigacijaGodine({ godina, danas }: { godina: number; danas: Date }) {
+  return (
+    <div className={styles.navigacijaMeseca}>
+      <Link href={hrefGodina(godina - 1)} className={styles.krugDugmeVeliki} aria-label="Prethodna godina">
+        <IkonaStrelicaDesno size={18} className={styles.strelicaLeva} />
+      </Link>
+      <span className={styles.nazivMeseca}>{godina}</span>
+      <Link href={hrefGodina(godina + 1)} className={styles.krugDugmeVeliki} aria-label="Sledeća godina">
+        <IkonaStrelicaDesno size={18} />
+      </Link>
+      <Link href={hrefGodina(danas.getFullYear())} className={styles.dugmeDanas}>
+        Danas
+      </Link>
+    </div>
+  );
+}
+
+// Kartica meseca (Kl8, Korak 10f-5) - klik otvara TAJ mesec u pogledu Mesec (obično <Link>, bez
+// klijentskog stanja, zadatak). "Nema događaja" za prazan mesec je PRETPOSTAVKA (frejm ga ne prikazuje -
+// videti izveštaj) - dosledna sa ostatkom ekrana (KarticaIzabranogDana ima isti tekst za prazan dan).
+function KarticaMeseca({
+  godina,
+  mesecIndeks,
+  dogadjaji,
+  danas,
+}: {
+  godina: number;
+  mesecIndeks: number;
+  dogadjaji: KalendarDogadjaj[];
+  danas: Date;
+}) {
+  const tekuci = jeTekuciMesecUGodini(godina, mesecIndeks, danas);
+  const tipovi = tipoviUDogadjajima(dogadjaji);
+  return (
+    <Link
+      href={hrefMesec(godina, mesecIndeks, "mesec")}
+      className={`${styles.karticaMeseca} ${tekuci ? styles.karticaMesecaTekuca : ""}`}
+    >
+      <div className={styles.karticaMesecaZaglavljeRed}>
+        <span className={styles.karticaMesecaNaziv}>{nazivMesecaVelikoPocetno(mesecIndeks)}</span>
+        {tekuci && <span className={styles.karticaMesecaSad}>sad</span>}
+      </div>
+      {tipovi.length > 0 && (
+        <div className={styles.karticaMesecaTacke}>
+          {tipovi.map((tip) => (
+            <span key={tip} className={`${styles.tackaMeseca} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
+          ))}
+        </div>
+      )}
+      <span className={styles.karticaMesecaBroj}>
+        {dogadjaji.length === 0 ? "Nema događaja" : tekstBrojDogadjaja(dogadjaji.length)}
+      </span>
+    </Link>
+  );
+}
+
+function MrezaGodine({ podaciGodine, danas }: { podaciGodine: PodaciGodine; danas: Date }) {
+  return (
+    <div className={styles.mrezaGodine}>
+      {podaciGodine.meseci.map((m) => (
+        <KarticaMeseca
+          key={m.mesecIndeks}
+          godina={podaciGodine.godina}
+          mesecIndeks={m.mesecIndeks}
+          dogadjaji={m.dogadjaji}
+          danas={danas}
+        />
       ))}
     </div>
   );
@@ -411,6 +506,8 @@ function KarticaIzabranogDana({
 
 export function KalendarDesktop({
   podaci,
+  podaciGodine,
+  godina: godinaPrikaza,
   danas,
   pogled,
   listaFilter,
@@ -421,6 +518,8 @@ export function KalendarDesktop({
   podsetnici,
 }: {
   podaci: PodaciMeseca;
+  podaciGodine: PodaciGodine | null;
+  godina: number;
   danas: Date;
   pogled: Pogled;
   listaFilter: ListaFilter;
@@ -466,6 +565,8 @@ export function KalendarDesktop({
               Kasne
             </Link>
           </div>
+        ) : pogled === "godina" ? (
+          <NavigacijaGodine godina={godinaPrikaza} danas={danas} />
         ) : (
           <div className={styles.navigacijaMeseca}>
             <Link href={hrefMesec(prethodni.godina, prethodni.mesecIndeks, pogled)} className={styles.krugDugme} aria-label="Prethodni mesec">
@@ -480,11 +581,18 @@ export function KalendarDesktop({
             </Link>
           </div>
         )}
-        <Segment mesec={mesec} pogled={pogled} />
+        <Segment mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
       </div>
 
       {pogled === "lista" ? (
         <ListaKartica stavke={stavkeListe} danas={danas} />
+      ) : pogled === "godina" ? (
+        podaciGodine && (
+          <>
+            <MrezaGodine podaciGodine={podaciGodine} danas={danas} />
+            <Legenda />
+          </>
+        )
       ) : (
         <>
           <div className={styles.mesecRaspored}>

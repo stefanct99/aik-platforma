@@ -8,6 +8,7 @@ import { auth } from "@/lib/auth";
 import { datumOdDanKljuca } from "@/lib/kalendar";
 import {
   ucitajPodatkeMeseca,
+  ucitajPodatkeGodine,
   ucitajListuDogadjaja,
   ucitajDetaljDrzave,
   ucitajDetaljFakture,
@@ -25,6 +26,14 @@ function parsirajMesec(mesecParam: string | undefined, danas: Date): { godina: n
 
 function parsirajPogled(pogledParam: string | undefined): Pogled {
   return pogledParam === "lista" || pogledParam === "godina" ? pogledParam : "mesec";
+}
+
+// "godina" (Korak 10f-5, Kl8/PhKl8) - NEZAVISAN searchParam od "mesec" (ne dele vrednost - prelaz
+// Mesec<->Godina ima sopstveno pravilo, videti KalendarDesktop.tsx/Segment), isti odbrambeni obrazac kao
+// parsirajMesec (neispravan/nedostajuć param -> tekuća godina, tiho, bez rušenja stranice).
+function parsirajGodinu(godinaParam: string | undefined, danas: Date): number {
+  const poklapanje = godinaParam ? /^\d{4}$/.exec(godinaParam) : null;
+  return poklapanje ? Number(godinaParam) : danas.getFullYear();
 }
 
 function parsirajListaFilter(filterParam: string | undefined): ListaFilter {
@@ -54,15 +63,17 @@ export default async function KalendarPage({
     dan?: string;
     detalj?: string;
     podsetnici?: string;
+    godina?: string;
   }>;
 }) {
-  const { mesec, pogled, filter, dan, detalj, podsetnici } = await searchParams;
+  const { mesec, pogled, filter, dan, detalj, podsetnici, godina: godinaParam } = await searchParams;
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/prijava");
 
   const danas = new Date();
   const { godina, mesecIndeks } = parsirajMesec(mesec, danas);
   const pogledVrednost = parsirajPogled(pogled);
+  const godinaPrikaza = parsirajGodinu(godinaParam, danas);
 
   // Izabrani dan (Kl2/PhKl2) važi SAMO ako je u TRENUTNO prikazanom mesecu - ako korisnik promeni mesec
   // dok je "dan" još u URL-u (stara veza, ručno menjan URL...), kartica dana se jednostavno ne prikazuje
@@ -79,8 +90,11 @@ export default async function KalendarPage({
   // samo kad JESTE prikazana (oba uređaja - Desktop/Telefon - su u DOM-u istovremeno, CSS bira koji se
   // vidi, pa oba traže ove podatke kad je pogled "lista"). Detalj (drawer/list, Kl4/Kl5) se čita samo kad
   // je i izabran dan I otvoren - sprečava upit uzalud na svakom učitavanju ekrana.
-  const [podaci, listaDogadjaji, detaljDrzave, detaljFakture, postavkeObavestenja] = await Promise.all([
+  const [podaci, podaciGodine, listaDogadjaji, detaljDrzave, detaljFakture, postavkeObavestenja] = await Promise.all([
     ucitajPodatkeMeseca(session.user.id, godina, mesecIndeks, danas),
+    // Godina (Korak 10f-5) - čita se SAMO kad je i prikazana (isti princip kao Lista ispod - sprečava
+    // upit uzalud kad je pogled "mesec"/"lista").
+    pogledVrednost === "godina" ? ucitajPodatkeGodine(session.user.id, godinaPrikaza, danas) : Promise.resolve(null),
     pogledVrednost === "lista" ? ucitajListuDogadjaja(session.user.id, danas) : Promise.resolve([]),
     detaljOtvoren?.tip === "drzava" && izabraniDan
       ? ucitajDetaljDrzave(session.user.id, izabraniDan.getFullYear(), izabraniDan.getMonth())
@@ -95,6 +109,8 @@ export default async function KalendarPage({
   return (
     <KalendarEkran
       podaci={podaci}
+      podaciGodine={podaciGodine}
+      godina={godinaPrikaza}
       danas={danas}
       pogled={pogledVrednost}
       listaFilter={parsirajListaFilter(filter)}

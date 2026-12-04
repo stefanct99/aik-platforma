@@ -54,6 +54,23 @@ export function nazivIGodinaMeseca(godina: number, mesecIndeks: number): string 
 
 export const DANI_SR_KRATKO = ["Pon", "Uto", "Sre", "Čet", "Pet", "Sub", "Ned"];
 
+// Skraćeni nazivi meseci (Korak 10f-5, PhKl8 - kartice su preuske za pun naziv na telefonu) - SAMO ovde
+// (ne u porez-rokovi.ts uz MESECI_SR - ovo je kalendarski prikaz, ne poreska terminologija).
+export const MESECI_SR_KRATKO = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Maj",
+  "Jun",
+  "Jul",
+  "Avg",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Dec",
+];
+
 export type DanMeseca = { datum: Date; uMesecu: boolean };
 
 // weeksForMonth - nedelje (Pon-Ned) koje pokrivaju dati mesec, uključujući dane iz
@@ -105,6 +122,27 @@ export function filtrirajZaListaFilter(dogadjaji: KalendarDogadjaj[], filter: Li
 export function tipoviUDanu(dogadjaji: KalendarDogadjaj[], datum: Date): DogadjajTip[] {
   const prisutni = new Set(dogadjaji.filter((d) => isteDatumi(d.datum, datum)).map((d) => d.tip));
   return SVI_TIPOVI.filter((t) => prisutni.has(t)).slice(0, 3);
+}
+
+// tipoviUDogadjajima (Korak 10f-5, Kl8/PhKl8 - kartica meseca u pogledu Godina: "po jedna tačka za svaku
+// VRSTU događaja koja postoji u tom mesecu") - isti princip kao tipoviUDanu (redosled SVI_TIPOVI,
+// jedinstveni), ali BEZ filtriranja po danu (dogadjaji su već ceo mesec) i BEZ ograničenja na 3 (zadatak
+// ne pominje ograničenje ovde, za razliku od tipoviUDanu - ima samo 4 moguće vrste ukupno).
+export function tipoviUDogadjajima(dogadjaji: KalendarDogadjaj[]): DogadjajTip[] {
+  const prisutni = new Set(dogadjaji.map((d) => d.tip));
+  return SVI_TIPOVI.filter((t) => prisutni.has(t));
+}
+
+// Prelaz Godina -> Mesec (Korak 10f-5, zadatak tačka A): "ide na tekući mesec ako je tekuća godina,
+// inače na januar izabrane godine".
+export function mesecIndeksZaPrelazIzGodine(godina: number, danas: Date): number {
+  return godina === danas.getFullYear() ? danas.getMonth() : 0;
+}
+
+// Da li je mesecIndeks "tekući" u pogledu Godina (Korak 10f-5, okvir/"sad") - SAMO kad se gleda tekuća
+// godina, zadatak.
+export function jeTekuciMesecUGodini(godina: number, mesecIndeks: number, danas: Date): boolean {
+  return godina === danas.getFullYear() && mesecIndeks === danas.getMonth();
 }
 
 // "N faktura(e) kasni/kasne" (desna kartica, Kl1) - slaganje po srpskoj gramatici (1 -> jednina, 2-4 ->
@@ -178,8 +216,9 @@ export function naslovDanaPun(datum: Date): string {
 
 // "1 događaj" / "2 događaja" / "5 događaja" (srpska gramatika: 1 -> jednina, SVE ostalo -> "događaja" -
 // za razliku od tekstBrojFakturaKasni iznad, ovde 2-4 i 5+ imaju IDENTIČAN oblik, zato nije potrebna
-// posebna grana za 2-4 kao kod "faktura/fakture").
-function tekstBrojDogadjaja(n: number): string {
+// posebna grana za 2-4 kao kod "faktura/fakture"). Izvezeno (Korak 10f-5) - kartica meseca u pogledu
+// Godina ponovo koristi ISTI tekst ("srpska množina kao u 10f-2", zadatak), ne duplira ga.
+export function tekstBrojDogadjaja(n: number): string {
   return n === 1 ? "1 događaj" : `${n} događaja`;
 }
 

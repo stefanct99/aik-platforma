@@ -99,6 +99,20 @@
   justify-content: center;
 }
 
+/* Strelice pogleda Godina (Kl8, Korak 10f-5) - "krug 48" (zadatak), veći od meseca (.krugDugme, 38px). */
+.krugDugmeVeliki {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-input);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .strelicaLeva {
   transform: scaleX(-1);
 }
@@ -521,4 +535,66 @@
 .linkDugme {
   font-weight: 400 !important;
   text-decoration: none !important;
+}
+
+/* Pogled Godina (Kl8, Korak 10f-5) - mreža 4x3, razmak 16 (zadatak). */
+.mrezaGodine {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.karticaMeseca {
+  min-height: 100px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  text-decoration: none;
+  color: inherit;
+}
+.karticaMeseca:focus-visible {
+  outline: 2px solid var(--btn-primary-bg);
+  outline-offset: 2px;
+}
+/* Tekući mesec (SAMO kad se gleda tekuća godina, zadatak) - isti recept kao .celijaIzabrana (Mreza
+   meseca): --btn-primary-bg se tačno poklapa sa zadatim bojama (#0F2A22 svetla, lime #C8F169 tamna). */
+.karticaMesecaTekuca {
+  border: 2px solid var(--btn-primary-bg);
+  padding: 19px; /* 20 - 1 (razlika border 1px -> 2px), da sadržaj ne skoči */
+}
+
+.karticaMesecaZaglavljeRed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.karticaMesecaNaziv {
+  font-size: 1rem;
+  color: var(--color-text);
+}
+.karticaMesecaSad {
+  flex: none;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.karticaMesecaTacke {
+  display: flex;
+  gap: 8px;
+}
+.tackaMeseca {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
+.karticaMesecaBroj {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
 }

@@ -5,7 +5,13 @@ import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
 import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
 import { createInvoiceWithHistory, sendReminder } from "./invoices";
-import { ucitajPodatkeMeseca, ucitajListuDogadjaja, ucitajDetaljDrzave, ucitajDetaljFakture } from "./kalendar-db";
+import {
+  ucitajPodatkeMeseca,
+  ucitajPodatkeGodine,
+  ucitajListuDogadjaja,
+  ucitajDetaljDrzave,
+  ucitajDetaljFakture,
+} from "./kalendar-db";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -209,6 +215,74 @@ describe("ucitajPodatkeMeseca", () => {
     const danas = new Date(TEST_GODINA, 10, 15);
     const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
     expect(podaci!.dogadjajiMeseca.some((d) => d.tip === "ponavljajuca")).toBe(false);
+  });
+});
+
+describe("ucitajPodatkeGodine (pogled Godina, Korak 10f-5)", () => {
+  it("vraća 12 meseci (mesecIndeks 0-11), 'drzava' se javlja SAMO u svom mesecu roka", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Godina Firma 1");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const danas = new Date(TEST_GODINA, 10, 15);
+
+    const podaci = await ucitajPodatkeGodine(korisnik.id, TEST_GODINA, danas);
+    expect(podaci!.godina).toBe(TEST_GODINA);
+    expect(podaci!.meseci).toHaveLength(12);
+    expect(podaci!.meseci.map((m) => m.mesecIndeks)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+
+    // Novembar (mesecIndeks 10) - rešenje postoji za CELU godinu, svaki mesec ima svoju "drzava" stavku.
+    const novembar = podaci!.meseci[10];
+    expect(novembar.dogadjaji.filter((d) => d.tip === "drzava")).toHaveLength(1);
+    expect(novembar.dogadjaji[0].iznosPara).toBe(2_292_960);
+
+    // Decembar (mesecIndeks 11) - DRUGA "drzava" stavka (drugi rok), ne ista/duplirana iz novembra.
+    const decembar = podaci!.meseci[11];
+    expect(decembar.dogadjaji.filter((d) => d.tip === "drzava")).toHaveLength(1);
+  });
+
+  it("plaćen mesec se ne prikazuje (isto pravilo kao pogled Mesec) - ostali meseci ostaju netaknuti", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Godina Firma 2");
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    const obligacije = await prisma.taxObligation.findMany({
+      where: { decision: { businessId: biznis.id, year: TEST_GODINA } },
+    });
+    for (const o of obligacije) {
+      await prisma.taxPayment.create({
+        data: { businessId: biznis.id, obligationId: o.id, year: TEST_GODINA, month: 11, status: "placeno" },
+      });
+    }
+
+    const danas = new Date(TEST_GODINA, 10, 15);
+    const podaci = await ucitajPodatkeGodine(korisnik.id, TEST_GODINA, danas);
+    expect(podaci!.meseci[10].dogadjaji.some((d) => d.tip === "drzava")).toBe(false); // novembar plaćen
+    expect(podaci!.meseci[11].dogadjaji.some((d) => d.tip === "drzava")).toBe(true); // decembar nije
+  });
+
+  it("faktura se javlja SAMO u mesecu svog roka", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Godina Firma 3");
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "RSD",
+      lang: "sr",
+      issueDate: new Date(Date.UTC(TEST_GODINA, 2, 1)), // mart
+      dueDays: 5,
+      items: [{ desc: "Usluga", qty: 1, price: 100_000 }],
+      status: "poslata",
+      sentAt: new Date(Date.UTC(TEST_GODINA, 2, 1)),
+    });
+
+    const danas = new Date(TEST_GODINA, 2, 2);
+    const podaci = await ucitajPodatkeGodine(korisnik.id, TEST_GODINA, danas);
+    expect(podaci!.meseci[2].dogadjaji.some((d) => d.tip === "dospeva")).toBe(true);
+    const ostaliMeseci = podaci!.meseci.filter((m) => m.mesecIndeks !== 2);
+    expect(ostaliMeseci.every((m) => m.dogadjaji.length === 0)).toBe(true);
+  });
+
+  it("nema biznisa -> null", async () => {
+    const korisnik = await prisma.user.create({
+      data: { id: randomUUID(), name: "Bez firme (godina)", email: `test-${randomUUID()}@primer.rs` },
+    });
+    napravljeniKorisnici.push(korisnik.id);
+    expect(await ucitajPodatkeGodine(korisnik.id, TEST_GODINA, new Date(TEST_GODINA, 0, 1))).toBeNull();
   });
 });
 

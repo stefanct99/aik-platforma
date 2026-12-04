@@ -122,6 +122,44 @@ export type PodaciMeseca = {
   trenutnoKasneFakture: KalendarDogadjaj[]; // SVE trenutno kasne fakture, NEZAVISNO od prikazanog meseca
 };
 
+// izracunajDrzavuZaGodinu (Korak 10f-5) - ISTA logika kao izracunajDrzavuZaMesec iznad (rokPoreza/
+// nazivMesecaUsluge/jeMesecPlacen/ukupnoMesecno - ne duplira se), samo JEDAN upit za taxPayment za CELU
+// godinu (grupisano po mesecu u JS) umesto 12 ponovljenih upita - zadatak: "učitaj godinu efikasno".
+async function izracunajDrzavuZaGodinu(
+  biznis: Business,
+  najnovijaOdluka: NajnovijaOdluka,
+  godina: number,
+): Promise<(UlazDrzava | null)[]> {
+  if (!najnovijaOdluka || najnovijaOdluka.obligations.length === 0) return new Array<null>(12).fill(null);
+
+  const uplate = await prisma.taxPayment.findMany({
+    where: {
+      businessId: biznis.id,
+      year: godina,
+      obligationId: { in: najnovijaOdluka.obligations.map((o) => o.id) },
+    },
+    select: { month: true, status: true },
+  });
+  const statusiPoMesecu = new Map<number, string[]>();
+  for (const u of uplate) {
+    if (!statusiPoMesecu.has(u.month)) statusiPoMesecu.set(u.month, []);
+    statusiPoMesecu.get(u.month)!.push(u.status);
+  }
+
+  const ukupnoPara = ukupnoMesecno(najnovijaOdluka.obligations.map((o) => ({ monthlyAmount: o.monthlyAmount })));
+  return Array.from({ length: 12 }, (_, mesecIndeks) => {
+    const mesecBroj = mesecIndeks + 1;
+    const kljucMeseca = `${godina}-${String(mesecBroj).padStart(2, "0")}`;
+    return {
+      rok: rokPoreza(kljucMeseca),
+      mesecUslugeNaziv: nazivMesecaUsluge(kljucMeseca),
+      ukupnoPara,
+      placeno: jeMesecPlacen(statusiPoMesecu.get(mesecBroj) ?? [], najnovijaOdluka.obligations.length),
+      automatskoPlacanje: najnovijaOdluka.paymentMode === "trajni_nalog",
+    };
+  });
+}
+
 export async function ucitajPodatkeMeseca(
   userId: string,
   godina: number,
@@ -150,6 +188,37 @@ export async function ucitajPodatkeMeseca(
   });
 
   return { godina, mesecIndeks, dogadjajiMeseca, trenutnoKasneFakture };
+}
+
+export type PodaciMesecaUGodini = { mesecIndeks: number; dogadjaji: KalendarDogadjaj[] };
+export type PodaciGodine = { godina: number; meseci: PodaciMesecaUGodini[] }; // 12 stavki, mesecIndeks 0-11
+
+// Pogled Godina (Korak 10f-5, Kl8/PhKl8) - ISTA logika kao ucitajPodatkeMeseca (sastaviDogadjajeMeseca se
+// samo POZIVA 12 puta, ne duplira), ali efikasno: ucitajFaktureUlaze/ucitajPonavljajuceUlaze VEĆ čitaju
+// SVE redove odjednom (ne filtriraju po mesecu u samom upitu, isto kao i danas za Mesec pogled) - filter
+// po mesecu je ovde samo JS .filter(), bez ponovnih upita; drzava koristi izracunajDrzavuZaGodinu (jedan
+// upit za celu godinu) umesto 12x izracunajDrzavuZaMesec. Ukupno: ~4 upita bez obzira na godinu (biznis,
+// najnovija odluka, taxPayment cele godine, fakture+ponavljajuće), ne 12x ponovljeno.
+export async function ucitajPodatkeGodine(userId: string, godina: number, danas: Date): Promise<PodaciGodine | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+
+  const najnovijaOdluka = await ucitajNajnovijuOdluku(biznis.id);
+  const drzavaPoMesecu = await izracunajDrzavuZaGodinu(biznis, najnovijaOdluka, godina);
+
+  const fakturaUlazi = await ucitajFaktureUlaze(biznis.id, danas);
+  const ponavljajuceUlazi = await ucitajPonavljajuceUlaze(biznis.id);
+
+  const meseci: PodaciMesecaUGodini[] = Array.from({ length: 12 }, (_, mesecIndeks) => ({
+    mesecIndeks,
+    dogadjaji: sastaviDogadjajeMeseca({
+      drzava: drzavaPoMesecu[mesecIndeks],
+      fakture: fakturaUlazi.filter((f) => uMesecu(f.rokDatum, godina, mesecIndeks)),
+      ponavljajuce: ponavljajuceUlazi.filter((p) => uMesecu(p.datum, godina, mesecIndeks)),
+    }),
+  }));
+
+  return { godina, meseci };
 }
 
 // Lista (ispravka 10f-1, odluka korisnika): BEZ navigacije meseca - kasne fakture (uvek, nezavisno od

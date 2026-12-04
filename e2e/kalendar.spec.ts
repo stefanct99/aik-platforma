@@ -122,11 +122,13 @@ test.describe("mesec sa događajima", () => {
     await expect(page.getByRole("link", { name: "Dospeva", exact: true })).toHaveCount(0);
   });
 
-  test("prebacivanje Mesec/Lista/Godina (Godina onemogućena)", async ({ page }) => {
+  // Od Koraka 10f-5 je "Godina" prava akcija (videti e2e/kalendar-godina.spec.ts) - ranije je ovaj test
+  // provaravao da je onemogućena (bez <Link>); sad proverava da ostaje PRISUTNA kao link i nakon prelaska na Lista.
+  test("prebacivanje Mesec/Lista (Godina ostaje dostupna kao link)", async ({ page }) => {
     await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
     await page.getByRole("link", { name: "Lista", exact: true }).first().click();
     await expect(page).toHaveURL(/pogled=lista/);
-    await expect(page.getByRole("link", { name: "Godina" })).toHaveCount(0);
+    await expect(page.getByTestId("kalendar-desktop").getByRole("link", { name: "Godina" })).toBeVisible();
   });
 
   test("navigacija meseca i 'Danas'", async ({ page }) => {

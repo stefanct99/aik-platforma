@@ -12,7 +12,11 @@ import {
   razvrstajZaListu,
   sastaviDogadjajeMeseca,
   tekstBrojFakturaKasni,
+  tekstBrojDogadjaja,
   tipoviUDanu,
+  tipoviUDogadjajima,
+  mesecIndeksZaPrelazIzGodine,
+  jeTekuciMesecUGodini,
   nazivIGodinaMeseca,
   type KalendarDogadjaj,
 } from "./kalendar";
@@ -386,5 +390,56 @@ describe("napomenaPomerenogRoka", () => {
     expect(napomenaPomerenogRoka(dan(2026, 11, 16))).toBe(
       "Rok 15.11. pada u nedelju, zato je plaćanje do ponedeljka 16.11.",
     );
+  });
+});
+
+describe("tekstBrojDogadjaja (Korak 10f-5 - izvezeno, isti tekst kao u oznakaDana)", () => {
+  it("jednina samo za tačno 1, inače 'događaja'", () => {
+    expect(tekstBrojDogadjaja(1)).toBe("1 događaj");
+    expect(tekstBrojDogadjaja(2)).toBe("2 događaja");
+    expect(tekstBrojDogadjaja(5)).toBe("5 događaja");
+  });
+});
+
+describe("tipoviUDogadjajima (Korak 10f-5, kartica meseca u pogledu Godina)", () => {
+  it("vraća jedinstvene tipove, redosled SVI_TIPOVI, BEZ ograničenja na 3", () => {
+    const dogadjaji: KalendarDogadjaj[] = [
+      osnovniDogadjaj({ tip: "kasni", datum: dan(2026, 11, 4), kljuc: "a" }),
+      osnovniDogadjaj({ tip: "drzava", datum: dan(2026, 11, 15), kljuc: "b" }),
+      osnovniDogadjaj({ tip: "ponavljajuca", datum: dan(2026, 11, 20), kljuc: "c" }),
+      osnovniDogadjaj({ tip: "dospeva", datum: dan(2026, 11, 22), kljuc: "d" }),
+      osnovniDogadjaj({ tip: "dospeva", datum: dan(2026, 11, 25), kljuc: "e" }), // isti tip ponovo
+    ];
+    expect(tipoviUDogadjajima(dogadjaji)).toEqual(["drzava", "dospeva", "kasni", "ponavljajuca"]);
+  });
+
+  it("prazan mesec -> prazna lista", () => {
+    expect(tipoviUDogadjajima([])).toEqual([]);
+  });
+});
+
+describe("mesecIndeksZaPrelazIzGodine (Korak 10f-5, prelaz Godina -> Mesec)", () => {
+  it("tekuća godina -> tekući mesec", () => {
+    const danas = dan(2026, 11, 15);
+    expect(mesecIndeksZaPrelazIzGodine(2026, danas)).toBe(10); // novembar, mesecIndeks 10
+  });
+
+  it("druga godina (prošla ili buduća) -> januar (mesecIndeks 0)", () => {
+    const danas = dan(2026, 11, 15);
+    expect(mesecIndeksZaPrelazIzGodine(2025, danas)).toBe(0);
+    expect(mesecIndeksZaPrelazIzGodine(2027, danas)).toBe(0);
+  });
+});
+
+describe("jeTekuciMesecUGodini (Korak 10f-5, okvir/'sad' u kartici meseca)", () => {
+  const danas = dan(2026, 11, 15);
+
+  it("tačno tekući mesec tekuće godine -> true", () => {
+    expect(jeTekuciMesecUGodini(2026, 10, danas)).toBe(true);
+  });
+
+  it("drugi mesec iste godine, ili isti mesecIndeks druge godine -> false", () => {
+    expect(jeTekuciMesecUGodini(2026, 9, danas)).toBe(false);
+    expect(jeTekuciMesecUGodini(2025, 10, danas)).toBe(false);
   });
 });

@@ -3,7 +3,7 @@
 // obeleženu mrežu sa tekstom događaja, telefon samo brojeve i tačke; desktop Lista je JEDNA kartica sa
 // čipovima/dugmadima, telefon su ODVOJENE kartice bez čipova/dugmadi) - isti princip kao
 // Zvonce.tsx (panel/sheet), samo ovde cela stranica ima dva bloka, ne samo jedan panel.
-import type { PodaciMeseca, DetaljDrzave, DetaljFakture } from "@/lib/kalendar-db";
+import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture } from "@/lib/kalendar-db";
 import type { KalendarDogadjaj, ListaFilter } from "@/lib/kalendar";
 import { KalendarDesktop } from "./KalendarDesktop";
 import { KalendarTelefon } from "./KalendarTelefon";
@@ -20,6 +20,8 @@ export type PodsetniciStanje = {
 
 export function KalendarEkran({
   podaci,
+  podaciGodine,
+  godina,
   danas,
   pogled,
   listaFilter,
@@ -30,6 +32,8 @@ export function KalendarEkran({
   podsetnici,
 }: {
   podaci: PodaciMeseca;
+  podaciGodine: PodaciGodine | null;
+  godina: number;
   danas: Date;
   pogled: Pogled;
   listaFilter: ListaFilter;
@@ -43,6 +47,8 @@ export function KalendarEkran({
     <>
       <KalendarDesktop
         podaci={podaci}
+        podaciGodine={podaciGodine}
+        godina={godina}
         danas={danas}
         pogled={pogled}
         listaFilter={listaFilter}
@@ -54,6 +60,8 @@ export function KalendarEkran({
       />
       <KalendarTelefon
         podaci={podaci}
+        podaciGodine={podaciGodine}
+        godina={godina}
         danas={danas}
         pogled={pogled}
         listaDogadjaji={listaDogadjaji}

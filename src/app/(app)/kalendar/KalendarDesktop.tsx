@@ -2,24 +2,37 @@
 // dao direktno u zadatku) - videti izveštaj za tačke koje NISU bile navedene (frejmovi Kl1/Kl3/Kl9 sami
 // nisu dostupni u ovom repozitorijumu) i odluke koje su morale biti donete same.
 import Link from "next/link";
-import { IkonaPlus, IkonaStrelicaDesno, IkonaZvonce } from "@/components/ui/icons";
-import { formatNovacKompaktno } from "@/lib/money";
+import { IkonaPlus, IkonaStrelicaDesno, IkonaX, IkonaZvonce } from "@/components/ui/icons";
+import dugmeStyles from "@/components/ui/Button.module.css";
+import { Button } from "@/components/ui/Button";
+import { formatNovacPuno } from "@/lib/money";
+import { nazivMesecaUsluge } from "@/lib/porez-rokovi";
 import {
   DANI_SR_KRATKO,
   SVI_TIPOVI,
+  danKljuc,
   filtrirajZaListaFilter,
   isteDatumi,
+  kratakDatum,
+  napomenaPomerenogRoka,
+  naslovDanaPun,
   nazivIGodinaMeseca,
   nedeljeMeseca,
+  oznakaDana,
   razvrstajZaListu,
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
-import type { PodaciMeseca } from "@/lib/kalendar-db";
+import type { PodaciMeseca, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
 import type { Pogled, ListaFilter } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
 import { KarticaSledeciRokovi } from "./KarticaSledeciRokovi";
 import { KarticaPrazno } from "./KarticaPrazno";
+import { NapomenaIskra } from "./NapomenaIskra";
+import { PanelDetalja } from "./PanelDetalja";
+import { DetaljPoreza } from "./DetaljPoreza";
+import { DetaljFakture } from "./DetaljFakture";
+import { DugmePodsetnik } from "./DugmePodsetnik";
 import tipStyles from "./TipoviBoja.module.css";
 import styles from "./KalendarDesktop.module.css";
 
@@ -38,6 +51,28 @@ function hrefPogled(mesec: string, pogled: Pogled): string {
 }
 function hrefListaFilter(filter: ListaFilter): string {
   return `/kalendar?pogled=lista&filter=${filter}`;
+}
+// Izbor dana (Kl2, ispravka 10f-2) - klik na VEĆ izabran dan ga uklanja (zadatak: "ponovni klik...
+// zatvara"), što automatski zatvara i otvoren detalj (nema "dan" u URL-u bez koga "detalj" nema smisla).
+function hrefDan(mesec: string, datum: Date, izabraniDanKljuc: string | null): string {
+  const kljuc = danKljuc(datum);
+  if (izabraniDanKljuc === kljuc) return hrefMesec2(mesec);
+  return `/kalendar?mesec=${mesec}&pogled=mesec&dan=${kljuc}`;
+}
+function hrefMesec2(mesec: string): string {
+  return `/kalendar?mesec=${mesec}&pogled=mesec`;
+}
+function hrefZatvoriDan(mesec: string): string {
+  return hrefMesec2(mesec);
+}
+// "pogled" se prosleđuje (ispravka 10f-2) - ne hardkodovano "mesec": otvaranje/zatvaranje detalja iz
+// Liste mora da OSTANE na Listi (ranije je zatvaranje drawer-a otvorenog iz Liste vraćalo na Mesec
+// pregled, jer je href bio hardkodovan - stvarna regresija koju je ova ispravka otkrila).
+function hrefOtvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: string, detaljKljuc: string): string {
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}&dan=${danKljucVrednost}&detalj=${detaljKljuc}`;
+}
+function hrefZatvoriDetalj(mesec: string, pogled: Pogled, danKljucVrednost: string): string {
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}&dan=${danKljucVrednost}`;
 }
 function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
@@ -109,11 +144,15 @@ function Mreza({
   mesecIndeks,
   danas,
   dogadjaji,
+  mesec,
+  izabraniDanKljuc,
 }: {
   godina: number;
   mesecIndeks: number;
   danas: Date;
   dogadjaji: KalendarDogadjaj[];
+  mesec: string;
+  izabraniDanKljuc: string | null;
 }) {
   const nedelje = nedeljeMeseca(godina, mesecIndeks);
   const poDanu = new Map<string, KalendarDogadjaj[]>();
@@ -138,8 +177,13 @@ function Mreza({
             const kljuc = `${datum.getFullYear()}-${datum.getMonth()}-${datum.getDate()}`;
             const dogadjajiDana = poDanu.get(kljuc) ?? [];
             const danasnji = isteDatumi(datum, danas);
+            const izabran = izabraniDanKljuc === danKljuc(datum);
             return (
-              <div key={kljuc} className={`${styles.celija} ${!uMesecu ? styles.celijaVanMeseca : ""}`}>
+              <Link
+                key={kljuc}
+                href={hrefDan(mesec, datum, izabraniDanKljuc)}
+                className={`${styles.celija} ${!uMesecu ? styles.celijaVanMeseca : ""} ${izabran ? styles.celijaIzabrana : ""}`}
+              >
                 <span className={`${styles.brojDana} ${danasnji ? styles.brojDanasPilula : ""} ${!uMesecu ? styles.brojVanMeseca : ""}`}>
                   {datum.getDate()}
                 </span>
@@ -148,12 +192,64 @@ function Mreza({
                     <Dogadjaj key={dog.kljuc} dogadjaj={dog} />
                   ))}
                 </div>
-              </div>
+              </Link>
             );
           })}
         </div>
       ))}
     </div>
+  );
+}
+
+// Dugmad reda Liste (ispravka 10f-2) - ISTA dugmad/akcije kao u kartici izabranog dana (RedDogadjajaDana
+// iznad): država "Označi kao plaćeno" (vizuelno, do 10f-3) + "Detalji" (otvara ISTI DetaljPoreza drawer -
+// mesec/dan se računaju iz datuma TE stavke, ne iz trenutno prikazanog meseca, Lista je mesečno
+// nezavisna), dospeva/kasni "Pošalji podsetnik" (isti DugmePodsetnik) + "Otvori fakturu" (isti direktan
+// link na /fakture/{id}, BEZ drawer-a - dosledno danu, ne KarticaKasneFakture), ponavljajuća samo
+// "Detalji" vizuelno (zadatak ne opisuje sadržaj panela, isto kao dan).
+function DugmadListaReda({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
+  if (dogadjaj.tip === "drzava") {
+    const danKljucVrednost = danKljuc(dogadjaj.datum);
+    const mesecStavke = kljucMeseca(dogadjaj.datum.getFullYear(), dogadjaj.datum.getMonth());
+    return (
+      <>
+        <Button type="button" varijanta="primarno">
+          Označi kao plaćeno
+        </Button>
+        <Link
+          id={`desktop-otvori-drzava-${danKljucVrednost}`}
+          href={hrefOtvoriDetalj(mesecStavke, "lista", danKljucVrednost, "drzava")}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+        >
+          Detalji
+        </Link>
+      </>
+    );
+  }
+  if (dogadjaj.tip === "dospeva" || dogadjaj.tip === "kasni") {
+    return (
+      <>
+        <DugmePodsetnik
+          invoiceId={dogadjaj.kljuc.replace("faktura-", "")}
+          broj={dogadjaj.brojFakture ?? ""}
+          billingEmail={dogadjaj.billingEmail}
+          jezik={dogadjaj.jezik ?? "sr"}
+          tekst="Pošalji podsetnik"
+          varijanta="sekundarno"
+        />
+        <Link
+          href={`/fakture/${dogadjaj.kljuc.replace("faktura-", "")}`}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+        >
+          Otvori fakturu
+        </Link>
+      </>
+    );
+  }
+  return (
+    <Button type="button" varijanta="sekundarno" title="Nije navedeno u zadatku - vizuelno">
+      Detalji
+    </Button>
   );
 }
 
@@ -171,7 +267,6 @@ function ListaKartica({ stavke, danas }: { stavke: KalendarDogadjaj[]; danas: Da
           </span>
           {grupa.stavke.map((d) => {
             const Ikona = IKONA_TIPA[d.tip];
-            const dugmeTekst = d.tip === "kasni" ? "Pošalji podsetnik" : d.tip === "drzava" ? "Označi kao plaćeno" : "Detalji";
             return (
               <div key={d.kljuc} className={styles.listaRed}>
                 <span className={`${styles.listaIkonaKrug} ${tipStyles[`bg${kapitalizuj(d.tip)}`]}`}>
@@ -181,19 +276,123 @@ function ListaKartica({ stavke, danas }: { stavke: KalendarDogadjaj[]; danas: Da
                   <span className={styles.listaRedNaslov}>{d.brojFakture ? `${d.brojFakture}, ${d.naslov}` : d.naslov}</span>
                   <span className={styles.listaRedPodnaslov}>{d.tipLabela}</span>
                 </span>
-                <span className={styles.listaIznos}>{d.iznosPara == null ? "—" : formatNovacKompaktno(d.iznosPara, d.valuta)}</span>
-                <button
-                  type="button"
-                  className={d.tip === "drzava" ? styles.dugmePrimarnoMalo : styles.dugmeSporednoMalo}
-                  title="Dolazi u koraku 10f-2/10f-3"
-                >
-                  {dugmeTekst}
-                </button>
+                <span className={styles.listaIznos}>{d.iznosPara == null ? "—" : formatNovacPuno(d.iznosPara, d.valuta)}</span>
+                <div className={styles.listaDugmad}>
+                  <DugmadListaReda dogadjaj={d} />
+                </div>
               </div>
             );
           })}
         </div>
       ))}
+    </div>
+  );
+}
+
+// Red događaja u kartici izabranog dana (Kl2, ispravka 10f-2) - dugmad zavise od tipa: država
+// ("Označi kao plaćeno" vizuelno + "Detalji" otvara drawer Kl4), faktura ("Pošalji podsetnik" otvara
+// POSTOJEĆI dijalog + "Otvori fakturu" vodi DIREKTNO na /fakture/{id}, bez drawer-a - zadatak razlikuje
+// ovo od "Otvori" dugmeta na kartici kasne fakture/Listi, koje OTVARA drawer, videti DetaljFakture.tsx),
+// ponavljajuća (samo "Detalji" - zadatak ne opisuje sadržaj panela za nju, ostavljeno vizuelno, bez
+// href/akcije - prijavljeno u izveštaju).
+function RedDogadjajaDana({
+  dogadjaj,
+  mesec,
+  danKljucVrednost,
+}: {
+  dogadjaj: KalendarDogadjaj;
+  mesec: string;
+  danKljucVrednost: string;
+}) {
+  const Ikona = IKONA_TIPA[dogadjaj.tip];
+  const naslov = dogadjaj.tip === "drzava" ? "Porez i doprinosi" : dogadjaj.celijaTekst;
+  return (
+    <div className={styles.redDana}>
+      <span className={`${styles.redDanaIkona} ${tipStyles[`bg${kapitalizuj(dogadjaj.tip)}`]}`}>
+        <Ikona size={18} className={tipStyles[`text${kapitalizuj(dogadjaj.tip)}`]} />
+      </span>
+      <span className={styles.redDanaTekst}>
+        <span className={styles.redDanaNaslov}>{naslov}</span>
+        <span className={styles.redDanaPodnaslov}>
+          {dogadjaj.tip === "drzava"
+            ? `Za ${nazivMesecaUsluge(mesec)}, rok ${kratakDatum(dogadjaj.datum)}`
+            : dogadjaj.naslov}
+        </span>
+      </span>
+      <span className={styles.redDanaIznos}>
+        {dogadjaj.iznosPara == null ? "—" : formatNovacPuno(dogadjaj.iznosPara, dogadjaj.valuta)}
+      </span>
+      <div className={styles.redDanaDugmad}>
+        {dogadjaj.tip === "drzava" && (
+          <>
+            <Button type="button" varijanta="primarno">
+              Označi kao plaćeno
+            </Button>
+            <Link
+              id={`desktop-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`}
+              href={hrefOtvoriDetalj(mesec, "mesec", danKljucVrednost, dogadjaj.kljuc)}
+              className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+            >
+              Detalji
+            </Link>
+          </>
+        )}
+        {(dogadjaj.tip === "dospeva" || dogadjaj.tip === "kasni") && (
+          <>
+            <DugmePodsetnik
+              invoiceId={dogadjaj.kljuc.replace("faktura-", "")}
+              broj={dogadjaj.brojFakture ?? ""}
+              billingEmail={dogadjaj.billingEmail}
+              jezik={dogadjaj.jezik ?? "sr"}
+              tekst="Pošalji podsetnik"
+              varijanta="sekundarno"
+            />
+            <Link href={`/fakture/${dogadjaj.kljuc.replace("faktura-", "")}`} className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
+              Otvori fakturu
+            </Link>
+          </>
+        )}
+        {dogadjaj.tip === "ponavljajuca" && (
+          <Button type="button" varijanta="sekundarno" title="Nije navedeno u zadatku - vizuelno">
+            Detalji
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function KarticaIzabranogDana({
+  datum,
+  dogadjaji,
+  danas,
+  mesec,
+}: {
+  datum: Date;
+  dogadjaji: KalendarDogadjaj[];
+  danas: Date;
+  mesec: string;
+}) {
+  const danKljucVrednost = danKljuc(datum);
+  return (
+    <div className={styles.karticaDana}>
+      <div className={styles.karticaDanaZaglavlje}>
+        <div className={styles.karticaDanaNaslovBlok}>
+          <span className={styles.karticaDanaNaslov}>{naslovDanaPun(datum)}</span>
+          <span className={styles.karticaDanaPodnaslov}>{oznakaDana(datum, danas, dogadjaji.length)}</span>
+        </div>
+        <Link href={hrefZatvoriDan(mesec)} className={styles.karticaDanaDugmeX} aria-label="Zatvori">
+          <IkonaX size={18} />
+        </Link>
+      </div>
+      <hr className={styles.karticaDanaLinija} />
+      {dogadjaji.length === 0 ? (
+        <span className={styles.karticaDanaPrazno}>Nema događaja ovog dana.</span>
+      ) : (
+        dogadjaji.map((d) => (
+          <RedDogadjajaDana key={d.kljuc} dogadjaj={d} mesec={mesec} danKljucVrednost={danKljucVrednost} />
+        ))
+      )}
     </div>
   );
 }
@@ -204,18 +403,33 @@ export function KalendarDesktop({
   pogled,
   listaFilter,
   listaDogadjaji,
+  izabraniDan,
+  detaljDrzave,
+  detaljFakture,
 }: {
   podaci: PodaciMeseca;
   danas: Date;
   pogled: Pogled;
   listaFilter: ListaFilter;
   listaDogadjaji: KalendarDogadjaj[];
+  izabraniDan: Date | null;
+  detaljDrzave: DetaljDrzave | null;
+  detaljFakture: DetaljFaktureTip | null;
 }) {
   const { godina, mesecIndeks } = podaci;
   const mesec = kljucMeseca(godina, mesecIndeks);
   const prethodni = susedniMesec(godina, mesecIndeks, -1);
   const sledeci = susedniMesec(godina, mesecIndeks, 1);
   const stavkeListe = filtrirajZaListaFilter(listaDogadjaji, listaFilter);
+  const izabraniDanKljuc = izabraniDan ? danKljuc(izabraniDan) : null;
+  const dogadjajiIzabranogDana = izabraniDan
+    ? podaci.dogadjajiMeseca.filter((d) => isteDatumi(d.datum, izabraniDan))
+    : [];
+  const drzavaIzabranogDana = dogadjajiIzabranogDana.find((d) => d.tip === "drzava");
+  const napomenaVikendPraznik = drzavaIzabranogDana ? napomenaPomerenogRoka(drzavaIzabranogDana.datum) : null;
+  const hrefZatvoriDetaljAktuelni = izabraniDanKljuc
+    ? hrefZatvoriDetalj(mesec, pogled, izabraniDanKljuc)
+    : hrefMesec2(mesec);
 
   return (
     <div className={styles.desktop} data-testid="kalendar-desktop">
@@ -259,20 +473,50 @@ export function KalendarDesktop({
       ) : (
         <>
           <div className={styles.mesecRaspored}>
-            <Mreza godina={godina} mesecIndeks={mesecIndeks} danas={danas} dogadjaji={podaci.dogadjajiMeseca} />
+            <Mreza
+              godina={godina}
+              mesecIndeks={mesecIndeks}
+              danas={danas}
+              dogadjaji={podaci.dogadjajiMeseca}
+              mesec={mesec}
+              izabraniDanKljuc={izabraniDanKljuc}
+            />
             <div className={styles.bocnaKolona}>
-              {podaci.dogadjajiMeseca.length === 0 ? (
+              {izabraniDan ? (
+                <KarticaIzabranogDana datum={izabraniDan} dogadjaji={dogadjajiIzabranogDana} danas={danas} mesec={mesec} />
+              ) : podaci.dogadjajiMeseca.length === 0 ? (
                 <KarticaPrazno />
               ) : (
                 <>
-                  <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} />
+                  <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} mesec={mesec} prefiksId="desktop" />
                   <KarticaSledeciRokovi dogadjaji={podaci.dogadjajiMeseca} danas={danas} />
                 </>
               )}
             </div>
           </div>
+          {napomenaVikendPraznik && <NapomenaIskra tekst={napomenaVikendPraznik} />}
           <Legenda />
         </>
+      )}
+      {detaljDrzave && (
+        <PanelDetalja
+          naslov="Porez i doprinosi"
+          zatvoriHref={hrefZatvoriDetaljAktuelni}
+          trigerId={`desktop-otvori-drzava-${izabraniDanKljuc}`}
+          vrsta="drawer"
+        >
+          <DetaljPoreza detalj={detaljDrzave} vrsta="drawer" zatvoriHref={hrefZatvoriDetaljAktuelni} />
+        </PanelDetalja>
+      )}
+      {detaljFakture && (
+        <PanelDetalja
+          naslov={detaljFakture.tip === "kasni" ? "Kasna faktura" : "Faktura"}
+          zatvoriHref={hrefZatvoriDetaljAktuelni}
+          trigerId={`desktop-otvori-faktura-${detaljFakture.invoiceId}`}
+          vrsta="drawer"
+        >
+          <DetaljFakture detalj={detaljFakture} vrsta="drawer" zatvoriHref={hrefZatvoriDetaljAktuelni} />
+        </PanelDetalja>
       )}
     </div>
   );

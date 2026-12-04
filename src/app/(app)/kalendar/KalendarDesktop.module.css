@@ -239,10 +239,24 @@
   gap: 4px;
   border: 1px solid var(--color-border);
   margin: -1px 0 0 -1px;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
 }
 
 .celijaVanMeseca {
   background: var(--color-kalendar-van-meseca-bg);
+}
+
+/* Izabran dan (Kl2, ispravka 10f-2) - okvir 2px #0F2A22 radius 8 (tamna tema: lime #C8F169, zadatak) -
+   oba POSTOJEĆI tokeni istog recepta kao --btn-primary-bg (zelena svetlo/lime tamno), ne nova vrednost.
+   z-index iznad suseda, da 2px okvir ne bude delimično prekriven margin:-1px susednih ćelija. */
+.celijaIzabrana {
+  position: relative;
+  z-index: 1;
+  border: 2px solid var(--btn-primary-bg);
+  border-radius: 8px;
+  margin: -2px 0 0 -2px;
 }
 
 .brojDana {
@@ -382,26 +396,115 @@
   white-space: nowrap;
 }
 
-.dugmePrimarnoMalo {
+.listaDugmad {
   flex: none;
-  height: 36px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-button);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-  border: 0;
-  font-size: 0.875rem;
-  white-space: nowrap;
+  display: flex;
+  gap: var(--space-2);
 }
 
-.dugmeSporednoMalo {
-  flex: none;
-  height: 36px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-button);
+/* Kartica izabranog dana (Kl2, ispravka 10f-2) - zamenjuje "kasna faktura"+"Sledeći rokovi" u bočnoj
+   koloni dok je dan izabran (zadatak: "umesto"). Bela/radius 12/border/padding 20 - ISTE vrednosti kao
+   --color-surface/--radius-card/--color-border (svetla: #fff/12px/rgba(22,26,23,.08), tačno po zadatku,
+   postojeći tokeni). */
+.karticaDana {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 20px;
+  border-radius: var(--radius-card);
   background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.karticaDanaZaglavlje {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.karticaDanaNaslovBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.karticaDanaNaslov {
+  font-size: 1.25rem;
   color: var(--color-text);
-  border: 1px solid var(--color-border-input);
+}
+.karticaDanaPodnaslov {
   font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.karticaDanaDugmeX {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-kalendar-segment-bg);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.karticaDanaLinija {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: 0;
+  width: 100%;
+}
+
+.karticaDanaPrazno {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.redDana {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  flex-wrap: wrap;
+}
+.redDana:last-child {
+  border-bottom: 0;
+}
+.redDanaIkona {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.redDanaTekst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.redDanaNaslov {
+  font-size: 1rem;
+  color: var(--color-text);
   white-space: nowrap;
+}
+.redDanaPodnaslov {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.redDanaIznos {
+  flex: none;
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.redDanaDugmad {
+  flex: none;
+  width: 100%;
+  display: flex;
+  gap: var(--space-2);
 }

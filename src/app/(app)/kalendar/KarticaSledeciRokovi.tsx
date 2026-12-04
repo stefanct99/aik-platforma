@@ -1,5 +1,5 @@
 // Kartica "Sledeći rokovi" (Kl1/PhKl1, ispravka 10f-1) - deljena između desktop i telefon prikaza.
-import { formatNovacKompaktno } from "@/lib/money";
+import { formatNovacPuno } from "@/lib/money";
 import { naslovDana, type KalendarDogadjaj } from "@/lib/kalendar";
 import { IKONA_TIPA } from "./tipDogadjaja";
 import tipStyles from "./TipoviBoja.module.css";
@@ -24,7 +24,7 @@ export function KarticaSledeciRokovi({ dogadjaji, danas }: { dogadjaji: Kalendar
                   <span className={styles.rokNaslov}>{d.naslov}</span>
                   <span className={styles.rokDatum}>{naslovDana(d.datum, danas)}</span>
                 </span>
-                <span className={styles.iznos}>{d.iznosPara == null ? "—" : formatNovacKompaktno(d.iznosPara, d.valuta)}</span>
+                <span className={styles.iznos}>{d.iznosPara == null ? "—" : formatNovacPuno(d.iznosPara, d.valuta)}</span>
               </li>
             );
           })}

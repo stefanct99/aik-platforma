@@ -15,6 +15,7 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Mrvice } from "@/components/ui/Mrvice";
+import { KopirajPolje } from "@/components/ui/KopirajPolje";
 import {
   IkonaKopiraj,
   IkonaKvacica,
@@ -187,29 +188,9 @@ function KarticaStavke({ stavka, mesec }: { stavka: StavkaPlacanja; mesec: strin
 // kako je sačuvan). Povratna informacija je inline kvačica na dugmetu (isti obrazac kao KopirajDugme),
 // zadatak eksplicitno traži da NE uvodim toast mehanizam (frejm/prototip koristi toast, kog aplikacija
 // nema).
-function KopirajPolje({ vrednost }: { vrednost: string }) {
-  const [kopirano, setKopirano] = useState(false);
-  function kopiraj() {
-    navigator.clipboard
-      .writeText(vrednost)
-      .then(() => {
-        setKopirano(true);
-        setTimeout(() => setKopirano(false), 1800);
-      })
-      .catch(() => {});
-  }
-  return (
-    <button
-      type="button"
-      className={styles.kopirajPolje}
-      onClick={kopiraj}
-      aria-label={kopirano ? "Kopirano" : "Kopiraj"}
-    >
-      {kopirano ? <IkonaKvacica size={16} /> : <IkonaKopiraj size={16} />}
-    </button>
-  );
-}
-
+// KopirajPolje je deljena komponenta (src/components/ui/KopirajPolje.tsx, izvučena u Koraku 10f-2 - i
+// Kalendar drawer Kl4 je sad koristi, isti recept, bez duplirane clipboard logike).
+//
 // Red "Račun primaoca"/"Poziv na broj" sa sopstvenim dugmetom kopiraj - frejm Pay3 nema statusnu pilulu
 // ni "Označi kao plaćeno" po stavci (to ostaje isključivo na tabu "Skeniraj QR kod", ISTA obaveza/mesec -
 // korisnik se tamo vraća da označi plaćeno, ovaj tab je čisto informativan za podešavanje trajnog naloga).
@@ -232,14 +213,14 @@ function RedPodatka({ stavka }: { stavka: StavkaPlacanja }) {
               <span className={styles.trajniVrednostTekst}>
                 {formatirajRacunPrimaoca(stavka.racun!)}
               </span>
-              <KopirajPolje vrednost={formatirajRacunPrimaoca(stavka.racun!)} />
+              <KopirajPolje vrednost={formatirajRacunPrimaoca(stavka.racun!)} className={styles.kopirajPoljeVeciDodir} />
             </span>
           </div>
           <div className={styles.trajniPolje}>
             <span className={styles.detaljLabela}>Poziv na broj</span>
             <span className={styles.trajniVrednost}>
               <span className={styles.trajniVrednostTekst}>{stavka.poziv}</span>
-              <KopirajPolje vrednost={stavka.poziv!} />
+              <KopirajPolje vrednost={stavka.poziv!} className={styles.kopirajPoljeVeciDodir} />
             </span>
           </div>
         </>

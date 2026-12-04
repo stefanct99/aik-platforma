@@ -143,6 +143,9 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
 }
 
 .brojDana {
@@ -153,6 +156,16 @@
   height: 32px;
   font-size: 1rem;
   color: var(--color-text);
+}
+
+/* Izabran dan (PhKl2, ispravka 10f-2) - "kvadrat 40x40 sa zaobljenjem" (ne krug kao .brojDanasKrug -
+   zadatak eksplicitno traži drugačiji oblik za izabran vs. "danas"), okvir 2px #0F2A22/lime tamno - isti
+   token kao desktop .celijaIzabrana (--btn-primary-bg). */
+.brojDanaIzabran {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 2px solid var(--btn-primary-bg);
 }
 
 .brojVanMeseca {
@@ -259,4 +272,87 @@
   font-size: 1rem;
   color: var(--color-text);
   white-space: nowrap;
+}
+
+/* Kartica izabranog dana (PhKl2, ispravka 10f-2) - redovi BEZ dugmadi, nema X (zadatak - zatvara se samo
+   ponovnim klikom na dan/Esc/zatamnjenje, nema poseban X na telefonu kao na desktopu). */
+.karticaDana {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.karticaDanaNaslov {
+  font-size: 1.25rem;
+  color: var(--color-text);
+}
+.karticaDanaPodnaslov {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.karticaDanaLinija {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: var(--space-2) 0 0;
+  width: 100%;
+}
+.karticaDanaPrazno {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  padding-top: var(--space-3);
+}
+
+.redDana {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+  text-decoration: none;
+  color: inherit;
+}
+.redDana:last-child {
+  border-bottom: 0;
+}
+.redDanaIkona {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.redDanaTekst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.redDanaNaslov {
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.redDanaPodnaslov {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.redDanaIznos {
+  flex: none;
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.dugmePunaSirinaDana {
+  width: 100%;
+  height: 48px;
 }

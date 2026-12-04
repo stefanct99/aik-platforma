@@ -138,7 +138,9 @@ export const MESECI_SR = [
 
 // DAYS_SR_ACC (referenca/prototip/js/utils.js) - akuzativ za "pada u ___" (nedelja/sreda/subota su
 // ženskog roda, zato ne sme prosto "DAN"+"u"). Indeks = Date.getDay() (0=nedelja).
-const DANI_SR_AKUZATIV = ["nedelju", "ponedeljak", "utorak", "sredu", "četvrtak", "petak", "subotu"];
+// Izvezeno (Korak 10f-2, kalendar.ts) - napomena o pomerenom roku na kartici izabranog dana ponovo
+// koristi ISTI spisak (akuzativ, "pada u ___"), ne duplira ga.
+export const DANI_SR_AKUZATIV = ["nedelju", "ponedeljak", "utorak", "sredu", "četvrtak", "petak", "subotu"];
 
 // taxServiceMonthName - "mesec usluge" je PRETHODNI mesec u odnosu na kljucMeseca (akontacija za oktobar
 // dospeva u mesecu "2026-11").

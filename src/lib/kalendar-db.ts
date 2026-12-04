@@ -6,6 +6,10 @@ import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { rokPoreza, nazivMesecaUsluge, jeMesecPlacen, ukupnoMesecno } from "./porez-rokovi";
 import { jeFakturaKasni, rokFakture, brojDanaKasnjenja, izracunajUkupno } from "./invoice-status";
+import { getInvoiceForUser } from "./invoices";
+import { napraviIpsQrPayload } from "./porez-ips-qr";
+import { generisiQrSliku } from "./porez-ips-qr-slika";
+import { STAVKE_RESENJA, type VrstaStavke, type NacinPlacanja } from "./porez-resenje";
 import {
   sastaviDogadjajeMeseca,
   type KalendarDogadjaj,
@@ -89,6 +93,8 @@ async function ucitajFaktureUlaze(businessId: string, danas: Date): Promise<(Ula
       valuta: f.currency,
       kasni,
       brojDanaKasnjenja: kasni ? brojDanaKasnjenja(f.issueDate, f.dueDays, danas) : 0,
+      billingEmail: f.client.billingEmail,
+      jezik: f.lang === "en" ? "en" : "sr",
     };
   });
 }
@@ -182,4 +188,130 @@ export async function ucitajListuDogadjaja(userId: string, danas: Date): Promise
     ...sastaviDogadjajeMeseca({ drzava: null, fakture, ponavljajuce }),
   ];
   return dogadjaji.sort((a, b) => a.datum.getTime() - b.datum.getTime());
+}
+
+// Detalj "Porez i doprinosi" (ispravka 10f-2, drawer Kl4/PhKl4) - zadatak pokazuje JEDAN red
+// Primalac/Račun/Poziv na broj/Svrha, ali svaka od 4 stavke rešenja (porez/PIO/zdravstveno/
+// nezaposlenost) ima SVOJ račun/poziv na broj (TaxObligation.recipientAccount/referenceNumber, uneti na
+// /porez/unos) - ne postoji jedan zajednički par za ceo mesec. Zato drawer prikazuje PO JEDNU grupu
+// (naziv/račun/poziv/QR) za svaku stavku koja ima podatke, isti princip kao /porez/placanje (ne
+// izmišljam kombinovani račun koji ne postoji u podacima) - prijavljeno u izveštaju.
+export type DetaljPoreskeStavke = {
+  vrsta: VrstaStavke;
+  naziv: string;
+  iznosPara: number;
+  racun: string | null;
+  poziv: string | null;
+  qrDataUrl: string | null;
+};
+
+export type DetaljDrzave = {
+  mesecUslugeNaziv: string;
+  rok: Date;
+  ukupnoPara: number;
+  placeno: boolean;
+  nacinPlacanja: NacinPlacanja;
+  stavke: DetaljPoreskeStavke[];
+};
+
+export async function ucitajDetaljDrzave(
+  userId: string,
+  godina: number,
+  mesecIndeks: number,
+): Promise<DetaljDrzave | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+
+  const najnovijaOdluka = await ucitajNajnovijuOdluku(biznis.id);
+  if (!najnovijaOdluka || najnovijaOdluka.obligations.length === 0) return null;
+
+  const mesecBroj = mesecIndeks + 1;
+  const kljucMeseca = `${godina}-${String(mesecBroj).padStart(2, "0")}`;
+
+  const placeniRedovi = await prisma.taxPayment.findMany({
+    where: {
+      businessId: biznis.id,
+      year: godina,
+      month: mesecBroj,
+      obligationId: { in: najnovijaOdluka.obligations.map((o) => o.id) },
+    },
+    select: { status: true },
+  });
+
+  const stavkeIliNull = await Promise.all(
+    STAVKE_RESENJA.map(async (s): Promise<DetaljPoreskeStavke | null> => {
+      const obligation = najnovijaOdluka.obligations.find((o) => o.kind === s.vrsta);
+      if (!obligation) return null;
+      const payload = napraviIpsQrPayload({
+        vrsta: s.vrsta,
+        racun: obligation.recipientAccount,
+        poziv: obligation.referenceNumber,
+        iznosPara: obligation.monthlyAmount,
+        godinaResenja: najnovijaOdluka.year,
+      });
+      const qrDataUrl = payload.ok ? await generisiQrSliku(payload.payload) : null;
+      return {
+        vrsta: s.vrsta,
+        naziv: s.naziv,
+        iznosPara: obligation.monthlyAmount,
+        racun: obligation.recipientAccount,
+        poziv: obligation.referenceNumber,
+        qrDataUrl,
+      };
+    }),
+  );
+  const stavke = stavkeIliNull.filter((s): s is DetaljPoreskeStavke => s !== null);
+
+  return {
+    mesecUslugeNaziv: nazivMesecaUsluge(kljucMeseca),
+    rok: rokPoreza(kljucMeseca),
+    ukupnoPara: ukupnoMesecno(najnovijaOdluka.obligations.map((o) => ({ monthlyAmount: o.monthlyAmount }))),
+    placeno: jeMesecPlacen(placeniRedovi.map((u) => u.status), najnovijaOdluka.obligations.length),
+    nacinPlacanja: najnovijaOdluka.paymentMode as NacinPlacanja,
+    stavke,
+  };
+}
+
+// Detalj fakture (ispravka 10f-2, drawer Kl5/PhKl5 - "Faktura"/"Kasna faktura") - ponovo koristi
+// getInvoiceForUser (isti upit kao /fakture/[id], uključuje client+events) umesto da duplira Prisma upit.
+export type DetaljFakture = {
+  invoiceId: string;
+  tip: "dospeva" | "kasni";
+  broj: string;
+  klijentNaziv: string;
+  billingEmail: string | null;
+  jezik: "sr" | "en";
+  izdata: Date; // lokalni kalendarski dan
+  rokDatum: Date; // lokalni kalendarski dan
+  iznosPara: number;
+  valuta: string;
+  brojDanaKasnjenja: number;
+  poslednjiPodsetnik: Date | null;
+};
+
+export async function ucitajDetaljFakture(
+  userId: string,
+  invoiceId: string,
+  danas: Date,
+): Promise<DetaljFakture | null> {
+  const faktura = await getInvoiceForUser(userId, invoiceId);
+  if (!faktura || faktura.status !== "poslata") return null;
+
+  const kasni = jeFakturaKasni("poslata", faktura.issueDate, faktura.dueDays, danas);
+  const poslednjiDogadjajPodsetnika = faktura.events.filter((e) => e.tip === "podsetnik_poslat").at(-1);
+
+  return {
+    invoiceId: faktura.id,
+    tip: kasni ? "kasni" : "dospeva",
+    broj: faktura.number,
+    klijentNaziv: faktura.client.name,
+    billingEmail: faktura.client.billingEmail,
+    jezik: faktura.lang === "en" ? "en" : "sr",
+    izdata: naLokalniDan(faktura.issueDate),
+    rokDatum: naLokalniDan(rokFakture(faktura.issueDate, faktura.dueDays)),
+    iznosPara: izracunajUkupno(faktura.items),
+    valuta: faktura.currency,
+    brojDanaKasnjenja: kasni ? brojDanaKasnjenja(faktura.issueDate, faktura.dueDays, danas) : 0,
+    poslednjiPodsetnik: poslednjiDogadjajPodsetnika?.datum ?? null,
+  };
 }

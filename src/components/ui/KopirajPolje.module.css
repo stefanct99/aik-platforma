@@ -1,0 +1,13 @@
+.dugme {
+  display: flex;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--color-text-muted);
+  font-family: inherit;
+}
+.dugme:focus-visible {
+  outline: 2px solid var(--color-mark-bg);
+  outline-offset: 2px;
+}

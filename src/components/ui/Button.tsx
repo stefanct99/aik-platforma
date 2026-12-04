@@ -4,7 +4,7 @@
 import type { ButtonHTMLAttributes } from "react";
 import styles from "./Button.module.css";
 
-type Varijanta = "primarno" | "akcent" | "sekundarno" | "tiho" | "opasno";
+export type Varijanta = "primarno" | "akcent" | "sekundarno" | "tiho" | "opasno";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   varijanta?: Varijanta;

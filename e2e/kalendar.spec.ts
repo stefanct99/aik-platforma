@@ -114,7 +114,10 @@ test.describe("mesec sa događajima", () => {
     await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
     await expect(page.getByText("Država", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Ponavljajuća", { exact: true }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Dospeva" })).toHaveCount(0);
+    // "exact: true" (ispravka 10f-2) - BEZ toga, Playwright-ovo podrazumevano podstring/bez-velikih-slova
+    // poređenje imena pogađa i ćelije mreže (sad <Link>, Kl2) čiji celijaTekst sadrži "dospeva" ("25/26-13
+    // dospeva") - to je ISPRAVNO dugme za IZBOR DANA, ne čip filtera koji ovaj test proverava da ne postoji.
+    await expect(page.getByRole("link", { name: "Dospeva", exact: true })).toHaveCount(0);
   });
 
   test("prebacivanje Mesec/Lista/Godina (Godina onemogućena)", async ({ page }) => {

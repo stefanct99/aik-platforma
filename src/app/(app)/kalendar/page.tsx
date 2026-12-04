@@ -5,7 +5,13 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { ucitajPodatkeMeseca, ucitajListuDogadjaja } from "@/lib/kalendar-db";
+import { datumOdDanKljuca } from "@/lib/kalendar";
+import {
+  ucitajPodatkeMeseca,
+  ucitajListuDogadjaja,
+  ucitajDetaljDrzave,
+  ucitajDetaljFakture,
+} from "@/lib/kalendar-db";
 import { KalendarEkran, type Pogled, type ListaFilter } from "./KalendarEkran";
 
 export const instant = false;
@@ -24,12 +30,25 @@ function parsirajListaFilter(filterParam: string | undefined): ListaFilter {
   return filterParam === "drzava" || filterParam === "fakture" || filterParam === "kasne" ? filterParam : "svi";
 }
 
+// "detalj" (ispravka 10f-2, Kl4/Kl5) - "drzava" ili "faktura-<id>" (kljuc KalendarDogadjaj-a, ponovo
+// iskorišćen). "ponavljajuca-<id>" NEMA definisan sadržaj panela u zadatku (videti izveštaj) - namerno
+// se ovde ne parsira, pa takav URL (do kog se ionako ne dolazi klikom, dugme "Detalji" za ponavljajuću
+// nema href) jednostavno ne otvara ništa.
+type DetaljOtvoren = { tip: "drzava" } | { tip: "faktura"; invoiceId: string };
+
+function parsirajDetalj(detaljParam: string | undefined): DetaljOtvoren | null {
+  if (!detaljParam) return null;
+  if (detaljParam === "drzava") return { tip: "drzava" };
+  if (detaljParam.startsWith("faktura-")) return { tip: "faktura", invoiceId: detaljParam.slice("faktura-".length) };
+  return null;
+}
+
 export default async function KalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mesec?: string; pogled?: string; filter?: string }>;
+  searchParams: Promise<{ mesec?: string; pogled?: string; filter?: string; dan?: string; detalj?: string }>;
 }) {
-  const { mesec, pogled, filter } = await searchParams;
+  const { mesec, pogled, filter, dan, detalj } = await searchParams;
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/prijava");
 
@@ -37,12 +56,28 @@ export default async function KalendarPage({
   const { godina, mesecIndeks } = parsirajMesec(mesec, danas);
   const pogledVrednost = parsirajPogled(pogled);
 
+  // Izabrani dan (Kl2/PhKl2) važi SAMO ako je u TRENUTNO prikazanom mesecu - ako korisnik promeni mesec
+  // dok je "dan" još u URL-u (stara veza, ručno menjan URL...), kartica dana se jednostavno ne prikazuje
+  // (odbrambeno, isto pravilo kao ostali neispravni/zastareli searchParam-i na ovom ekranu).
+  const danDatum = dan ? datumOdDanKljuca(dan) : null;
+  const izabraniDan =
+    danDatum && danDatum.getFullYear() === godina && danDatum.getMonth() === mesecIndeks ? danDatum : null;
+
+  const detaljOtvoren = parsirajDetalj(detalj);
+
   // Lista (ispravka 10f-1) je nezavisna od "mesec" parametra (kasne fakture + narednih 60 dana) - čita se
   // samo kad JESTE prikazana (oba uređaja - Desktop/Telefon - su u DOM-u istovremeno, CSS bira koji se
-  // vidi, pa oba traže ove podatke kad je pogled "lista").
-  const [podaci, listaDogadjaji] = await Promise.all([
+  // vidi, pa oba traže ove podatke kad je pogled "lista"). Detalj (drawer/list, Kl4/Kl5) se čita samo kad
+  // je i izabran dan I otvoren - sprečava upit uzalud na svakom učitavanju ekrana.
+  const [podaci, listaDogadjaji, detaljDrzave, detaljFakture] = await Promise.all([
     ucitajPodatkeMeseca(session.user.id, godina, mesecIndeks, danas),
     pogledVrednost === "lista" ? ucitajListuDogadjaja(session.user.id, danas) : Promise.resolve([]),
+    detaljOtvoren?.tip === "drzava" && izabraniDan
+      ? ucitajDetaljDrzave(session.user.id, izabraniDan.getFullYear(), izabraniDan.getMonth())
+      : Promise.resolve(null),
+    detaljOtvoren?.tip === "faktura"
+      ? ucitajDetaljFakture(session.user.id, detaljOtvoren.invoiceId, danas)
+      : Promise.resolve(null),
   ]);
   if (!podaci) redirect("/pocetna");
 
@@ -53,6 +88,9 @@ export default async function KalendarPage({
       pogled={pogledVrednost}
       listaFilter={parsirajListaFilter(filter)}
       listaDogadjaji={listaDogadjaji ?? []}
+      izabraniDan={izabraniDan}
+      detaljDrzave={detaljOtvoren?.tip === "drzava" ? detaljDrzave : null}
+      detaljFakture={detaljOtvoren?.tip === "faktura" ? detaljFakture : null}
     />
   );
 }

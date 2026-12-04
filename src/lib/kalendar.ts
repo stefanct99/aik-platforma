@@ -3,7 +3,7 @@
 // ništa od postojeće logike rokova/statusa se ne duplira ovde (rokPoreza, jeMesecPlacen,
 // efektivniStatus, brojDanaKasnjenja, recDan ostaju tamo gde jesu i samo se POZIVAJU iz kalendar-db.ts
 // pre sastavljanja događaja).
-import { MESECI_SR } from "./porez-rokovi";
+import { MESECI_SR, DANI_SR_AKUZATIV } from "./porez-rokovi";
 import { recDan } from "./invoice-display";
 
 export type DogadjajTip = "drzava" | "dospeva" | "kasni" | "ponavljajuca";
@@ -27,6 +27,10 @@ export type KalendarDogadjaj = {
   mobilniPodnaslov: string; // "Kasni N dana" / "Dospeva" / "Se šalje" / "Za <mesec>"
   iznosPara: number | null;
   valuta: string;
+  // Za dugme "Pošalji podsetnik" u redu izabranog dana (ispravka 10f-2, Kl2/PhKl2) - null za drzava/
+  // ponavljajuca (to dugme postoji SAMO za dospeva/kasni, zadatak).
+  billingEmail: string | null;
+  jezik: "sr" | "en" | null;
 };
 
 function prvaRecKlijenta(naziv: string): string {
@@ -116,6 +120,14 @@ export function kratakDatum(datum: Date): string {
   return `${dan}.${mesec}.`;
 }
 
+// Pun datum "16.11.2026." (ispravka 10f-2, drawer Kl4/Kl5: "Rok 16.11.2026.", "Izdata 20.10.2026.") - NE
+// koristi postojeći formatDatum (datum.ts), koji NAMERNO čita UTC getere (za fakture/rešenja koja čuvaju
+// datum kao UTC-ponoćni kalendarski dan) - ovde su svi datumi VEĆ lokalni kalendarski dan (isti princip
+// kao kratakDatum iznad), pa bi UTC čitanje moglo da pomeri dan za jedan u zavisnoj vremenskoj zoni.
+export function datumPun(datum: Date): string {
+  return `${kratakDatum(datum)}${datum.getFullYear()}.`;
+}
+
 // naslovDana (Lista/"Sledeći rokovi", ispravka 10f-1: "Sutra, 16.11." ili "20.11." - UVEK sa kratkim
 // datumom, "Danas"/"Sutra" mu prethode kad se poklapaju - zadatak je ovo izmerio iz frejma, menja
 // prethodnu verziju koja je vraćala SAMO "Danas"/"Sutra" bez datuma).
@@ -126,6 +138,76 @@ export function naslovDana(datum: Date, danas: Date): string {
   sutra.setDate(sutra.getDate() + 1);
   if (isteDatumi(datum, sutra)) return `Sutra, ${kratak}`;
   return kratak;
+}
+
+// Ključ izabranog dana u URL-u (ispravka 10f-2, Kl2/PhKl2) - "YYYY-MM-DD", lokalni kalendarski dan
+// (isti obrazac kao "mesec" searchParam - prost string koji server čita/piše, bez klijentskog stanja).
+export function danKljuc(datum: Date): string {
+  const godina = String(datum.getFullYear()).padStart(4, "0");
+  const mesec = String(datum.getMonth() + 1).padStart(2, "0");
+  const dan = String(datum.getDate()).padStart(2, "0");
+  return `${godina}-${mesec}-${dan}`;
+}
+
+// Obrnuto od danKljuc - null za neispravan oblik ILI nepostojeći datum (odbrambeno, isto pravilo kao
+// parsiranje "mesec" parametra u page.tsx - neispravan URL se tiho ignoriše, ne ruši stranicu).
+export function datumOdDanKljuca(kljuc: string): Date | null {
+  const poklapanje = /^(\d{4})-(\d{2})-(\d{2})$/.exec(kljuc);
+  if (!poklapanje) return null;
+  const [, g, m, d] = poklapanje;
+  const datum = new Date(Number(g), Number(m) - 1, Number(d));
+  // new Date tiho prelama van-opsega vrednosti (npr. 32. dan bi postao sledeći mesec) - proveri poklapanje.
+  if (datum.getFullYear() !== Number(g) || datum.getMonth() !== Number(m) - 1 || datum.getDate() !== Number(d)) {
+    return null;
+  }
+  return datum;
+}
+
+const DANI_SR_PUNO = ["Nedelja", "Ponedeljak", "Utorak", "Sreda", "Četvrtak", "Petak", "Subota"];
+const DANI_SR_GENITIV = ["nedelje", "ponedeljka", "utorka", "srede", "četvrtka", "petka", "subote"];
+
+// naslovDanaPun (kartica izabranog dana, Kl2/PhKl2): "Ponedeljak, 16. novembar" - pun naziv dana i
+// meseca (bez godine - dan je uvek u tekuće prikazanom mesecu, isto kao ostatak ekrana).
+export function naslovDanaPun(datum: Date): string {
+  return `${DANI_SR_PUNO[datum.getDay()]}, ${datum.getDate()}. ${MESECI_SR[datum.getMonth()]}`;
+}
+
+// "1 događaj" / "2 događaja" / "5 događaja" (srpska gramatika: 1 -> jednina, SVE ostalo -> "događaja" -
+// za razliku od tekstBrojFakturaKasni iznad, ovde 2-4 i 5+ imaju IDENTIČAN oblik, zato nije potrebna
+// posebna grana za 2-4 kao kod "faktura/fakture").
+function tekstBrojDogadjaja(n: number): string {
+  return n === 1 ? "1 događaj" : `${n} događaja`;
+}
+
+// oznakaDana (podnaslov kartice izabranog dana, Kl2/PhKl2): "Sutra, 2 događaja" / "Danas, 1 događaj" /
+// samo "5 događaja" kad dan nije Danas/Sutra/Juče (zadatak: "relativna oznaka... ako važi, inače samo
+// broj događaja"). "Juče" nije eksplicitno pomenuto u primerima zadatka, ali je dosledno sa
+// Danas/Sutra paternom naslovDana iznad - prijavljeno kao odluka u izveštaju.
+export function oznakaDana(datum: Date, danas: Date, brojDogadjaja: number): string {
+  const brojTekst = tekstBrojDogadjaja(brojDogadjaja);
+  if (isteDatumi(datum, danas)) return `Danas, ${brojTekst}`;
+  const sutra = new Date(danas);
+  sutra.setDate(sutra.getDate() + 1);
+  if (isteDatumi(datum, sutra)) return `Sutra, ${brojTekst}`;
+  const juce = new Date(danas);
+  juce.setDate(juce.getDate() - 1);
+  if (isteDatumi(datum, juce)) return `Juče, ${brojTekst}`;
+  return brojTekst;
+}
+
+// napomenaPomerenogRoka (zelena napomena, Kl2/PhKl2) - PRIKAZATI SAMO kad rok NIJE 15. u mesecu (pomeren
+// jer 15. pada u neradni dan - vikend ili praznik, "rok" je VEĆ pomeren datum iz rokPoreza, postojeća
+// logika se samo POZIVA, ne duplira). Slično po ideji kao tekstKasnjenjaRoka (porez-rokovi.ts, koristi
+// se na /porez/placanje), ali NAMERNO drugačiji tekst/format datuma - tačno po primeru iz zadatka ("Rok
+// 15.11. pada u nedelju, zato je plaćanje do ponedeljka 16.11."), zato posebna funkcija ovde umesto
+// preformulisanja postojeće (koja ima svoj, drugačiji, već prikazan tekst na /porez/placanje).
+export function napomenaPomerenogRoka(rok: Date): string | null {
+  if (rok.getDate() === 15) return null;
+  const petnaesti = new Date(rok.getFullYear(), rok.getMonth(), 15);
+  return (
+    `Rok ${kratakDatum(petnaesti)} pada u ${DANI_SR_AKUZATIV[petnaesti.getDay()]}, zato je plaćanje do ` +
+    `${DANI_SR_GENITIV[rok.getDay()]} ${kratakDatum(rok)}`
+  );
 }
 
 export type GrupaListe = { naslov: string; stavke: KalendarDogadjaj[] };
@@ -179,6 +261,11 @@ export type UlazFaktura = {
   valuta: string;
   kasni: boolean;
   brojDanaKasnjenja: number;
+  // Za dugme "Pošalji podsetnik" u redu izabranog dana (ispravka 10f-2) - isti podaci koje DetaljFakture
+  // (kalendar-db.ts) čita posebno za drawer, ovde se samo PROSLEĐUJU (već su deo istog Prisma upita u
+  // ucitajFaktureUlaze - client: true), ne traže novi.
+  billingEmail: string | null;
+  jezik: "sr" | "en";
 };
 export type UlazPonavljajuca = {
   id: string;
@@ -214,6 +301,8 @@ export function sastaviDogadjajeMeseca(ulaz: {
       mobilniPodnaslov: `Za ${d.mesecUslugeNaziv}`,
       iznosPara: d.ukupnoPara,
       valuta: "RSD",
+      billingEmail: null,
+      jezik: null,
     });
   }
 
@@ -235,6 +324,8 @@ export function sastaviDogadjajeMeseca(ulaz: {
       mobilniPodnaslov: f.kasni ? `Kasni ${f.brojDanaKasnjenja} ${recDan(f.brojDanaKasnjenja)}` : "Dospeva",
       iznosPara: f.ukupnoPara,
       valuta: f.valuta,
+      billingEmail: f.billingEmail,
+      jezik: f.jezik,
     });
   }
 
@@ -251,6 +342,8 @@ export function sastaviDogadjajeMeseca(ulaz: {
       mobilniPodnaslov: "Se šalje",
       iznosPara: p.iznosPara,
       valuta: p.valuta,
+      billingEmail: null,
+      jezik: null,
     });
   }
 

@@ -406,22 +406,8 @@ button.dugmeSacuvajQr {
 .trajniVrednostTekst {
   white-space: nowrap;
 }
-/* Dugme kopiraj PO POLJU (zadatak) - gola ikona, bez okvira/pozadine (frejm Pay3/PhPay3: "background:
-   none; border:0; padding:0"), boja prati .detaljLabela (ista var(--color-text-muted) u obe teme - frejm
-   svetla #6B706C / tamna #8C948E se poklapaju sa tim tokenom bez ikakvog posebnog pravila za temu). */
-.kopirajPolje {
-  display: flex;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  color: var(--color-text-muted);
-  font-family: inherit;
-}
-.kopirajPolje:focus-visible {
-  outline: 2px solid var(--color-mark-bg);
-  outline-offset: 2px;
-}
+/* Dugme kopiraj PO POLJU - izdvojeno u deljenu src/components/ui/KopirajPolje.tsx (Korak 10f-2), stilovi
+   su sada tamo (.dugme), ne ovde. */
 
 .trajniKorak {
   display: flex;
@@ -584,10 +570,10 @@ button.dugmeSacuvajQr {
      9px gore/dole (16+9+9=34px), sa ~1px rezerve na deljenu zonu (18 od 19) i ~1.5px rezerve do naziva
      stavke (9 od 10.5). Širina ide na puna 44px (zadatak, fallback): 8px levo (tačno do teksta vrednosti,
      bez preklapanja) i 20px desno (do i malo preko ivice kartice - prazan prostor, ništa tu ne postoji). */
-  .kopirajPolje {
+  .kopirajPoljeVeciDodir {
     position: relative;
   }
-  .kopirajPolje::after {
+  .kopirajPoljeVeciDodir::after {
     content: "";
     position: absolute;
     top: -9px;

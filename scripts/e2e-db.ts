@@ -717,6 +717,18 @@ async function main() {
       console.log(JSON.stringify({ id: ponavljajuca.id }));
       break;
     }
+    case "postavi-nacin-placanja": {
+      // Kalendar (Korak 10f-2, e2e/kalendar-detalji.spec.ts) - "trajni nalog" varijanta Kl4/PhKl4 drawer-a
+      // (bez QR kartice/dugmeta "Označi kao plaćeno") - menja POSTOJEĆE rešenje "E2E Probna Firma" za datu
+      // godinu (mora biti već napravljeno, npr. create-tax-decision-sa-kontaktom).
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.taxDecision.update({
+        where: { businessId_year: { businessId: biznis.id, year: argumenti.godina as number } },
+        data: { paymentMode: argumenti.nacin as string },
+      });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "kalendar-cisti": {
       const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       await prisma.invoice.deleteMany({ where: { businessId: biznis.id } });

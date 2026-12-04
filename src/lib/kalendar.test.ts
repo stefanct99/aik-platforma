@@ -1,9 +1,14 @@
 // Kalendar (Korak 10f-1, ispravka izgleda) - čisti test, bez baze.
 import { describe, expect, it } from "vitest";
 import {
+  danKljuc,
+  datumOdDanKljuca,
   filtrirajZaListaFilter,
+  napomenaPomerenogRoka,
   naslovDana,
+  naslovDanaPun,
   nedeljeMeseca,
+  oznakaDana,
   razvrstajZaListu,
   sastaviDogadjajeMeseca,
   tekstBrojFakturaKasni,
@@ -26,6 +31,8 @@ function osnovniDogadjaj(delovi: Partial<KalendarDogadjaj> & Pick<KalendarDogadj
     mobilniPodnaslov: "",
     iznosPara: null,
     valuta: "RSD",
+    billingEmail: null,
+    jezik: null,
     ...delovi,
   };
 }
@@ -104,6 +111,8 @@ describe("sastaviDogadjajeMeseca", () => {
       mobilniNaslov: "Porez i doprinosi",
       mobilniPodnaslov: "Za oktobar",
       iznosPara: 2_292_960,
+      billingEmail: null,
+      jezik: null,
     });
   });
 
@@ -135,6 +144,8 @@ describe("sastaviDogadjajeMeseca", () => {
           valuta: "EUR",
           kasni: false,
           brojDanaKasnjenja: 0,
+          billingEmail: null,
+          jezik: "sr",
         },
       ],
       ponavljajuce: [],
@@ -163,6 +174,8 @@ describe("sastaviDogadjajeMeseca", () => {
           valuta: "USD",
           kasni: true,
           brojDanaKasnjenja: 12,
+          billingEmail: "joam@primer.com",
+          jezik: "en",
         },
       ],
       ponavljajuce: [],
@@ -173,6 +186,8 @@ describe("sastaviDogadjajeMeseca", () => {
       tipLabela: "Dospelo 04.11., kasni 12 dana",
       mobilniNaslov: "25/26-11, Joam",
       mobilniPodnaslov: "Kasni 12 dana",
+      billingEmail: "joam@primer.com",
+      jezik: "en",
     });
   });
 
@@ -192,6 +207,8 @@ describe("sastaviDogadjajeMeseca", () => {
       tipLabela: "Ponavljajuća faktura se šalje",
       mobilniNaslov: "Acme", // bez broja fakture (zadatak tačka 5)
       mobilniPodnaslov: "Se šalje",
+      billingEmail: null,
+      jezik: null,
     });
   });
 
@@ -214,6 +231,8 @@ describe("sastaviDogadjajeMeseca", () => {
           valuta: "EUR",
           kasni: false,
           brojDanaKasnjenja: 0,
+          billingEmail: null,
+          jezik: "sr",
         },
       ],
       ponavljajuce: [{ id: "p1", klijentNaziv: "B", datum: dan(2026, 11, 25), iznosPara: 1, valuta: "EUR" }],
@@ -311,5 +330,58 @@ describe("razvrstajZaListu", () => {
     const grupe = razvrstajZaListu(dogadjaji, danas);
     expect(grupe).toHaveLength(1);
     expect(grupe[0].stavke).toHaveLength(2);
+  });
+});
+
+describe("danKljuc / datumOdDanKljuca", () => {
+  it("danKljuc formatira kao YYYY-MM-DD, datumOdDanKljuca je obrnuto", () => {
+    const datum = dan(2026, 11, 16);
+    expect(danKljuc(datum)).toBe("2026-11-16");
+    expect(datumOdDanKljuca("2026-11-16")).toEqual(datum);
+  });
+
+  it("datumOdDanKljuca vraća null za neispravan oblik ili nepostojeći datum", () => {
+    expect(datumOdDanKljuca("nije-datum")).toBeNull();
+    expect(datumOdDanKljuca("2026-13-01")).toBeNull(); // mesec 13 ne postoji
+    expect(datumOdDanKljuca("2026-02-30")).toBeNull(); // 30. februar ne postoji
+    expect(datumOdDanKljuca("2026-11-16T00:00:00")).toBeNull(); // mora biti TAČNO YYYY-MM-DD
+  });
+});
+
+describe("naslovDanaPun", () => {
+  it("'Ponedeljak, 16. novembar' - pun naziv dana i meseca, bez godine", () => {
+    expect(naslovDanaPun(dan(2026, 11, 16))).toBe("Ponedeljak, 16. novembar");
+    expect(naslovDanaPun(dan(2026, 11, 15))).toBe("Nedelja, 15. novembar");
+  });
+});
+
+describe("oznakaDana", () => {
+  const danas = dan(2026, 11, 15);
+
+  it("Danas/Sutra/Juče sa brojem događaja, inače samo broj", () => {
+    expect(oznakaDana(danas, danas, 1)).toBe("Danas, 1 događaj");
+    expect(oznakaDana(dan(2026, 11, 16), danas, 2)).toBe("Sutra, 2 događaja");
+    expect(oznakaDana(dan(2026, 11, 14), danas, 3)).toBe("Juče, 3 događaja");
+    expect(oznakaDana(dan(2026, 11, 20), danas, 5)).toBe("5 događaja");
+  });
+
+  it("jednina SAMO za tačno 1 (2-4 i 5+ imaju isti oblik 'događaja')", () => {
+    expect(oznakaDana(dan(2026, 11, 20), danas, 1)).toBe("1 događaj");
+    expect(oznakaDana(dan(2026, 11, 20), danas, 2)).toBe("2 događaja");
+    expect(oznakaDana(dan(2026, 11, 20), danas, 4)).toBe("4 događaja");
+    expect(oznakaDana(dan(2026, 11, 20), danas, 7)).toBe("7 događaja");
+  });
+});
+
+describe("napomenaPomerenogRoka", () => {
+  it("null kad rok pada tačno na 15.", () => {
+    expect(napomenaPomerenogRoka(dan(2026, 11, 15))).toBeNull();
+  });
+
+  it("tekst sa stvarnim datumima kad je rok pomeren (15. pada u nedelju, rok je ponedeljak 16.)", () => {
+    // Nov 2026: 15. je nedelja (getDay()===0), rok je pomeren na ponedeljak 16. - isti primer kao u zadatku.
+    expect(napomenaPomerenogRoka(dan(2026, 11, 16))).toBe(
+      "Rok 15.11. pada u nedelju, zato je plaćanje do ponedeljka 16.11.",
+    );
   });
 });

@@ -1,0 +1,112 @@
+/* Prazno stanje (Mb2 desktop / PhMb2 telefon, raw HTML) - ISTI sadržaj, SAMO drugačiji spoljni
+   raspored: desktop centrira karticu širine 560px unutar kartice koja puni ostatak ekrana, telefon
+   prikazuje istu kolonu punom širinom u normalnom toku stranice (bez centriranja). */
+/* Ispravka (korisnikov pregled snimaka): frejm centrira sadržaj preko "flex:1" unutar kartice koja puni
+   CEO preostali prostor ekrana (fiksna visina mokapa) - u stvarnoj, responzivnoj stranici ".glavni"
+   (deljena app-shell klasa) nema definisanu visinu, pa se "flex:1" ovde ne bi imao u šta razvući i kartica
+   bi se stisla uz sadržaj (gornji/donji razmak nejednaki, treći korak zalepljen za ivicu - tačno ono što je
+   prijavljeno). Rešeno STVARNIM, jednakim paddingom gore/dole (ne oslanjanjem na visinu roditelja), čime se
+   ne dira deljena ".glavni" klasa niti bilo šta van ovog fajla. */
+.okvirDesktop {
+  display: flex;
+  justify-content: center;
+  padding: 64px 0;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+}
+.kolona {
+  width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+/* Ispravka (korisnikov pregled snimaka): PhMb2 sadržaj mora biti u istoj belo/tamnoj kartici kao ostale
+   kartice (bilo je propušteno - telefon grana je ranije renderovala sam sadržaj, bez omotača), isti tokeni
+   kao .okvirDesktop iznad. */
+.okvirTelefon {
+  padding: 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+}
+.kolonaTelefon {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.naslovBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+.opis {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.korak {
+  display: flex;
+  gap: 14px;
+}
+.brojKrug {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--color-icon-chip-bg);
+  color: var(--color-zvonce-link);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+}
+.korakSadrzaj {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.korakNaslov {
+  font-size: 1rem;
+}
+.korakOpis {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.adresaBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: 1rem;
+  word-break: break-all;
+}
+.adresaTekst {
+  flex: 1;
+}
+.tekstPredloga {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(22, 26, 23, 0.3);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+:global(.appShell[data-theme="tamni"]) .tekstPredloga {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .tekstPredloga {
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+}

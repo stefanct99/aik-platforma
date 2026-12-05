@@ -1,0 +1,69 @@
+/* Telefon grana (PhMb1/PhMb2 raw HTML) - ISTI obrazac kao KalendarTelefon (vidi MejloviBankeDesktop). */
+.telefon {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+@media (min-width: 1280px) {
+  .telefon {
+    display: none;
+  }
+}
+
+.naslovBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.kartica {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  text-decoration: none;
+  color: inherit;
+}
+.subjekat {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+.klijentRed {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.875rem;
+  color: var(--color-pill-text);
+}
+.statusRed {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.bezRezultata {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}

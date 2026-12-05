@@ -857,6 +857,77 @@ async function main() {
       );
       break;
     }
+    case "mejlovi-cisti": {
+      // Korak "Mejlovi banke 1" (e2e/mejlovi-banke*.spec.ts) - BankEmailAttachment ima onDelete:Cascade OD
+      // BankEmail, ali BankEmail sam ima onDelete:Cascade OD Business, koji se (isto kao kalendar-cisti) ne
+      // briše između testova - zato explicit brisanje ovde, isti princip kao "kalendar-cisti".
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.bankEmail.deleteMany({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "create-bank-email": {
+      // Korak "Mejlovi banke 1" (Playwright fixture) - pravi BankEmail DIREKTNO (ne preko UI-a, "prijem
+      // mejlova" ostaje nedirnut u ovom koraku), isti princip kao "create-calendar-event". "clientName"/
+      // "invoiceNumber" su opcioni nazivi za pronalaženje postojećeg Client/Invoice reda (po "contains"/
+      // tačnom broju), ne ID - test ne mora znati ID unapred.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const a = argumenti as {
+        senderName?: string;
+        senderEmail?: string;
+        posiljaocNaziv?: string | null;
+        subject: string;
+        body?: string;
+        receivedAt: string;
+        kind?: string;
+        amount?: number | null;
+        currency?: string | null;
+        clientName?: string;
+        invoiceNumber?: string;
+        status: string;
+        replyTo?: string;
+        sentAt?: string | null;
+        staSamUradio?: string[];
+        istorija?: { label: string; at: string }[] | null;
+        fxProdatoAmount?: number | null;
+        fxKurs?: number | null;
+        fxDobijenoRsd?: number | null;
+        attachments?: string[];
+      };
+      const klijent = a.clientName
+        ? await prisma.client.findFirst({ where: { businessId: biznis.id, name: { contains: a.clientName } } })
+        : null;
+      const faktura = a.invoiceNumber
+        ? await prisma.invoice.findFirst({ where: { businessId: biznis.id, number: a.invoiceNumber } })
+        : null;
+      const mejl = await prisma.bankEmail.create({
+        data: {
+          businessId: biznis.id,
+          senderName: a.senderName ?? "Erste Bank",
+          senderEmail: a.senderEmail ?? "obavestenja@erstebank.rs",
+          posiljaocNaziv: a.posiljaocNaziv ?? null,
+          subject: a.subject,
+          body: a.body ?? "",
+          receivedAt: new Date(a.receivedAt),
+          kind: a.kind ?? "priliv",
+          amount: a.amount ?? null,
+          currency: a.currency ?? null,
+          clientId: klijent?.id ?? null,
+          invoiceId: faktura?.id ?? null,
+          status: a.status,
+          replyTo: a.replyTo ?? "devizni.dokumenta@erstebank.rs",
+          sentAt: a.sentAt ? new Date(a.sentAt) : null,
+          staSamUradio: a.staSamUradio ?? [],
+          istorija: a.istorija ?? undefined,
+          fxProdatoAmount: a.fxProdatoAmount ?? null,
+          fxKurs: a.fxKurs ?? null,
+          fxDobijenoRsd: a.fxDobijenoRsd ?? null,
+          attachments: a.attachments?.length ? { create: a.attachments.map((naziv) => ({ naziv })) } : undefined,
+        },
+      });
+      console.log(JSON.stringify({ id: mejl.id }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

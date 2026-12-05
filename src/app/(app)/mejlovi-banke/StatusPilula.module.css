@@ -1,0 +1,29 @@
+/* Pilula statusa (Mb1/Mb3/Mb10/Mb11/PhMb1/PhMb3, raw HTML) - boje su VEĆ postojeći tokeni, tačno
+   poklopljeni poređenjem heksova (videti izveštaj, nijedna nova vrednost nije dodata u theme.css):
+   - ceka_odobrenje: --color-badge-warning-* (svetla #FFF1D0/#6B4600, tamna rgba(255,190,70,.16)/#F2C46B
+     - identično frejmu u oba slučaja).
+   - poslato_automatski/poslato_banci: --color-icon-chip-* (svetla #EEF8D2/#2F5D12, tamna
+     rgba(200,241,105,.14)/#C8F169 - identično frejmu, ISTA pilula za oba statusa, potvrđeno raw HTML-om).
+   - treba_pomoc: --color-kalendar-kasni-* (svetla bg=--color-alert-danger-bg/#FDECEA, text #B4281E;
+     tamna bg/text = --color-alert-danger-bg/-text = rgba(240,90,80,.16)/#FF8A80 - identično frejmu). */
+.pilula {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.cekaOdobrenje {
+  background: var(--color-badge-warning-bg);
+  color: var(--color-badge-warning-text);
+}
+.poslato {
+  background: var(--color-icon-chip-bg);
+  color: var(--color-icon-chip-ink);
+}
+.trebaPomoc {
+  background: var(--color-kalendar-kasni-bg);
+  color: var(--color-kalendar-kasni-text);
+}

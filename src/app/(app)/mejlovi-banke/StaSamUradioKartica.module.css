@@ -1,0 +1,25 @@
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.stavka {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.krug {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-full);
+  background: var(--color-icon-chip-bg);
+  color: var(--color-icon-chip-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tekst {
+  font-size: 1rem;
+  line-height: 1.5;
+}

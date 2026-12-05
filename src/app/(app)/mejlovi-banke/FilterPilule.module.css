@@ -1,0 +1,58 @@
+/* Filter pilule (Mb1/PhMb1 raw HTML) - aktivna pilula je NEREAGUJUĆA na temu (ISTI #161A17/#fff u oba
+   panela oba frejma, potvrđeno poređenjem svetlog i tamnog dela) - zato lokalan heks, ne postojeći
+   --color-pill-bg-active/--color-pill-text-active (ti su REAGUJUĆI na temu - lime u tamnoj temi - što ne
+   odgovara ovom frejmu). Neaktivna pilula: tekst je postojeći --color-pill-text (tačan poklapanje), ali
+   njena ivica (rgba .12/.148) ne poklapa se tačno sa --color-border (.08) ni --color-border-input (.18),
+   zato sopstvena vrednost sa tamnim parom (isti obrazac kao PanelDogadjaj.module.css). */
+.red {
+  display: flex;
+  gap: 8px;
+}
+.telefonRed {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 0 calc(var(--space-4) * -1);
+  padding: 0 var(--space-4);
+  /* Ispravka (korisnikov pregled snimaka): frejm (PhMb1) ne pokazuje skrol traku - pilule ostaju
+     prevlačive, samo bez vidljive trake (isti standardni obrazac za ovakve horizontalne redove). */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.telefonRed::-webkit-scrollbar {
+  display: none;
+}
+.pilula {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-full);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-decoration: none;
+  flex: none;
+  background: var(--color-surface);
+  color: var(--color-pill-text);
+  border: 1px solid rgba(22, 26, 23, 0.12);
+}
+:global(.appShell[data-theme="tamni"]) .pilula {
+  border-color: rgba(255, 255, 255, 0.148);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .pilula {
+    border-color: rgba(255, 255, 255, 0.148);
+  }
+}
+.broj {
+  color: var(--color-text-muted);
+}
+.pilulaAktivna {
+  background: #161a17;
+  color: #fff;
+  border-color: transparent;
+}
+.pilulaAktivna .broj {
+  color: #c9d6cf;
+}

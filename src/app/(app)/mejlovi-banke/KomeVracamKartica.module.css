@@ -1,0 +1,54 @@
+.adresaBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.labela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.adresaBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: #fff9e6;
+  border: 1px solid #f0dca0;
+  font-size: 1rem;
+}
+:global(.appShell[data-theme="tamni"]) .adresaBox {
+  background: rgba(255, 190, 70, 0.08);
+  border-color: rgba(242, 196, 107, 0.38);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .adresaBox {
+    background: rgba(255, 190, 70, 0.08);
+    border-color: rgba(242, 196, 107, 0.38);
+  }
+}
+.adresaTekst {
+  word-break: break-all;
+}
+.napomena {
+  display: flex;
+  gap: 10px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-pill-text);
+}
+.napomenaIkona {
+  flex: none;
+  display: flex;
+  color: #8a5a00;
+}
+:global(.appShell[data-theme="tamni"]) .napomenaIkona {
+  color: var(--color-badge-warning-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .napomenaIkona {
+    color: var(--color-badge-warning-text);
+  }
+}

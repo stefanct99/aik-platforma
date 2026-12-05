@@ -1,0 +1,54 @@
+/* Kartice detalja (Mb3/Mb10/Mb11/PhMb3 raw HTML) - DELJENE između Desktop/Telefon grana (isti princip
+   kao Kalendar DetaljFakture.tsx/DetaljPoreza.tsx) - padding je 16px na telefonu, 20px na desktopu (ISTA
+   razlika kao PhMb3 vs Mb3 raw HTML), rešeno čistim CSS prelomom na 1280px (ne isMobile prop-om - kartica
+   je fizički unutar samo JEDNE od dve grane u svakom trenutku). */
+.kartica {
+  box-sizing: border-box;
+  padding: 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (min-width: 1280px) {
+  .kartica {
+    padding: 20px;
+    gap: 16px;
+  }
+}
+.naslovRed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.naslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+/* Red ključ-vrednost (PoslatoBanciKartica/ProdajaDevizaKartica): gornja linija, razmak između. */
+.kvRed {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 1rem;
+}
+.kvKljuc {
+  color: var(--color-text-muted);
+}
+.kvVrednost {
+  text-align: right;
+}
+
+/* Link stila "Izmeni"/"Promeni za ovog klijenta" (Mb3/Mb10 raw HTML) - boja --color-zvonce-link, ISTA
+   asimetrična svetla/tamna parovanja kao LinkUskoro.module.css (deljeno obrazloženje). */
+.link {
+  font-size: 0.875rem;
+  color: var(--color-zvonce-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

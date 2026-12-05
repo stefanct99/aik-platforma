@@ -8,7 +8,17 @@ import { OdjaviSeDugme } from "./OdjaviSeDugme";
 import { STAVKE_MENIJA, STAVKE_VISE } from "./navigacija";
 import styles from "./BottomNav.module.css";
 
-export function BottomNav({ ime, firma, inicijal }: { ime: string; firma: string; inicijal: string }) {
+export function BottomNav({
+  ime,
+  firma,
+  inicijal,
+  mejloviBankeBrojCekaOdobrenje,
+}: {
+  ime: string;
+  firma: string;
+  inicijal: string;
+  mejloviBankeBrojCekaOdobrenje: number;
+}) {
   const putanja = usePathname();
   const [otvoreno, setOtvoreno] = useState(false);
 
@@ -95,17 +105,22 @@ export function BottomNav({ ime, firma, inicijal }: { ime: string; firma: string
             </div>
 
             <div className={styles.lista}>
-              {STAVKE_VISE.map(({ href, naziv, Ikona }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className={styles.listaStavka}
-                  onClick={() => setOtvoreno(false)}
-                >
-                  <Ikona size={20} />
-                  {naziv}
-                </Link>
-              ))}
+              {STAVKE_VISE.map(({ href, naziv, Ikona }) => {
+                // Značka SAMO za "Mejlovi banke" (zadatak tačka 4), isti princip kao Sidebar.tsx.
+                const znacka = href === "/mejlovi-banke" && mejloviBankeBrojCekaOdobrenje > 0;
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    className={styles.listaStavka}
+                    onClick={() => setOtvoreno(false)}
+                  >
+                    <Ikona size={20} />
+                    {naziv}
+                    {znacka && <span className={styles.znacka}>{mejloviBankeBrojCekaOdobrenje}</span>}
+                  </Link>
+                );
+              })}
             </div>
 
             <OdjaviSeDugme className={styles.odjava} />

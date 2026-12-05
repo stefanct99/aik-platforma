@@ -152,6 +152,7 @@ model Business {
   taxDocumentUploads TaxDocumentUpload[]
   notifications      Notification[]
   calendarEvents     CalendarEvent[]
+  bankEmails         BankEmail[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -298,6 +299,7 @@ model Client {
   invoices          Invoice[]
   recurringInvoices RecurringInvoice[]
   incomes           Income[]
+  bankEmails        BankEmail[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -395,9 +397,10 @@ model Invoice {
   // koraku (8d-2/8d-3, kad postoji funkcija koja bira pravi šablon za fakturu) - ovde postoji samo mesto.
   templateSnapshot Json?
 
-  items   InvoiceItem[]
-  events  InvoiceEvent[]
-  incomes Income[]
+  items      InvoiceItem[]
+  events     InvoiceEvent[]
+  incomes    Income[]
+  bankEmails BankEmail[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -684,4 +687,78 @@ model CalendarEvent {
 
   @@index([businessId, datum])
   @@map("calendar_event")
+}
+
+// Korak "Mejlovi banke 1" (Mb1/Mb2/Mb3/Mb10/Mb11, PhMb1-3): primljen mejl banke, samo prikaz u ovom
+// koraku - nema stvarnog prijema (api/prijem-mejla ostaje nedirnut), test podaci idu isključivo preko
+// scripts/e2e-db.ts u aik_test. Status prati tačno 4 vrednosti sa frejmova (Mb1 filteri Čeka tebe/
+// Obrađeno/Problemi): "ceka_odobrenje" | "poslato_automatski" | "poslato_banci" | "treba_pomoc".
+// invoiceId (ne incomeId): u ovom koraku se povezuje direktno sa fakturom (tekst "Šta sam uradio"/
+// dugme "Otvori fakturu" u Mb10/Mb3 - Income/booking logika dolazi u kasnijem koraku, videti izveštaj).
+model BankEmail {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  senderName  String // "Erste Bank" (banka, uvek ista)
+  senderEmail String // "obavestenja@erstebank.rs" (adresa banke, uvek ista)
+  // Pošiljalac PRILIVA (platilac, npr. "Acme Inc.") - RAZLIČITO od senderName/senderEmail iznad (to je
+  // UVEK banka). Null kad banka nije mogla da ga pročita iz mejla (Mb1 red "Nepoznat pošiljalac",
+  // status treba_pomoc) ili kind="zahtev_dodatni_dokument" (nema platioca, "Bez klijenta").
+  posiljaocNaziv String?
+  subject        String
+  body           String
+
+  receivedAt DateTime
+
+  kind String // "priliv" | "zahtev_dodatni_dokument"
+
+  amount   Int? // u najmanjoj jedinici valute, samo kind="priliv"
+  currency String?
+
+  clientId String?
+  client   Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+
+  invoiceId String?
+  invoice   Invoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  status String // "ceka_odobrenje" | "poslato_automatski" | "poslato_banci" | "treba_pomoc"
+
+  replyTo String // adresa za odgovor (iz tela mejla ili pošiljalac), prikazana i u listi i u detalju
+
+  sentAt DateTime? // kad je POSLATO banci (samo poslato_automatski/poslato_banci), prikazano u Mb10
+
+  // "Šta sam uradio" (Mb3/Mb10/Mb11) - kratke stavke, redosled čuvanja je redosled prikaza.
+  staSamUradio String[]
+
+  // "Istorija" (Mb11, samo devizni priliv sa prodajom deviza) - [{label, at}], null kad se ne prikazuje
+  // (dinarski priliv prikazuje "Poslato banci" ravnu karticu umesto ovoga, videti izveštaj).
+  istorija Json?
+
+  // "Prodaja deviza" (Mb11) - null kad priliv nije devizni ili nije prodat.
+  fxProdatoAmount Int?
+  fxKurs          Float?
+  fxDobijenoRsd   Int?
+
+  attachments BankEmailAttachment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, receivedAt])
+  @@index([businessId, status])
+  @@map("bank_email")
+}
+
+model BankEmailAttachment {
+  id          String    @id @default(cuid())
+  bankEmailId String
+  bankEmail   BankEmail @relation(fields: [bankEmailId], references: [id], onDelete: Cascade)
+
+  naziv String // "Raspored priliva.pdf" - samo naziv, bez stvarnog fajla (ovaj korak je samo prikaz)
+
+  createdAt DateTime @default(now())
+
+  @@index([bankEmailId])
+  @@map("bank_email_attachment")
 }

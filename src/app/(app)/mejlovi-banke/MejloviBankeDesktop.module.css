@@ -1,0 +1,124 @@
+/* Desktop grana (Mb1/Mb2 raw HTML) - ISTI obrazac "dve pune grane u DOM-u" kao KalendarDesktop/Telefon
+   (Korak Kalendar): ovaj korak sakriva/pokazuje preko media querija, obe grane su uvek u DOM-u. */
+.desktop {
+  display: none;
+  flex-direction: column;
+  gap: 24px;
+}
+@media (min-width: 1280px) {
+  .desktop {
+    display: flex;
+  }
+}
+
+.zaglavljeRed {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+.naslovBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  max-width: 640px;
+}
+
+.tabela {
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+}
+.zaglavljeTabele {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 24px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.kolMejl {
+  flex: 1.6;
+}
+.kolKlijent {
+  flex: 1;
+}
+.kolAdresa {
+  flex: 1.1;
+}
+.kolStatus {
+  width: 190px;
+}
+.kolStiglo {
+  width: 110px;
+  text-align: right;
+}
+
+.red {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 24px;
+  height: 64px;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  text-decoration: none;
+  color: inherit;
+}
+.redMejl {
+  flex: 1.6;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.redSubjekat {
+  font-size: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.redBanka {
+  color: var(--color-text-muted);
+}
+.redKlijent {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.redKlijentNaziv {
+  font-size: 1rem;
+}
+.redIznos {
+  color: var(--color-text-muted);
+}
+.redAdresa {
+  flex: 1.1;
+  color: var(--color-pill-text);
+}
+.redStiglo {
+  width: 110px;
+  text-align: right;
+  color: var(--color-text-muted);
+}
+
+.bezRezultata {
+  padding: 24px;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}

@@ -1,0 +1,14 @@
+/* Link "Kopiraj tekst" (Mb2/PhMb2) i "Kako da javim banci" (Mb1, desktop samo) - podvučen tekst,
+   boja --color-zvonce-link (isto obrazloženje kao LinkUskoro.module.css). Povratna informacija je
+   zamena teksta ("Kopirano") na 1.8s, isti obrazac kao KopirajPolje.tsx (nema toast u aplikaciji). */
+.link {
+  font-size: 0.875rem;
+  color: var(--color-zvonce-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
+}

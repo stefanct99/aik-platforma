@@ -59,6 +59,25 @@
   font-weight: 500;
 }
 
+/* Značka broja (Mb1/Mb3/Mb10/Mb11 raw HTML): pilula #C8F169/#0F2A22, ISTA u obe teme (nije
+   theme-reaktivna, potvrđeno poređenjem svetlog/tamnog panela frejma) - isti hex kao --color-lime-400/
+   --color-forest-900 (već korišćeni za avatar ispod), zato ponovna upotreba umesto novih tokena. */
+.znacka {
+  margin-left: auto;
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: var(--radius-full);
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+  font-size: 0.75rem;
+  line-height: 22px;
+  font-weight: 500;
+  text-align: center;
+}
+
 .donjiDeo {
   margin-top: auto;
   display: flex;

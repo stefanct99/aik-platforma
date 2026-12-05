@@ -1,0 +1,48 @@
+.telefon {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (min-width: 1280px) {
+  .telefon {
+    display: none;
+  }
+}
+
+.nazad {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.strelica {
+  display: flex;
+  transform: scaleX(-1);
+}
+
+.zaglavljeTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.kartice {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

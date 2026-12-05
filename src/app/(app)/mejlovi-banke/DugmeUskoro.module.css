@@ -1,0 +1,15 @@
+/* "Uskoro" pilula pored teksta dugmeta - akcije koje frejm prikazuje ali još nemaju stvarnu funkciju
+   (zadatak tačka 3: Odbaci, Pregledaj dokumenta, Promeni za ovog klijenta, Izmeni, Promeni podešavanje,
+   Otvori fakturu kad veza ne radi). Isti recept kao PanelPodsetnici.module.css ".pilulaUskoro"
+   (Kalendar, Korak 10f-4) - bespoke boje, ne generička Badge varijanta. Dugme ostaje ONEMOGUĆENO
+   (Button.module.css ".dugme:disabled" već stavlja opacity 0.4). */
+.pilula {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  border: 1px solid currentColor;
+  color: inherit;
+}

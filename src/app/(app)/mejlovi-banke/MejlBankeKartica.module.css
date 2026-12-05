@@ -1,0 +1,51 @@
+.meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.subjekat {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.telo {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--color-pill-text);
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+  white-space: pre-wrap;
+}
+/* Isticanje adrese za odgovor u telu (Mb3 raw HTML "<mark>...</mark>") - svetla #FFE9A8, tamna
+   rgba(255,190,70,.24) - nijedan postojeći token ne pogađa tačno ovu (drugačiju od --color-badge-warning-bg
+   koja je .16 alfa), zato lokalna vrednost sa istim dual-theme obrascem kao drugde u ovom koraku. */
+.istaknuto {
+  background: #ffe9a8;
+  padding: 0 4px;
+  border-radius: 4px;
+  color: inherit;
+}
+:global(.appShell[data-theme="tamni"]) .istaknuto {
+  background: rgba(255, 190, 70, 0.24);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .istaknuto {
+    background: rgba(255, 190, 70, 0.24);
+  }
+}
+.prilozi {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.prilog {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: 0.875rem;
+}

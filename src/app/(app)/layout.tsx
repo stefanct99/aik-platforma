@@ -9,6 +9,7 @@ import { getBusinessForUser } from "@/lib/business";
 import { isValidTema } from "@/lib/theme";
 import { ucitajObavestenjaZaZvonce } from "@/lib/obavestenja-db";
 import { formatRelativnoVreme } from "@/lib/obavestenja-vreme";
+import { ucitajBrojCekaOdobrenje } from "@/lib/bank-emails-db";
 import { AppShell } from "@/components/app-shell/AppShell";
 
 // Zavisi od sesije (headers()), ne može da se unapred generiše statički.
@@ -36,7 +37,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   // ekranu). Relativno vreme se računa OVDE (server, "danas" je trenutak zahteva), ne u klijentskoj
   // komponenti - isti princip kao ostatak aplikacije (datumi/rokovi se računaju na serveru).
   const danas = new Date();
-  const { obavestenja, imaNeprocitanih } = await ucitajObavestenjaZaZvonce(session!.user.id, danas);
+  const [{ obavestenja, imaNeprocitanih }, mejloviBankeBrojCekaOdobrenje] = await Promise.all([
+    ucitajObavestenjaZaZvonce(session!.user.id, danas),
+    ucitajBrojCekaOdobrenje(session!.user.id),
+  ]);
   const obavestenjaZaPrikaz = obavestenja.map((o) => ({
     id: o.id,
     naslov: o.naslov,
@@ -53,6 +57,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       tema={isValidTema(tema) ? tema : "sistem"}
       obavestenja={obavestenjaZaPrikaz}
       imaNeprocitanih={imaNeprocitanih}
+      mejloviBankeBrojCekaOdobrenje={mejloviBankeBrojCekaOdobrenje}
     >
       {children}
     </AppShell>

@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "aik-platforma-e2e-test",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["tsx", "--env-file=.env.local", "scripts/e2e-server.ts"],
+      "port": 3100
     }
   ]
 }

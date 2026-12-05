@@ -21,6 +21,7 @@ export function AppShell({
   tema,
   obavestenja,
   imaNeprocitanih,
+  mejloviBankeBrojCekaOdobrenje,
   children,
 }: {
   ime: string;
@@ -28,6 +29,7 @@ export function AppShell({
   tema: Tema;
   obavestenja: ObavestenjeZaPrikaz[];
   imaNeprocitanih: boolean;
+  mejloviBankeBrojCekaOdobrenje: number;
   children: ReactNode;
 }) {
   const inicijal = (ime.trim().charAt(0) || "?").toUpperCase();
@@ -35,12 +37,22 @@ export function AppShell({
   return (
     <div className="appShell" data-theme={tema === "sistem" ? undefined : tema}>
       <TemaProvider initialTema={tema}>
-        <Sidebar ime={ime} firma={firma} inicijal={inicijal} />
+        <Sidebar
+          ime={ime}
+          firma={firma}
+          inicijal={inicijal}
+          mejloviBankeBrojCekaOdobrenje={mejloviBankeBrojCekaOdobrenje}
+        />
         <div className={styles.sadrzaj}>
           <TopBar inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
           <main className={styles.glavni}>{children}</main>
         </div>
-        <BottomNav ime={ime} firma={firma} inicijal={inicijal} />
+        <BottomNav
+          ime={ime}
+          firma={firma}
+          inicijal={inicijal}
+          mejloviBankeBrojCekaOdobrenje={mejloviBankeBrojCekaOdobrenje}
+        />
       </TemaProvider>
     </div>
   );

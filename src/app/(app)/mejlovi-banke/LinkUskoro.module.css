@@ -1,0 +1,29 @@
+/* Linkovi "Izmeni"/"Promeni za ovog klijenta"/"Promeni podešavanje" (Mb3/Mb10/PhMb3 raw HTML): podvučen
+   tekst, boja je VEĆ postojeći token --color-zvonce-link (Zvonce.tsx, Korak 10e-13) - ISTA asimetrična
+   svetla/tamna parovanja (svetla = --color-mark-bg #0F2A22, tamna = --color-text #F1F3EF) kao frejm
+   ovde, potvrđeno poređenjem heksova. Onemogućena verzija (zadatak tačka 3): ne-klikabilan span, nijedna
+   boja se ne menja (ostaje podvučen tekst kao u frejmu), samo + pilula "Uskoro" i cursor not-allowed. */
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-zvonce-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: not-allowed;
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+}
+.pilula {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
+  border: 1px solid currentColor;
+  text-decoration: none;
+}

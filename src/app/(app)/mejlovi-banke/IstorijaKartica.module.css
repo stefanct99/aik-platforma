@@ -1,0 +1,38 @@
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.stavka {
+  display: flex;
+  gap: 12px;
+}
+.tacka {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 6px;
+  border-radius: var(--radius-full);
+  background: #0f2a22;
+  border: 2px solid #0f2a22;
+}
+:global(.appShell[data-theme="tamni"]) .tacka {
+  background: var(--color-lime-400);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .tacka {
+    background: var(--color-lime-400);
+  }
+}
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.labela {
+  font-size: 1rem;
+}
+.vreme {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}

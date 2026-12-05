@@ -9,7 +9,17 @@ import styles from "./Sidebar.module.css";
 
 // "Nova faktura" NIJE u levom meniju (Korak 4b): frejmovi Poc1/Dk_Poc1 je pokazuju u gornjoj traci
 // (TopBar), ne u sidebar-u, pa je tako i ovde iako je Korak 4 pogrešno pretpostavio suprotno.
-export function Sidebar({ ime, firma, inicijal }: { ime: string; firma: string; inicijal: string }) {
+export function Sidebar({
+  ime,
+  firma,
+  inicijal,
+  mejloviBankeBrojCekaOdobrenje,
+}: {
+  ime: string;
+  firma: string;
+  inicijal: string;
+  mejloviBankeBrojCekaOdobrenje: number;
+}) {
   const putanja = usePathname();
 
   return (
@@ -21,6 +31,9 @@ export function Sidebar({ ime, firma, inicijal }: { ime: string; firma: string; 
       <ul className={styles.lista} style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {STAVKE_MENIJA.map(({ href, naziv, Ikona }) => {
           const aktivno = putanja === href || putanja.startsWith(`${href}/`);
+          // Značka SAMO za "Mejlovi banke" (zadatak tačka 4) - frejmovi (Mb3/Mb10/Mb11) pokazuju istu
+          // značku i na "Porez i rokovi", ali to OSTAJE kao sada (vidi izveštaj), namerno nije dodato.
+          const znacka = href === "/mejlovi-banke" && mejloviBankeBrojCekaOdobrenje > 0;
           return (
             <li key={href}>
               <Link
@@ -29,6 +42,7 @@ export function Sidebar({ ime, firma, inicijal }: { ime: string; firma: string; 
               >
                 <Ikona size={20} />
                 {naziv}
+                {znacka && <span className={styles.znacka}>{mejloviBankeBrojCekaOdobrenje}</span>}
               </Link>
             </li>
           );

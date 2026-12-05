@@ -22,6 +22,16 @@ export function formatNovacKompaktno(iznosUNajmanjojJedinici: number, valuta: st
   return `${broj} ${simbolZaValutu(valuta)}`;
 }
 
+// Mejlovi banke (Korak "Mejlovi banke 1", Mb3/Mb10/Mb11): naslov i telo mejla/kartica UVEK prikazuju
+// ISO kod valute (EUR/USD/RSD), nikad simbol - mejlovi banke imitiraju prave bankarske naloge, koji tako
+// pišu iznose (potvrđeno raw HTML-om sva tri frejma, npr. "Priliv 1.200,00 EUR"). Lista/kartice (Mb1/
+// PhMb1) i dalje koriste formatNovacPuno (simbol) - to OSTAJE nepromenjeno.
+export function formatNovacPunoKod(iznosUNajmanjojJedinici: number, valuta: string): string {
+  const iznos = iznosUNajmanjojJedinici / 100;
+  const broj = iznos.toLocaleString("sr-RS", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${broj} ${valuta}`;
+}
+
 // Procenat limita (Korak 9a/9f: kartica "Ukupan prihod u [godina]" i baner upozorenja na limit) - jedna
 // decimala, srpski format (zarez). Premešteno ovde iz KnjigaPrihodaTab.tsx (Korak 9f) da je ne duplira
 // sadrzajLimitBanera u pausalni-limit.ts.

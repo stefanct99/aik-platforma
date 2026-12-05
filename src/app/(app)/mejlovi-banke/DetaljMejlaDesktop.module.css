@@ -1,0 +1,86 @@
+.desktop {
+  display: none;
+  flex-direction: column;
+  gap: 24px;
+}
+@media (min-width: 1280px) {
+  .desktop {
+    display: flex;
+  }
+}
+
+.mrvice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.mrvicaAktivna {
+  color: var(--color-text);
+}
+
+/* Ispravka (korisnikov pregled snimaka, tačka 7): naslov+pilula NIKAD ne sme da se razdvoji u dva reda -
+   "pilula" je deo h1 teksta (inline span), pa ako se red smanji dovoljno da mora da prelomi, prelama se
+   NA KRAJU teksta (pilula pada u novi red, tačno prijavljeni bag). Izmereno (DevTools): dugmad sa "Uskoro"
+   oznakom (tačka 3) zauzimaju ~169px više nego u frejmu (frejm uopšte nema to stanje), pa za IDENTIČAN
+   tekst naslova kao u frejmu (Mb3, tačka 6 fixture) red ne stane za svega ~6px od 1100px ukupno. Rešeno u
+   dva sloja: (1) gap smanjen sa 24/12 na 16/8 (vraća ~12px, dovoljno da frejmov tekst opet stane u JEDAN
+   red, identično frejmu), (2) ".glava" sme ipak da prelomi CEO red dugmadi ispod naslova kao bezbednosna
+   mreža za duže stvarne naslove (duži klijent/iznos) koje gap sam ne može da pokrije - ali ".glavaTekst"
+   (naslov+pilula) se NIKAD ne skuplja niti prelama, uvek ostaje zajedno. Videti izveštaj (otvoreno pitanje
+   - da li je smanjenje gap-a 24->16/12->8 prihvatljivo odstupanje od frejma). */
+.glava {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.glavaTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: none;
+}
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+.pilula {
+  vertical-align: middle;
+  margin-left: 8px;
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  max-width: 640px;
+}
+.akcije {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.telo {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+.levo {
+  width: 560px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.desno {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

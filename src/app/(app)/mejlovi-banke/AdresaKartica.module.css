@@ -1,0 +1,71 @@
+/* Kartica "Tvoja adresa za prijem" (Mb1 desktop, PhMb1 telefon, raw HTML) - DVA RAZLIČITA raspored:
+   desktop je horizontalan red (naslov+status / adresa / link), telefon je vertikalna kartica (naslov /
+   adresa / status). Zato jedna komponenta sa .desktop/.telefon korenom, isti obrazac kao ostale "dve
+   pune grane u DOM-u" (vidi MejloviBankeDesktop/Telefon) - ovde samo na nivou jedne kartice, jer je
+   razlika u rasporedu (ne u sadržaju), pa nije vredno dva odvojena fajla. */
+.desktop {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 16px 20px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+}
+.desktopNaslovBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 300px;
+  flex: none;
+}
+.desktopAdresaBlok {
+  flex: 1;
+  min-width: 0;
+}
+.naslov {
+  font-size: 1rem;
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.tacka {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-kalendar-ponavljajuca-dot);
+}
+.adresaBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: 1rem;
+  min-width: 0;
+}
+.adresaTekst {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.telefon {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+}
+.telefonNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}

@@ -452,6 +452,19 @@ async function main() {
       console.log(JSON.stringify({ placeno: obligacije.length }));
       break;
     }
+    case "get-tax-payments": {
+      // Čitanje za proveru u testu (ispravka 10f-3b, dijalog "Označi kao plaćeno") - vraća paidDate za
+      // svaku stavku datog meseca, da test potvrdi da je UPISAN BAŠ datum iz dijaloga (ne "sada").
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const uplate = await prisma.taxPayment.findMany({
+        where: { businessId: biznis.id, year: argumenti.godina as number, month: argumenti.mesec as number },
+        select: { status: true, paidDate: true },
+      });
+      console.log(JSON.stringify(uplate));
+      break;
+    }
     case "create-tax-decision-sa-kontaktom": {
       // Plaćanje za mesec (Korak 10c-2, e2e/porez-placanje.spec.ts) - isti iznosi kao "create-tax-
       // decision", ali sa računom primaoca/pozivom na broj za SAMO dve od četiri stavke (porez,

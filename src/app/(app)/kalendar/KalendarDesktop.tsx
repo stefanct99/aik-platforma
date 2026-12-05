@@ -324,7 +324,14 @@ function DugmadListaReda({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
         {/* Trajni nalog (10f-2) nema dugme (10f-3) - "drzava" događaj bez svih stavki plaćenih se inače
             uvek prikazuje (sastaviDogadjajeMeseca ga uklanja čim je ceo mesec plaćen), zato ovde NIJE
             potrebna provera "već plaćen mesec" (ne bi se ni stiglo do ovog reda - videti izveštaj). */}
-        {!dogadjaj.automatskoPlacanje && <DugmeOznaciMesecPlacenim mesec={mesecStavke} />}
+        {!dogadjaj.automatskoPlacanje && (
+          <DugmeOznaciMesecPlacenim
+            mesec={mesecStavke}
+            mesecUslugeNaziv={nazivMesecaUsluge(mesecStavke)}
+            iznosPara={dogadjaj.iznosPara ?? 0}
+            prikaz="desktop"
+          />
+        )}
         <Link
           id={`desktop-otvori-drzava-${danKljucVrednost}`}
           href={hrefOtvoriDetalj(mesecStavke, "lista", danKljucVrednost, "drzava")}
@@ -434,7 +441,14 @@ function RedDogadjajaDana({
       <div className={styles.redDanaDugmad}>
         {dogadjaj.tip === "drzava" && (
           <>
-            {!dogadjaj.automatskoPlacanje && <DugmeOznaciMesecPlacenim mesec={mesec} />}
+            {!dogadjaj.automatskoPlacanje && (
+              <DugmeOznaciMesecPlacenim
+                mesec={mesec}
+                mesecUslugeNaziv={nazivMesecaUsluge(mesec)}
+                iznosPara={dogadjaj.iznosPara ?? 0}
+                prikaz="desktop"
+              />
+            )}
             <Link
               id={`desktop-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`}
               href={hrefOtvoriDetalj(mesec, "mesec", danKljucVrednost, dogadjaj.kljuc)}

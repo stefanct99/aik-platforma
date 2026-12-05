@@ -1,59 +1,56 @@
-// "Označi kao plaćeno" (država, Korak 10f-3) - deljeno dugme za svih 5 lokacija (kartica dana desktop,
-// Lista desktop, drawer desktop, donji list telefon, dugme ispod kartice dana telefon - videti izveštaj).
-// Akcija se poziva DIREKTNO (bez dijaloga - zadatak: "bez novog dizajna"), isti obrazac kao
-// DugmePrimeni.tsx (porez/novo-resenje): disable dok traje (zaštita od duplog klika), greška u
-// POSTOJEĆEM stilu (ista klasa/ikonica kao NovoResenjeEkran.module.css ".greska"). Kad je dat
-// "zatvoriHref" (dugme je UNUTAR drawer-a/donjeg lista), uspeh zatvara panel navigacijom (zadatak: "drawer/
-// list se zatvaraju") - bez njega (dugme je u kartici dana/Listi, van panela) uspeh samo osvežava stranicu
-// na mestu (router.refresh, isti princip kao KarticaStavke u PlacanjeMeseca.tsx).
+// "Označi kao plaćeno" (država, Korak 10f-3; dijalog dodat u ispravci 10f-3b) - deljeno dugme za svih 5
+// lokacija (kartica dana desktop, Lista desktop, drawer desktop, donji list telefon, dugme ispod kartice
+// dana telefon - videti izveštaj). Dugme SAMO otvara dijalog (DijalogOznaciMesecPlacenom) - stvarna akcija
+// i greška u postojećem stilu su sad UNUTAR dijaloga (isti obrazac kao OznaciPlacenomDialog.tsx za
+// fakture). Kad je dat "zatvoriHref" (dugme je UNUTAR drawer-a/donjeg lista), SAMA AKCIJA zatvara panel
+// (redirect na serveru, videti napomenu u actions.ts - ispravka bug-a nađenog u ovoj rundi: klijentski
+// router.push u efektu gubi trku sa implicitnim RSC osvežavanjem trenutne rute) - bez zatvoriHref (dugme
+// je u kartici dana/Listi, van panela) uspeh samo osvežava stranicu na mestu (router.refresh, isti princip
+// kao KarticaStavke u PlacanjeMeseca.tsx).
 "use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import type { Varijanta } from "@/components/ui/Button";
-import { IkonaUpozorenje } from "@/components/ui/icons";
-import { oznaciMesecPlacenimAction } from "./actions";
-import styles from "./DugmeOznaciMesecPlacenim.module.css";
+import { DijalogOznaciMesecPlacenom } from "./DijalogOznaciMesecPlacenom";
 
 export function DugmeOznaciMesecPlacenim({
   mesec,
+  mesecUslugeNaziv,
+  iznosPara,
+  prikaz,
   varijanta = "primarno",
   className,
   zatvoriHref,
 }: {
   mesec: string;
+  mesecUslugeNaziv: string;
+  iznosPara: number;
+  /** Bira oblik dijaloga - "desktop" centriran Modal (550/20/36), "telefon" donji list (zadatak, 10f-3b). */
+  prikaz: "desktop" | "telefon";
   varijanta?: Varijanta;
   className?: string;
   zatvoriHref?: string;
 }) {
   const router = useRouter();
-  const [uToku, setUToku] = useState(false);
-  const [greska, setGreska] = useState<string | null>(null);
-
-  async function onClick() {
-    setUToku(true);
-    setGreska(null);
-    const rezultat = await oznaciMesecPlacenimAction(mesec);
-    if (!rezultat.ok) {
-      setGreska(rezultat.razlog);
-      setUToku(false);
-      return;
-    }
-    if (zatvoriHref) router.push(zatvoriHref);
-    else router.refresh();
-  }
+  const [otvoren, setOtvoren] = useState(false);
 
   return (
     <>
-      <Button type="button" varijanta={varijanta} className={className} disabled={uToku} onClick={() => void onClick()}>
-        {uToku ? "Označavam..." : "Označi kao plaćeno"}
+      <Button type="button" varijanta={varijanta} className={className} onClick={() => setOtvoren(true)}>
+        Označi kao plaćeno
       </Button>
-      {greska && (
-        <span className={styles.greska}>
-          <IkonaUpozorenje size={14} />
-          {greska}
-        </span>
+      {otvoren && (
+        <DijalogOznaciMesecPlacenom
+          mesec={mesec}
+          mesecUslugeNaziv={mesecUslugeNaziv}
+          iznosPara={iznosPara}
+          prikaz={prikaz}
+          zatvoriHref={zatvoriHref}
+          onClose={() => setOtvoren(false)}
+          onSacuvano={() => router.refresh()}
+        />
       )}
     </>
   );

@@ -192,6 +192,22 @@ describe("oznaciMesecPlacenim (Korak 10f-3, Kalendar - dugme 'Označi kao plaće
     expect(podaci!.stavke.every((s) => s.placeno)).toBe(true);
   });
 
+  it("upisuje DATUM iz dijaloga (10f-3b), ne 'sada' - podrazumevano 'sada' kad nije dat (10f-3)", async () => {
+    const { korisnik, godina } = await napraviKorisnikaSaFirmomIResenjem("Mesec Plac Firma Datum");
+    const mesec = `${godina}-11`;
+    const datumIzDijaloga = new Date(Date.UTC(godina, 10, 10));
+
+    const rezultat = await oznaciMesecPlacenim(korisnik.id, godina, 11, datumIzDijaloga);
+    expect(rezultat).toEqual({ ok: true });
+
+    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    expect(podaci!.brojPlacenih).toBe(4);
+    const uplate = await prisma.taxPayment.findMany({
+      where: { businessId: (await prisma.business.findFirstOrThrow({ where: { ownerId: korisnik.id } })).id, year: godina, month: 11 },
+    });
+    expect(uplate.every((u) => u.paidDate?.getTime() === datumIzDijaloga.getTime())).toBe(true);
+  });
+
   it("preskače stavku koja je VEĆ plaćena - ne prepisuje joj paidDate/method, ne duplira red", async () => {
     const { korisnik, resenje, godina } = await napraviKorisnikaSaFirmomIResenjem("Mesec Plac Firma 2");
     const porezObligacija = resenje.obligations.find((o) => o.kind === "porez")!;

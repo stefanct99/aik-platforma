@@ -184,6 +184,7 @@ export async function oznaciMesecPlacenim(
   userId: string,
   godina: number,
   mesecBroj: number,
+  datumPlacanja: Date = new Date(),
 ): Promise<RezultatOznake> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Obaveza ne postoji." };
@@ -214,10 +215,10 @@ export async function oznaciMesecPlacenim(
           year: godina,
           month: mesecBroj,
           status: "placeno",
-          paidDate: new Date(),
+          paidDate: datumPlacanja,
           method: "rucno",
         },
-        update: { status: "placeno", paidDate: new Date(), method: "rucno" },
+        update: { status: "placeno", paidDate: datumPlacanja, method: "rucno" },
       }),
     ),
   );

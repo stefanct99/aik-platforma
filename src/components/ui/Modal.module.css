@@ -23,6 +23,11 @@
   gap: var(--space-5);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
+  /* Ispravka 10f-3b (runda 4): fokus ovde ide PROGRAMSKI (karticaRef.current.focus() u Modal.tsx, radi
+     zamke/povratka fokusa), ne tasterom - obrisni prsten browsera na ovom kontejneru je zato nepotreban
+     šum. Dugmad/linkovi/polja UNUTRA zadržavaju svoj :focus-visible prsten (ovo pravilo ih ne dotiče,
+     cilja samo .kartica). Isti princip kao PanelDetalja.module.css ".drawer"/".sheet" (koji ovo već imaju). */
+  outline: none;
 }
 
 .naslov {

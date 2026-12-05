@@ -1,7 +1,7 @@
 // Kalendar (Korak 10f-2, Kl2/Kl4/Kl5 i telefon PhKl2/PhKl4/PhKl5) - izbor dana, drawer/list detalja
 // poreza i fakture. Isti obrazac kao e2e/kalendar.spec.ts (10f-1): "danas" je STVARNO danas, datumi se
 // računaju iz pravih čistih funkcija (rokPoreza/rokFakture), ne nagađaju se.
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
 import { rokPoreza } from "../src/lib/porez-rokovi";
 import { rokFakture } from "../src/lib/invoice-status";
@@ -28,6 +28,15 @@ function isoDanasPlus(dani: number): string {
 
 function ociscenaBaza() {
   e2eDb("kalendar-cisti");
+}
+
+// Korak 10f-3b: dugme sad SAMO otvara dijalog potvrde (isti helper kao kalendar-placanje.spec.ts, svaki
+// fajl svoju kopiju - ustaljeno u ovom projektu, videti ostale lokalne helpere u ovom fajlu).
+async function potvrdiPlacanjeUDijalogu(page: Page) {
+  const dijalog = page.getByRole("dialog", { name: "Označi kao plaćeno" });
+  await expect(dijalog).toBeVisible();
+  await dijalog.getByRole("button", { name: "Označi kao plaćeno" }).click();
+  await expect(dijalog).toHaveCount(0);
 }
 
 test.beforeAll(() => ociscenaBaza());
@@ -338,9 +347,10 @@ test.describe("povezivanje dugmadi u Listi (Kl3, ispravka) - ista akcija kao u k
     await expect(page).toHaveURL(/\/fakture\//);
   });
 
-  // Korak 10f-3: dugme je sad PRAVA radnja (plaća CEO mesec) - test detaljno u
-  // e2e/kalendar-placanje.spec.ts, ovde samo potvrda da red iz Liste nestaje nakon klika (isto obrazloženje
-  // za .first()/brojanje kao "Detalji" iznad - 60-dnevni prozor Liste može imati 2 drzava kandidata).
+  // Korak 10f-3: dugme je sad PRAVA radnja (plaća CEO mesec), ispravka 10f-3b dodala je MEĐUKORAK
+  // (dijalog potvrde) - test detaljno u e2e/kalendar-placanje.spec.ts, ovde samo potvrda da red iz Liste
+  // nestaje nakon potvrde u dijalogu (isto obrazloženje za .first()/brojanje kao "Detalji" iznad -
+  // 60-dnevni prozor Liste može imati 2 drzava kandidata).
   test("'Označi kao plaćeno' (država, Korak 10f-3) - plaća ceo mesec, taj red nestaje iz Liste", async ({ page }) => {
     await page.goto("/kalendar?pogled=lista");
     const desktop = page.getByTestId("kalendar-desktop");
@@ -349,6 +359,7 @@ test.describe("povezivanje dugmadi u Listi (Kl3, ispravka) - ista akcija kao u k
     expect(brojPre).toBeGreaterThan(0);
 
     await dugmad.first().click();
+    await potvrdiPlacanjeUDijalogu(page);
     // Nema drawer-a ovde (dugme je u redu Liste, ne u panelu) - URL ostaje na Listi, ništa se ne otvara.
     await expect(page).toHaveURL(/pogled=lista/);
     await expect(page).not.toHaveURL(/detalj=/);

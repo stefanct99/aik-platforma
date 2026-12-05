@@ -354,7 +354,13 @@ function KarticaIzabranogDana({
       </div>
       {/* Trajni nalog (10f-2) nema dugme (10f-3) - isto obrazloženje kao KalendarDesktop.tsx. */}
       {drzavaDogadjaj && !drzavaDogadjaj.automatskoPlacanje && (
-        <DugmeOznaciMesecPlacenim mesec={mesec} className={styles.dugmePunaSirinaDana} />
+        <DugmeOznaciMesecPlacenim
+          mesec={mesec}
+          mesecUslugeNaziv={nazivMesecaUsluge(mesec)}
+          iznosPara={drzavaDogadjaj.iznosPara ?? 0}
+          prikaz="telefon"
+          className={styles.dugmePunaSirinaDana}
+        />
       )}
     </>
   );

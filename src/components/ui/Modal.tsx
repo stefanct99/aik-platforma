@@ -21,12 +21,18 @@ export function Modal({
   children,
   onClose,
   sirina,
+  radijus,
+  padding,
 }: {
   naslov: string;
   children: ReactNode;
   onClose?: () => void;
   /** Širina kartice u px (podrazumevano 440, iz CSS-a) - npr. Korak 8d-6, dijalog "Raspored" (840px, Fak24). */
   sirina?: number;
+  /** Zaobljenje u px (podrazumevano 16, iz CSS-a) - npr. Korak 10f-3b, dijalog "Označi kao plaćeno" (20px). */
+  radijus?: number;
+  /** Unutrašnja margina u px (podrazumevano 28, iz CSS-a) - isti slučaj kao radijus iznad. */
+  padding?: number;
 }) {
   const naslovId = useId();
   const karticaRef = useRef<HTMLDivElement>(null);
@@ -69,7 +75,11 @@ export function Modal({
       <div
         ref={karticaRef}
         className={styles.kartica}
-        style={sirina ? { maxWidth: sirina } : undefined}
+        style={{
+          ...(sirina ? { maxWidth: sirina } : undefined),
+          ...(radijus ? { borderRadius: radijus } : undefined),
+          ...(padding ? { padding } : undefined),
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby={naslovId}

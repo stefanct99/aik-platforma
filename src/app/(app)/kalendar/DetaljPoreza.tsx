@@ -167,7 +167,14 @@ export function DetaljPoreza({
           ))
         )}
         {vrsta === "sheet" && prikaziDugme && (
-          <DugmeOznaciMesecPlacenim mesec={mesec} className={styles.dugmePunaSirina} zatvoriHref={zatvoriHref} />
+          <DugmeOznaciMesecPlacenim
+            mesec={mesec}
+            mesecUslugeNaziv={detalj.mesecUslugeNaziv}
+            iznosPara={detalj.ukupnoPara}
+            prikaz="telefon"
+            className={styles.dugmePunaSirina}
+            zatvoriHref={zatvoriHref}
+          />
         )}
       </div>
       {vrsta === "drawer" && (
@@ -175,7 +182,15 @@ export function DetaljPoreza({
           <Link href={zatvoriHref} className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}>
             Zatvori
           </Link>
-          {prikaziDugme && <DugmeOznaciMesecPlacenim mesec={mesec} zatvoriHref={zatvoriHref} />}
+          {prikaziDugme && (
+            <DugmeOznaciMesecPlacenim
+              mesec={mesec}
+              mesecUslugeNaziv={detalj.mesecUslugeNaziv}
+              iznosPara={detalj.ukupnoPara}
+              prikaz="desktop"
+              zatvoriHref={zatvoriHref}
+            />
+          )}
         </div>
       )}
     </>

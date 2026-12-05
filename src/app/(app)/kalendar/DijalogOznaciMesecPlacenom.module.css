@@ -1,0 +1,93 @@
+/* Sadržaj deljen između desktop Modal-a i telefon donjeg lista (DijalogOznaciMesecPlacenom.tsx). */
+.forma {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.tekst {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+
+/* Ispravka 10f-3b (runda 2, frejm Kl6/PhKl6): labele su ovde 400, ne podrazumevanih 600 iz
+   Polje.module.css (".polje label") - odstupanje OD dizajn-sistema (Input preview.html ima 600) samo za
+   OVAJ dijalog, po frejmu. Dupliran selektor radi specifičnosti (pouzdano pobeđuje ".polje label" bez
+   obzira na redosled CSS modula u bandlu, bez !important). */
+.forma.forma label {
+  font-weight: 400;
+}
+
+.dugmad {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Isto obrazloženje kao iznad - dugmad su ovde 500, ne podrazumevanih 600 iz Button.module.css (".dugme"),
+   po frejmu. */
+.dugmad.dugmad button {
+  font-weight: 500;
+}
+
+.dugmePunaSirina {
+  width: 100%;
+  height: 48px;
+}
+
+/* "Plaćeni iznos" (runda 2) - samo za čitanje, .unos:disabled (Polje.module.css) već daje boju/pozadinu
+   (POSTOJEĆI stil, isti kao PodsetnikDialog.tsx), nedostaje mu samo cursor. */
+.poljeReadonly input {
+  cursor: not-allowed;
+}
+
+/* Donji list (telefon) - isti recept kao PanelDetalja.module.css ".senka"/".sheet"/".rucka" (CSS modul
+   lokalno skopiran, nije deljen - isti princip kao Modal.tsx naspram PanelDetalja.tsx), z-index 100 isti
+   kao Modal.tsx da ispravno prekrije i Kl4/PhKl4 drawer/list (z-index 60) kad se otvori iznad njih. */
+.senka {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 42, 34, 0.62);
+  display: flex;
+  align-items: flex-end;
+}
+
+.list {
+  width: 100%;
+  box-sizing: border-box;
+  max-height: 85vh;
+  padding: 24px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-radius: 20px 20px 0 0;
+  box-shadow: var(--shadow-overlay);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  overflow-y: auto;
+  /* Ispravka 10f-3b (runda 4): fokus ovde ide PROGRAMSKI (listRef.current.focus() gore, radi zamke/
+     povratka fokusa), ne tasterom - obrisni prsten browsera na ovom kontejneru je zato nepotreban šum.
+     Dugmad unutra (Označi kao plaćeno/Odustani) zadržavaju svoj :focus-visible prsten (ovo pravilo ih ne
+     dotiče, cilja samo .list). Isti princip kao PanelDetalja.module.css ".drawer"/".sheet". */
+  outline: none;
+}
+
+.rucka {
+  align-self: center;
+  flex: none;
+  width: 40px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-border-input);
+}
+
+.naslovList {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}

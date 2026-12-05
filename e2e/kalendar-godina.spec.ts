@@ -157,10 +157,13 @@ test.describe("telefon", () => {
     await page.setViewportSize({ width: 365, height: 1200 });
     await page.goto(`/kalendar?godina=${GODINA}&pogled=godina`);
     const telefon = page.getByTestId("kalendar-telefon");
+    // Mreža meseci (BEZ legende ispod - "mrezaGodine", Korak 10f-6: legenda od tog koraka sadrži
+    // sopstvenu stavku "Moj događaj", pa bi provera na celom "telefon" kontejneru lažno pukla na nju).
+    const mreza = telefon.locator('[class*="mrezaGodine"]');
     await expect(telefon.getByRole("link", { name: "Jan" })).toBeVisible();
     await expect(telefon.getByRole("link", { name: "Dec" })).toBeVisible();
-    await expect(telefon.getByText("sad")).toHaveCount(0);
-    await expect(telefon.getByText(/događaj/)).toHaveCount(0);
+    await expect(mreza.getByText("sad")).toHaveCount(0);
+    await expect(mreza.getByText(/događaj/)).toHaveCount(0);
 
     await telefon.getByRole("link", { name: "Maj" }).click();
     await expect(page).toHaveURL(new RegExp(`mesec=${GODINA}-05`));

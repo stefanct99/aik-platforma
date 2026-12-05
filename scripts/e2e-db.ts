@@ -771,7 +771,37 @@ async function main() {
       await prisma.invoice.deleteMany({ where: { businessId: biznis.id } });
       await prisma.recurringInvoice.deleteMany({ where: { businessId: biznis.id } });
       await prisma.taxDecision.deleteMany({ where: { businessId: biznis.id } });
+      // Korak 10f-6: CalendarEvent.businessId ima onDelete:Cascade OD Business, ali "kalendar-cisti" ne
+      // briše Business sam (red se reuse-uje između testova) - kaskada se zato NE pokreće, isti razlog kao
+      // Income/Notification/Invoice/RecurringInvoice/TaxDecision iznad, koji iz istog razloga imaju
+      // sopstveno explicit brisanje.
+      await prisma.calendarEvent.deleteMany({ where: { businessId: biznis.id } });
       console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "create-calendar-event": {
+      // Korak 10f-6 (Playwright fixture) - pravi "Moj događaj" DIREKTNO (ne preko UI-a), isti princip kao
+      // ostale "create-*" komande. "datum" je "YYYY-MM-DD" (isti oblik kao danKljuc), čuva se kao
+      // kalendarski dan (UTC ponoć, @db.Date).
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const [g, m, d] = (argumenti.datum as string).split("-").map(Number);
+      const dogadjaj = await prisma.calendarEvent.create({
+        data: {
+          businessId: biznis.id,
+          naslov: argumenti.naslov as string,
+          datum: new Date(Date.UTC(g, m - 1, d)),
+          napomena: (argumenti.napomena as string | undefined) ?? null,
+        },
+      });
+      console.log(JSON.stringify({ id: dogadjaj.id }));
+      break;
+    }
+    case "get-calendar-events": {
+      // Korak 10f-6 (Playwright fixture) - čita sve "Moj događaj" redove firme, da test provери
+      // broj/sadržaj bez da gaña preko UI-a.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const dogadjaji = await prisma.calendarEvent.findMany({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify(dogadjaji));
       break;
     }
     case "get-e2e-firma-inbound": {

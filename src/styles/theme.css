@@ -125,6 +125,12 @@
   --color-kalendar-ponavljajuca-text: var(--color-icon-chip-ink);
   --color-kalendar-ponavljajuca-dot: #6bb21e;
 
+  /* "Moj događaj" (Korak 10f-6) - plava, nova nijansa (nije deljena sa postojećim tokenima, zadatak daje
+     tačne heksove za tačku/tekst i rgba za pilulu u ćeliji). */
+  --color-kalendar-moj-bg: rgba(47, 111, 168, 0.12);
+  --color-kalendar-moj-text: #2f6fa8;
+  --color-kalendar-moj-dot: #2f6fa8;
+
   /* Segment Mesec/Lista/Godina (ispravka 10f-1) - traka #EDEAE6, aktivni segment je BELA pozadina (ne
      tamna/lime kao postojeći --color-pill-*, koji je rezervisan za druge prekidače u aplikaciji) -
      zato sopstveni tokeni, ne deljeni sa --color-pill-track. Ista pozadina se koristi i za krug ikone
@@ -231,6 +237,10 @@
   --color-kalendar-ponavljajuca-text: var(--color-icon-chip-ink);
   --color-kalendar-ponavljajuca-dot: #6bb21e;
 
+  --color-kalendar-moj-bg: rgba(111, 168, 220, 0.18);
+  --color-kalendar-moj-text: #6fa8dc;
+  --color-kalendar-moj-dot: #6fa8dc;
+
   --color-kalendar-segment-bg: #262c28;
 
   --color-kalendar-kasni-kartica-bg: var(--color-invoice-late-bg);
@@ -325,6 +335,10 @@
     --color-kalendar-ponavljajuca-bg: var(--color-icon-chip-bg);
     --color-kalendar-ponavljajuca-text: var(--color-icon-chip-ink);
     --color-kalendar-ponavljajuca-dot: #6bb21e;
+
+    --color-kalendar-moj-bg: rgba(111, 168, 220, 0.18);
+    --color-kalendar-moj-text: #6fa8dc;
+    --color-kalendar-moj-dot: #6fa8dc;
 
     --color-kalendar-segment-bg: #262c28;
 

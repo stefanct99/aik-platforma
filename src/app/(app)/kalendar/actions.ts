@@ -9,8 +9,11 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { oznaciMesecPlacenim } from "@/lib/porez-placanje-db";
+import { kreirajMojDogadjaj, izmeniMojDogadjaj, obrisiMojDogadjaj } from "@/lib/kalendar-db";
 import { sacuvajPodsetnikeKalendara, type PodsetniciKalendara } from "@/lib/notification-settings";
 import { parseDatumSrpski, pocetakDanaUtc } from "@/lib/datum";
+import { danKljuc, validirajNaslovDogadjaja, validirajNapomenuDogadjaja } from "@/lib/kalendar";
+import type { Pogled, ListaFilter } from "./KalendarEkran";
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -93,4 +96,107 @@ export async function sacuvajPodsetnikeAction(vrednosti: PodsetniciKalendara): P
   revalidatePath("/kalendar");
   revalidatePath("/podesavanja/obavestenja");
   return { ok: true };
+}
+
+// "Moj događaj" (Korak 10f-6, zadatak B/C) - panel Dodaj/Izmeni događaj (isti obrazac kao Podsetnici:
+// PanelDetalja + URL), ali koristi useActionState + <form action> + redirect() OVDE (ne klijentski
+// router.push u useEffect-u) - ISTI razlog kao oznaciMesecPlacenimAction iznad (bug iz 10f-3b): datum
+// događaja se MOŽE promeniti pri izmeni, pa redirekcija mora da se računa OVDE, posle snimanja, iz
+// SAČUVANOG datuma - ne iz nekog unapred poznatog zatvoriHref kao kod oznaciMesecPlacenimAction (tamo se
+// mesec ne menja).
+export type DogadjajFormStanje = { greska: string | null };
+
+// Cilj redirekcije posle snimanja (zadatak: "panel se zatvara... na isti pogled i mesec, a kalendar
+// prikazuje izabrani dan događaja") - "isti pogled" se ovde čita kao "isti REŽIM prikaza" (mesec/lista),
+// "mesec" kao "mesec KOJI SADRŽI sačuvan događaj" (ne nužno mesec koji je bio otvoren PRE izmene datuma -
+// zadatak inače ne bi imao smisla za događaj čiji se datum promeni). Odluka (nije izričito navedeno u
+// zadatku): otvaranje iz pogleda "godina" (SAMO dugme u zaglavlju - prazno stanje meseca se ne prikazuje
+// u Godini) se posle snimanja prebacuje na "mesec" (Godina nema "izabran dan" prikaz na koji bi se mogla
+// vratiti), prijavljeno u izveštaju.
+function hrefPoslePromeneDogadjaja(datum: Date, pogled: Pogled, filter: ListaFilter): string {
+  const stvarniPogled = pogled === "godina" ? "mesec" : pogled;
+  const mesec = `${datum.getFullYear()}-${String(datum.getMonth() + 1).padStart(2, "0")}`;
+  const dodatno = stvarniPogled === "lista" ? `&filter=${filter}` : "";
+  return `/kalendar?mesec=${mesec}&pogled=${stvarniPogled}${dodatno}&dan=${danKljuc(datum)}`;
+}
+
+function procitajPodatkeDogadjaja(formData: FormData): { greska: string | null; naslov?: string; datum?: Date; napomena?: string | null } {
+  const naslov = String(formData.get("naslov") || "");
+  const greskaNaslov = validirajNaslovDogadjaja(naslov);
+  if (greskaNaslov) return { greska: greskaNaslov };
+
+  const datum = parseDatumSrpski(String(formData.get("datum") || ""));
+  if (!datum) return { greska: "Unesi ispravan datum u formatu dd.mm.gggg." };
+
+  const napomena = String(formData.get("napomena") || "");
+  const greskaNapomena = validirajNapomenuDogadjaja(napomena);
+  if (greskaNapomena) return { greska: greskaNapomena };
+
+  return { greska: null, naslov: naslov.trim(), datum, napomena: napomena.trim() || null };
+}
+
+export async function kreirajDogadjajAction(
+  pogled: Pogled,
+  filter: ListaFilter,
+  _prethodnoStanje: DogadjajFormStanje,
+  formData: FormData,
+): Promise<DogadjajFormStanje> {
+  const korisnik = await trenutniKorisnik();
+  const podaci = procitajPodatkeDogadjaja(formData);
+  if (podaci.greska) return { greska: podaci.greska };
+
+  const rezultat = await kreirajMojDogadjaj(korisnik.id, {
+    naslov: podaci.naslov!,
+    datum: podaci.datum!,
+    napomena: podaci.napomena ?? null,
+  });
+  if (!rezultat.ok) return { greska: rezultat.razlog };
+
+  revalidatePath("/kalendar");
+  redirect(hrefPoslePromeneDogadjaja(rezultat.datum, pogled, filter));
+}
+
+export async function izmeniDogadjajAction(
+  id: string,
+  pogled: Pogled,
+  filter: ListaFilter,
+  _prethodnoStanje: DogadjajFormStanje,
+  formData: FormData,
+): Promise<DogadjajFormStanje> {
+  const korisnik = await trenutniKorisnik();
+  const podaci = procitajPodatkeDogadjaja(formData);
+  if (podaci.greska) return { greska: podaci.greska };
+
+  const rezultat = await izmeniMojDogadjaj(korisnik.id, id, {
+    naslov: podaci.naslov!,
+    datum: podaci.datum!,
+    napomena: podaci.napomena ?? null,
+  });
+  if (!rezultat.ok) return { greska: rezultat.razlog };
+
+  revalidatePath("/kalendar");
+  redirect(hrefPoslePromeneDogadjaja(rezultat.datum, pogled, filter));
+}
+
+// "Obriši događaj" (zadatak D) - DVA režima, isti princip kao oznaciMesecPlacenimAction: standalone dugme
+// (kartica izabranog dana/Lista, van panela) nema zatvoriHref - ostaje na istom mesecu, ne navigira;
+// link UNUTAR panela za izmenu (telefon, "Obriši događaj") MORA da zatvori panel server-side redirektom
+// (isti razlog kao gore - panel je vezan za URL, ne za lokalno stanje).
+export type ObrisiDogadjajStanje = { greska: string | null; obrisano: boolean };
+
+export async function obrisiDogadjajAction(
+  id: string,
+  zatvoriHref: string | undefined,
+  // useActionState pozicioni oblik (state, formData) - "formData" se ne koristi (forma nema polja, samo
+  // dugme "Obriši").
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  _prethodnoStanje: ObrisiDogadjajStanje,
+): Promise<ObrisiDogadjajStanje> {
+  const korisnik = await trenutniKorisnik();
+  const rezultat = await obrisiMojDogadjaj(korisnik.id, id);
+  if (!rezultat.ok) return { greska: rezultat.razlog, obrisano: false };
+
+  revalidatePath("/kalendar");
+  if (zatvoriHref) redirect(zatvoriHref);
+  return { greska: null, obrisano: true };
 }

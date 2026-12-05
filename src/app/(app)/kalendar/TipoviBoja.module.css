@@ -40,3 +40,14 @@
 .dotPonavljajuca {
   background: var(--color-kalendar-ponavljajuca-dot);
 }
+
+/* "Moj događaj" (Korak 10f-6). */
+.bgMoj {
+  background: var(--color-kalendar-moj-bg);
+}
+.textMoj {
+  color: var(--color-kalendar-moj-text);
+}
+.dotMoj {
+  background: var(--color-kalendar-moj-dot);
+}

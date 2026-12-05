@@ -18,6 +18,9 @@ import {
   mesecIndeksZaPrelazIzGodine,
   jeTekuciMesecUGodini,
   nazivIGodinaMeseca,
+  validirajNaslovDogadjaja,
+  validirajNapomenuDogadjaja,
+  SVI_TIPOVI,
   type KalendarDogadjaj,
 } from "./kalendar";
 
@@ -441,5 +444,108 @@ describe("jeTekuciMesecUGodini (Korak 10f-5, okvir/'sad' u kartici meseca)", () 
   it("drugi mesec iste godine, ili isti mesecIndeks druge godine -> false", () => {
     expect(jeTekuciMesecUGodini(2026, 9, danas)).toBe(false);
     expect(jeTekuciMesecUGodini(2025, 10, danas)).toBe(false);
+  });
+});
+
+describe("sastaviDogadjajeMeseca - 'moj' (Korak 10f-6, ručni događaj)", () => {
+  it("pravi 'moj' događaj sa tačnim kljuc/celijaTekst/tipLabela/mobilniPodnaslov, bez iznosa", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({
+      drzava: null,
+      fakture: [],
+      ponavljajuce: [],
+      mojiDogadjaji: [{ id: "abc123", naslov: "Sastanak sa knjigovođom", datum: dan(2026, 11, 20) }],
+    });
+    expect(dogadjaji).toHaveLength(1);
+    expect(dogadjaji[0]).toMatchObject({
+      tip: "moj",
+      kljuc: "moj-abc123",
+      celijaTekst: "Sastanak sa knjigovođom",
+      naslov: "Sastanak sa knjigovođom",
+      brojFakture: null,
+      tipLabela: "Moj događaj",
+      mobilniNaslov: "Sastanak sa knjigovođom",
+      mobilniPodnaslov: "Moj događaj",
+      iznosPara: null,
+      billingEmail: null,
+      jezik: null,
+      automatskoPlacanje: null,
+    });
+  });
+
+  it("izostavljen mojiDogadjaji (undefined) ne baca grešku, ne pravi događaje", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({ drzava: null, fakture: [], ponavljajuce: [] });
+    expect(dogadjaji).toHaveLength(0);
+  });
+
+  it("više 'moj' događaja se sortira hronološki zajedno sa ostalim tipovima", () => {
+    const dogadjaji = sastaviDogadjajeMeseca({
+      drzava: null,
+      fakture: [],
+      ponavljajuce: [],
+      mojiDogadjaji: [
+        { id: "2", naslov: "Drugi", datum: dan(2026, 11, 20) },
+        { id: "1", naslov: "Prvi", datum: dan(2026, 11, 5) },
+      ],
+    });
+    expect(dogadjaji.map((d) => d.naslov)).toEqual(["Prvi", "Drugi"]);
+  });
+});
+
+describe("tipoviUDanu/tipoviUDogadjajima/SVI_TIPOVI - 'moj' je deo generičke liste tipova (Korak 10f-6)", () => {
+  it("SVI_TIPOVI sadrži 'moj' na kraju (legenda/Godina ga automatski dobijaju)", () => {
+    expect(SVI_TIPOVI).toContain("moj");
+    expect(SVI_TIPOVI.at(-1)).toBe("moj");
+  });
+
+  it("tipoviUDanu uključuje 'moj' kad postoji događaj tog dana", () => {
+    const datum = dan(2026, 11, 20);
+    const dogadjaji: KalendarDogadjaj[] = [osnovniDogadjaj({ tip: "moj", datum, kljuc: "moj-1" })];
+    expect(tipoviUDanu(dogadjaji, datum)).toEqual(["moj"]);
+  });
+
+  it("tipoviUDogadjajima uključuje 'moj' (kartica meseca u pogledu Godina)", () => {
+    const dogadjaji: KalendarDogadjaj[] = [osnovniDogadjaj({ tip: "moj", datum: dan(2026, 11, 20), kljuc: "moj-1" })];
+    expect(tipoviUDogadjajima(dogadjaji)).toEqual(["moj"]);
+  });
+});
+
+describe("razvrstajZaListu - 'moj' se grupiše po danu kao i ostali tipovi bez 'kasni' statusa", () => {
+  it("'moj' događaj ide u grupu svog dana, ne u 'Kasni'", () => {
+    const danas = dan(2026, 11, 15);
+    const dogadjaji: KalendarDogadjaj[] = [
+      osnovniDogadjaj({ tip: "moj", datum: dan(2026, 11, 16), kljuc: "moj-1" }),
+    ];
+    const grupe = razvrstajZaListu(dogadjaji, danas);
+    expect(grupe).toHaveLength(1);
+    expect(grupe[0].naslov).not.toBe("Kasni");
+    expect(grupe[0].stavke[0].tip).toBe("moj");
+  });
+});
+
+describe("validirajNaslovDogadjaja (Korak 10f-6, zadatak B)", () => {
+  it("prazan ili samo razmaci -> greška 'obavezan'", () => {
+    expect(validirajNaslovDogadjaja("")).toBe("Naslov je obavezan.");
+    expect(validirajNaslovDogadjaja("   ")).toBe("Naslov je obavezan.");
+  });
+
+  it("1 znak (posle trim-a) -> ispravno (donja granica)", () => {
+    expect(validirajNaslovDogadjaja("A")).toBeNull();
+    expect(validirajNaslovDogadjaja("  A  ")).toBeNull();
+  });
+
+  it("tačno 80 znakova -> ispravno, 81 -> greška (gornja granica)", () => {
+    expect(validirajNaslovDogadjaja("a".repeat(80))).toBeNull();
+    expect(validirajNaslovDogadjaja("a".repeat(81))).toBe("Naslov može imati najviše 80 znakova.");
+  });
+});
+
+describe("validirajNapomenuDogadjaja (Korak 10f-6, zadatak B)", () => {
+  it("prazna napomena -> ispravno (neobavezno polje)", () => {
+    expect(validirajNapomenuDogadjaja("")).toBeNull();
+  });
+
+  it("tačno 500 znakova -> ispravno, 501 -> greška (gornja granica)", () => {
+    expect(validirajNapomenuDogadjaja("a".repeat(500))).toBeNull();
+    expect(validirajNapomenuDogadjaja("a".repeat(501))).toBe("Napomena može imati najviše 500 znakova.");
   });
 });

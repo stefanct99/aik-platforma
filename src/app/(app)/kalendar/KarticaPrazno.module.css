@@ -45,5 +45,9 @@
   color: var(--btn-primary-text);
   border: 0;
   font-size: 0.875rem;
+  font-weight: 400;
   white-space: nowrap;
+  /* Korak 10f-6, ispravka: isti bag kao .dugmePrimarno u KalendarDesktop.module.css - dugme je <Link>,
+     ne <button>, pa nasleđuje podvlačenje. */
+  text-decoration: none;
 }

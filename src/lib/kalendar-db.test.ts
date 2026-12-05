@@ -11,6 +11,10 @@ import {
   ucitajListuDogadjaja,
   ucitajDetaljDrzave,
   ucitajDetaljFakture,
+  ucitajDetaljMog,
+  kreirajMojDogadjaj,
+  izmeniMojDogadjaj,
+  obrisiMojDogadjaj,
 } from "./kalendar-db";
 
 const napravljeniKorisnici: string[] = [];
@@ -523,5 +527,115 @@ describe("izolacija po firmi", () => {
 
     const brojKodB = await prisma.taxDecision.count({ where: { businessId: biznisB.id } });
     expect(brojKodB).toBe(0);
+  });
+});
+
+describe("'Moj događaj' (Korak 10f-6) - prikaz u Mesecu/Listi", () => {
+  it("ucitajPodatkeMeseca uključuje 'moj' događaj iz CalendarEvent, bez iznosa", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Moj Dogadjaj Mesec");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    await kreirajMojDogadjaj(korisnik.id, { naslov: "Sastanak", datum: new Date(Date.UTC(TEST_GODINA, 10, 20)), napomena: null });
+
+    const podaci = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
+    const moj = podaci!.dogadjajiMeseca.find((d) => d.tip === "moj");
+    expect(moj).toBeTruthy();
+    expect(moj!.naslov).toBe("Sastanak");
+    expect(moj!.iznosPara).toBeNull();
+    expect(moj!.datum.getDate()).toBe(20);
+  });
+
+  it("ucitajListuDogadjaja uključuje 'moj' događaj u narednih 60 dana, ne one van prozora", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Moj Dogadjaj Lista");
+    const danas = new Date(TEST_GODINA, 10, 15);
+    await kreirajMojDogadjaj(korisnik.id, { naslov: "U prozoru", datum: new Date(Date.UTC(TEST_GODINA, 10, 20)), napomena: null });
+    await kreirajMojDogadjaj(korisnik.id, { naslov: "Van prozora", datum: new Date(Date.UTC(TEST_GODINA + 1, 5, 1)), napomena: null });
+
+    const lista = await ucitajListuDogadjaja(korisnik.id, danas);
+    const naslovi = lista!.filter((d) => d.tip === "moj").map((d) => d.naslov);
+    expect(naslovi).toContain("U prozoru");
+    expect(naslovi).not.toContain("Van prozora");
+  });
+});
+
+describe("kreirajMojDogadjaj/izmeniMojDogadjaj/obrisiMojDogadjaj/ucitajDetaljMog (Korak 10f-6, zadatak B)", () => {
+  it("kreiranje pa učitavanje detalja vraća tačne podatke (naslov/datum/napomena)", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Moj CRUD Kreiranje");
+    const rezultat = await kreirajMojDogadjaj(korisnik.id, {
+      naslov: "Sastanak sa knjigovođom",
+      datum: new Date(Date.UTC(TEST_GODINA, 10, 20)),
+      napomena: "Poneti dokumentaciju",
+    });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+
+    const detalj = await ucitajDetaljMog(korisnik.id, rezultat.id);
+    expect(detalj).toMatchObject({ naslov: "Sastanak sa knjigovođom", napomena: "Poneti dokumentaciju" });
+  });
+
+  it("izmena menja naslov/datum/napomenu postojećeg događaja", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Moj CRUD Izmena");
+    const kreiran = await kreirajMojDogadjaj(korisnik.id, {
+      naslov: "Staro",
+      datum: new Date(Date.UTC(TEST_GODINA, 10, 5)),
+      napomena: null,
+    });
+    expect(kreiran.ok).toBe(true);
+    if (!kreiran.ok) return;
+
+    const izmenjen = await izmeniMojDogadjaj(korisnik.id, kreiran.id, {
+      naslov: "Novo",
+      datum: new Date(Date.UTC(TEST_GODINA, 11, 1)),
+      napomena: "Dodata napomena",
+    });
+    expect(izmenjen.ok).toBe(true);
+
+    const detalj = await ucitajDetaljMog(korisnik.id, kreiran.id);
+    expect(detalj).toMatchObject({ naslov: "Novo", napomena: "Dodata napomena" });
+    // UTC getter, ne lokalni (ucitajDetaljMog vraća sirovu UTC-ponoćnu vrednost, isto kao formatDatum -
+    // videti komentar uz DetaljMog u kalendar-db.ts).
+    expect(detalj!.datum.getUTCMonth()).toBe(11);
+  });
+
+  it("brisanje uklanja događaj - naknadno učitavanje detalja vraća null", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Moj CRUD Brisanje");
+    const kreiran = await kreirajMojDogadjaj(korisnik.id, {
+      naslov: "Za brisanje",
+      datum: new Date(Date.UTC(TEST_GODINA, 10, 5)),
+      napomena: null,
+    });
+    expect(kreiran.ok).toBe(true);
+    if (!kreiran.ok) return;
+
+    const obrisan = await obrisiMojDogadjaj(korisnik.id, kreiran.id);
+    expect(obrisan.ok).toBe(true);
+    expect(await ucitajDetaljMog(korisnik.id, kreiran.id)).toBeNull();
+  });
+
+  it("zaštita vlasništva: tuđ korisnik ne može da učita/izmeni/obriše događaj druge firme", async () => {
+    const { korisnik: vlasnik } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Moj Zastita Vlasnik");
+    const { korisnik: tudinac } = await napraviKorisnikaSaFirmomIKlijentom("Kalendar Moj Zastita Tudinac");
+    const kreiran = await kreirajMojDogadjaj(vlasnik.id, {
+      naslov: "Tuđi događaj",
+      datum: new Date(Date.UTC(TEST_GODINA, 10, 5)),
+      napomena: null,
+    });
+    expect(kreiran.ok).toBe(true);
+    if (!kreiran.ok) return;
+
+    expect(await ucitajDetaljMog(tudinac.id, kreiran.id)).toBeNull();
+
+    const izmena = await izmeniMojDogadjaj(tudinac.id, kreiran.id, {
+      naslov: "Preuzeto",
+      datum: new Date(Date.UTC(TEST_GODINA, 10, 6)),
+      napomena: null,
+    });
+    expect(izmena.ok).toBe(false);
+
+    const brisanje = await obrisiMojDogadjaj(tudinac.id, kreiran.id);
+    expect(brisanje.ok).toBe(false);
+
+    // Događaj je i dalje tamo, neizmenjen, za pravog vlasnika.
+    const detalj = await ucitajDetaljMog(vlasnik.id, kreiran.id);
+    expect(detalj!.naslov).toBe("Tuđi događaj");
   });
 });

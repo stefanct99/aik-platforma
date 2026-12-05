@@ -3,7 +3,7 @@
 // obeleženu mrežu sa tekstom događaja, telefon samo brojeve i tačke; desktop Lista je JEDNA kartica sa
 // čipovima/dugmadima, telefon su ODVOJENE kartice bez čipova/dugmadi) - isti princip kao
 // Zvonce.tsx (panel/sheet), samo ovde cela stranica ima dva bloka, ne samo jedan panel.
-import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture } from "@/lib/kalendar-db";
+import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture, DetaljMog } from "@/lib/kalendar-db";
 import type { KalendarDogadjaj, ListaFilter } from "@/lib/kalendar";
 import { KalendarDesktop } from "./KalendarDesktop";
 import { KalendarTelefon } from "./KalendarTelefon";
@@ -29,6 +29,8 @@ export function KalendarEkran({
   izabraniDan,
   detaljDrzave,
   detaljFakture,
+  detaljMog,
+  noviDogadjajOtvoren,
   podsetnici,
 }: {
   podaci: PodaciMeseca;
@@ -41,6 +43,8 @@ export function KalendarEkran({
   izabraniDan: Date | null;
   detaljDrzave: DetaljDrzave | null;
   detaljFakture: DetaljFakture | null;
+  detaljMog: DetaljMog | null;
+  noviDogadjajOtvoren: boolean;
   podsetnici: PodsetniciStanje | null;
 }) {
   return (
@@ -56,6 +60,8 @@ export function KalendarEkran({
         izabraniDan={izabraniDan}
         detaljDrzave={detaljDrzave}
         detaljFakture={detaljFakture}
+        detaljMog={detaljMog}
+        noviDogadjajOtvoren={noviDogadjajOtvoren}
         podsetnici={podsetnici}
       />
       <KalendarTelefon
@@ -68,6 +74,8 @@ export function KalendarEkran({
         izabraniDan={izabraniDan}
         detaljDrzave={detaljDrzave}
         detaljFakture={detaljFakture}
+        detaljMog={detaljMog}
+        noviDogadjajOtvoren={noviDogadjajOtvoren}
         podsetnici={podsetnici}
       />
     </>

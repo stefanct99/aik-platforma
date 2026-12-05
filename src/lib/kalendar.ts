@@ -6,9 +6,9 @@
 import { MESECI_SR, DANI_SR_AKUZATIV } from "./porez-rokovi";
 import { recDan } from "./invoice-display";
 
-export type DogadjajTip = "drzava" | "dospeva" | "kasni" | "ponavljajuca";
+export type DogadjajTip = "drzava" | "dospeva" | "kasni" | "ponavljajuca" | "moj";
 
-export const SVI_TIPOVI: DogadjajTip[] = ["drzava", "dospeva", "kasni", "ponavljajuca"];
+export const SVI_TIPOVI: DogadjajTip[] = ["drzava", "dospeva", "kasni", "ponavljajuca", "moj"];
 
 // "datum" je UVEK lokalni kalendarski dan (new Date(godina, mesec, dan), bez vremena) - kalendar-db.ts
 // normalizuje izvore koji interno čuvaju UTC kalendarski dan (fakture/ponavljajuće, isto kao
@@ -317,6 +317,32 @@ export type UlazPonavljajuca = {
   iznosPara: number | null;
   valuta: string;
 };
+// Korak 10f-6 (Kl10/Kl11/PhKl10) - ručno dodat događaj ("Moj događaj"). napomena se NAMERNO ne prenosi
+// u KalendarDogadjaj (zadatak: "Napomena... se ne prikazuje u redu nego samo u panelu izmene") - red/
+// pilula/kartica dana je ne čita, samo obrazac za izmenu (koji učitava CalendarEvent direktno, ne preko
+// sastaviDogadjajeMeseca).
+export type UlazMojDogadjaj = {
+  id: string;
+  naslov: string;
+  datum: Date;
+};
+
+// Validacija naslova/napomene (Korak 10f-6, zadatak B) - čista logika, deljena između server akcije
+// (kreirajDogadjaj/izmeniDogadjaj) i Vitest testova. Poruke u postojećem stilu grešaka (srpski, kratke).
+export const NASLOV_MAX_DUZINA = 80;
+export const NAPOMENA_MAX_DUZINA = 500;
+
+export function validirajNaslovDogadjaja(naslov: string): string | null {
+  const trimovan = naslov.trim();
+  if (trimovan.length === 0) return "Naslov je obavezan.";
+  if (trimovan.length > NASLOV_MAX_DUZINA) return `Naslov može imati najviše ${NASLOV_MAX_DUZINA} znakova.`;
+  return null;
+}
+
+export function validirajNapomenuDogadjaja(napomena: string): string | null {
+  if (napomena.length > NAPOMENA_MAX_DUZINA) return `Napomena može imati najviše ${NAPOMENA_MAX_DUZINA} znakova.`;
+  return null;
+}
 
 // sastaviDogadjajeMeseca - JEDAN događaj po poreskoj obavezi meseca (ako postoji rešenje), po jedna
 // faktura (dospeva/kasni) i po jedna ponavljajuća stavka za prikazani mesec. "drzava" se NE pravi ako je
@@ -327,6 +353,7 @@ export function sastaviDogadjajeMeseca(ulaz: {
   drzava: UlazDrzava | null;
   fakture: UlazFaktura[];
   ponavljajuce: UlazPonavljajuca[];
+  mojiDogadjaji?: UlazMojDogadjaj[];
 }): KalendarDogadjaj[] {
   const dogadjaji: KalendarDogadjaj[] = [];
 
@@ -387,6 +414,25 @@ export function sastaviDogadjajeMeseca(ulaz: {
       mobilniPodnaslov: "Se šalje",
       iznosPara: p.iznosPara,
       valuta: p.valuta,
+      billingEmail: null,
+      jezik: null,
+      automatskoPlacanje: null,
+    });
+  }
+
+  for (const m of ulaz.mojiDogadjaji ?? []) {
+    dogadjaji.push({
+      tip: "moj",
+      datum: m.datum,
+      kljuc: `moj-${m.id}`,
+      celijaTekst: m.naslov,
+      naslov: m.naslov,
+      brojFakture: null,
+      tipLabela: "Moj događaj",
+      mobilniNaslov: m.naslov,
+      mobilniPodnaslov: "Moj događaj",
+      iznosPara: null,
+      valuta: "RSD",
       billingEmail: null,
       jezik: null,
       automatskoPlacanje: null,

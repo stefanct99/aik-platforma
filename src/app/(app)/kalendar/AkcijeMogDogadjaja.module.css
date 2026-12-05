@@ -1,0 +1,24 @@
+/* Dugmad "Izmeni"/"Obriši" za "Moj događaj" (Korak 10f-6, zadatak D) - visina 36 (zadatak), ne
+   podrazumevanih 44 iz Button.module.css ".dugme". Razmak 8 između njih dolazi od roditelja
+   (.redDanaDugmad/.listaDugmad, VEĆ var(--space-2) = 8px - bez izmene). */
+.dugme {
+  height: 36px;
+}
+.linkDugme {
+  font-weight: 400 !important;
+  text-decoration: none !important;
+}
+
+/* "Obriši" crvenog teksta (zadatak D) - isti heksovi kao PanelDogadjaj.module.css ".obrisiLink" (nijedan
+   postojeći token se ne poklapa istovremeno u obe teme, videti objašnjenje tamo). */
+.obrisi {
+  color: #b4281e !important;
+}
+:global(.appShell[data-theme="tamni"]) .obrisi {
+  color: #e5736b !important;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .obrisi {
+    color: #e5736b !important;
+  }
+}

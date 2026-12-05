@@ -70,7 +70,11 @@
   color: var(--btn-primary-text);
   border: 0;
   font-size: 0.875rem;
+  font-weight: 400;
   white-space: nowrap;
+  /* Korak 10f-6, ispravka: dugme je <Link> (otvara panel Dodaj događaj), ne <button> - reset
+     podvlačenja, isti princip kao .dugmeSporedno iznad (10f-4). */
+  text-decoration: none;
 }
 
 .kontrole {

@@ -16,6 +16,7 @@ import {
   type UlazDrzava,
   type UlazFaktura,
   type UlazPonavljajuca,
+  type UlazMojDogadjaj,
 } from "./kalendar";
 import type { Business, TaxDecision, TaxObligation } from "../../generated/prisma/client";
 
@@ -115,6 +116,13 @@ async function ucitajPonavljajuceUlaze(businessId: string): Promise<(UlazPonavlj
   }));
 }
 
+// Korak 10f-6 - čita SVE CalendarEvent redove za biznis (isti "pročitaj sve, filtriraj u JS po mesecu"
+// obrazac kao ucitajFaktureUlaze/ucitajPonavljajuceUlaze iznad - jedan upit, ne po mesecu).
+async function ucitajMojeDogadjajeUlaze(businessId: string): Promise<(UlazMojDogadjaj & { datum: Date })[]> {
+  const dogadjaji = await prisma.calendarEvent.findMany({ where: { businessId } });
+  return dogadjaji.map((d) => ({ id: d.id, naslov: d.naslov, datum: naLokalniDan(d.datum) }));
+}
+
 export type PodaciMeseca = {
   godina: number;
   mesecIndeks: number; // 0-11 (JS konvencija, isto kao Date.getMonth())
@@ -174,11 +182,13 @@ export async function ucitajPodatkeMeseca(
 
   const fakturaUlazi = await ucitajFaktureUlaze(biznis.id, danas);
   const ponavljajuceUlazi = await ucitajPonavljajuceUlaze(biznis.id);
+  const mojiUlazi = await ucitajMojeDogadjajeUlaze(biznis.id);
 
   const dogadjajiMeseca = sastaviDogadjajeMeseca({
     drzava,
     fakture: fakturaUlazi.filter((f) => uMesecu(f.rokDatum, godina, mesecIndeks)),
     ponavljajuce: ponavljajuceUlazi.filter((p) => uMesecu(p.datum, godina, mesecIndeks)),
+    mojiDogadjaji: mojiUlazi.filter((m) => uMesecu(m.datum, godina, mesecIndeks)),
   });
 
   const trenutnoKasneFakture = sastaviDogadjajeMeseca({
@@ -208,6 +218,7 @@ export async function ucitajPodatkeGodine(userId: string, godina: number, danas:
 
   const fakturaUlazi = await ucitajFaktureUlaze(biznis.id, danas);
   const ponavljajuceUlazi = await ucitajPonavljajuceUlaze(biznis.id);
+  const mojiUlazi = await ucitajMojeDogadjajeUlaze(biznis.id);
 
   const meseci: PodaciMesecaUGodini[] = Array.from({ length: 12 }, (_, mesecIndeks) => ({
     mesecIndeks,
@@ -215,6 +226,7 @@ export async function ucitajPodatkeGodine(userId: string, godina: number, danas:
       drzava: drzavaPoMesecu[mesecIndeks],
       fakture: fakturaUlazi.filter((f) => uMesecu(f.rokDatum, godina, mesecIndeks)),
       ponavljajuce: ponavljajuceUlazi.filter((p) => uMesecu(p.datum, godina, mesecIndeks)),
+      mojiDogadjaji: mojiUlazi.filter((m) => uMesecu(m.datum, godina, mesecIndeks)),
     }),
   }));
 
@@ -244,6 +256,7 @@ export async function ucitajListuDogadjaja(userId: string, danas: Date): Promise
 
   const fakturaUlazi = await ucitajFaktureUlaze(biznis.id, danas);
   const ponavljajuceUlazi = await ucitajPonavljajuceUlaze(biznis.id);
+  const mojiUlazi = await ucitajMojeDogadjajeUlaze(biznis.id);
 
   const fakture = fakturaUlazi.filter(
     (f) => f.kasni || (f.rokDatum.getTime() >= danasPocetak.getTime() && f.rokDatum.getTime() <= granica.getTime()),
@@ -251,10 +264,16 @@ export async function ucitajListuDogadjaja(userId: string, danas: Date): Promise
   const ponavljajuce = ponavljajuceUlazi.filter(
     (p) => p.datum.getTime() >= danasPocetak.getTime() && p.datum.getTime() <= granica.getTime(),
   );
+  // "Moj događaj" u Listi (odluka, zadatak ne navodi izričito): ISTI 60-dnevni prozor kao ponavljajuće -
+  // nema koncept "kasni" (ponavljajuca i drzava ga imaju preko odvojenih grana iznad), zato se ovde ne
+  // prikazuju PROŠLI "moj" događaji van prozora (dosledno sa ponavljajuce, koja takođe nema "kasni" granu).
+  const mojiDogadjaji = mojiUlazi.filter(
+    (m) => m.datum.getTime() >= danasPocetak.getTime() && m.datum.getTime() <= granica.getTime(),
+  );
 
   const dogadjaji: KalendarDogadjaj[] = [
     ...drzavaKandidati.flatMap((drzava) => sastaviDogadjajeMeseca({ drzava, fakture: [], ponavljajuce: [] })),
-    ...sastaviDogadjajeMeseca({ drzava: null, fakture, ponavljajuce }),
+    ...sastaviDogadjajeMeseca({ drzava: null, fakture, ponavljajuce, mojiDogadjaji }),
   ];
   return dogadjaji.sort((a, b) => a.datum.getTime() - b.datum.getTime());
 }
@@ -383,4 +402,75 @@ export async function ucitajDetaljFakture(
     brojDanaKasnjenja: kasni ? brojDanaKasnjenja(faktura.issueDate, faktura.dueDays, danas) : 0,
     poslednjiPodsetnik: poslednjiDogadjajPodsetnika?.datum ?? null,
   };
+}
+
+// "Moj događaj" (Korak 10f-6, zadatak B/C) - detalj za prefil obrasca za izmenu (vlasništvo se provera
+// preko businessId poslovnog korisnika, isti princip kao ucitajDetaljFakture preko getInvoiceForUser).
+// "datum" OSTAJE sirova UTC-ponoćna vrednost iz baze (BEZ naLokalniDan) - jedini potrošač je
+// formatDatumSrpski (PanelDogadjaj.tsx, preko polja "Datum" za prefil), koji (kao i svaki drugi prikaz
+// datuma u aplikaciji, videti formatDatum u datum.ts) čita UTC getter-e. naLokalniDan bi ovde pomerio dan
+// unazad kad je server u vremenskoj zoni ISPRED UTC (npr. CET) - bio je stvaran bag, uhvaćen ručnom
+// proverom obrasca za izmenu.
+export type DetaljMog = { id: string; naslov: string; datum: Date; napomena: string | null };
+
+export async function ucitajDetaljMog(userId: string, id: string): Promise<DetaljMog | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+
+  const dogadjaj = await prisma.calendarEvent.findFirst({ where: { id, businessId: biznis.id } });
+  if (!dogadjaj) return null;
+
+  return { id: dogadjaj.id, naslov: dogadjaj.naslov, datum: dogadjaj.datum, napomena: dogadjaj.napomena };
+}
+
+export type RezultatMogDogadjaja =
+  | { ok: true; id: string; datum: Date }
+  | { ok: false; razlog: string };
+
+// kreirajMojDogadjaj/izmeniMojDogadjaj/obrisiMojDogadjaj (Korak 10f-6, zadatak B) - "biznis" se izvodi
+// SAMO iz ulogovanog korisnika (isti princip kao oznaciMesecPlacenim, porez-placanje-db.ts) - izmena/
+// brisanje dodatno provere da traženi "id" PRIPADA tom biznisu (findFirst sa businessId, ne findUnique
+// po id-u samom) - to je "svaka provera da događaj pripada ulogovanom biznisu" iz zadatka.
+export async function kreirajMojDogadjaj(
+  userId: string,
+  podaci: { naslov: string; datum: Date; napomena: string | null },
+): Promise<RezultatMogDogadjaja> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ok: false, razlog: "Firma nije pronađena." };
+
+  const dogadjaj = await prisma.calendarEvent.create({
+    data: { businessId: biznis.id, naslov: podaci.naslov, datum: podaci.datum, napomena: podaci.napomena },
+  });
+  return { ok: true, id: dogadjaj.id, datum: naLokalniDan(dogadjaj.datum) };
+}
+
+export async function izmeniMojDogadjaj(
+  userId: string,
+  id: string,
+  podaci: { naslov: string; datum: Date; napomena: string | null },
+): Promise<RezultatMogDogadjaja> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ok: false, razlog: "Firma nije pronađena." };
+
+  const postojeci = await prisma.calendarEvent.findFirst({ where: { id, businessId: biznis.id } });
+  if (!postojeci) return { ok: false, razlog: "Događaj ne postoji." };
+
+  const dogadjaj = await prisma.calendarEvent.update({
+    where: { id },
+    data: { naslov: podaci.naslov, datum: podaci.datum, napomena: podaci.napomena },
+  });
+  return { ok: true, id: dogadjaj.id, datum: naLokalniDan(dogadjaj.datum) };
+}
+
+export type RezultatBrisanjaMog = { ok: true } | { ok: false; razlog: string };
+
+export async function obrisiMojDogadjaj(userId: string, id: string): Promise<RezultatBrisanjaMog> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ok: false, razlog: "Firma nije pronađena." };
+
+  const postojeci = await prisma.calendarEvent.findFirst({ where: { id, businessId: biznis.id } });
+  if (!postojeci) return { ok: false, razlog: "Događaj ne postoji." };
+
+  await prisma.calendarEvent.delete({ where: { id } });
+  return { ok: true };
 }

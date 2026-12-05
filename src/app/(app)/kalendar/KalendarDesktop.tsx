@@ -27,7 +27,13 @@ import {
   tipoviUDogadjajima,
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
-import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
+import type {
+  PodaciMeseca,
+  PodaciGodine,
+  DetaljDrzave,
+  DetaljFakture as DetaljFaktureTip,
+  DetaljMog,
+} from "@/lib/kalendar-db";
 import type { Pogled, ListaFilter, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
@@ -38,6 +44,8 @@ import { PanelDetalja } from "./PanelDetalja";
 import { DetaljPoreza } from "./DetaljPoreza";
 import { DetaljFakture } from "./DetaljFakture";
 import { PanelPodsetnici } from "./PanelPodsetnici";
+import { PanelDogadjaj } from "./PanelDogadjaj";
+import { AkcijeMogDogadjaja } from "./AkcijeMogDogadjaja";
 import { DugmePodsetnik } from "./DugmePodsetnik";
 import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import tipStyles from "./TipoviBoja.module.css";
@@ -97,11 +105,20 @@ function hrefZatvoriPodsetnici(mesec: string, pogled: Pogled, filter: ListaFilte
   const dodatno = pogled === "lista" ? `&filter=${filter}` : "";
   return `/kalendar?mesec=${mesec}&pogled=${pogled}${dodatno}`;
 }
+// "Dodaj događaj" (Korak 10f-6) - ISTI princip kao Podsetnici iznad (nezavisan panel, ne čuva "dan"/
+// "detalj" - oba moguća dugmeta za otvaranje postoje VAN konteksta izabranog dana, videti izveštaj).
+function hrefOtvoriNoviDogadjaj(mesec: string, pogled: Pogled, filter: ListaFilter): string {
+  const dodatno = pogled === "lista" ? `&filter=${filter}` : "";
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}${dodatno}&noviDogadjaj=1`;
+}
+function hrefZatvoriNoviDogadjaj(mesec: string, pogled: Pogled, filter: ListaFilter): string {
+  return hrefZatvoriPodsetnici(mesec, pogled, filter);
+}
 function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
 }
 
-function Zaglavlje({ hrefPodsetnici }: { hrefPodsetnici: string }) {
+function Zaglavlje({ hrefPodsetnici, hrefNoviDogadjaj }: { hrefPodsetnici: string; hrefNoviDogadjaj: string }) {
   return (
     <div className={styles.zaglavljeRed}>
       <div className={styles.naslovBlok}>
@@ -113,10 +130,10 @@ function Zaglavlje({ hrefPodsetnici }: { hrefPodsetnici: string }) {
           <IkonaZvonce size={18} />
           Podsetnici
         </Link>
-        <button type="button" className={styles.dugmePrimarno} title="Dolazi u koraku 10f-6">
+        <Link id="desktop-otvori-novi-dogadjaj" href={hrefNoviDogadjaj} className={styles.dugmePrimarno}>
           <IkonaPlus size={18} />
           Dodaj događaj
-        </button>
+        </Link>
       </div>
     </div>
   );
@@ -316,6 +333,18 @@ function Mreza({
 // link na /fakture/{id}, BEZ drawer-a - dosledno danu, ne KarticaKasneFakture), ponavljajuća samo
 // "Detalji" vizuelno (zadatak ne opisuje sadržaj panela, isto kao dan).
 function DugmadListaReda({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
+  if (dogadjaj.tip === "moj") {
+    const danKljucVrednost = danKljuc(dogadjaj.datum);
+    const mesecStavke = kljucMeseca(dogadjaj.datum.getFullYear(), dogadjaj.datum.getMonth());
+    return (
+      <AkcijeMogDogadjaja
+        id={dogadjaj.kljuc.replace("moj-", "")}
+        naslov={dogadjaj.naslov}
+        hrefIzmeni={hrefOtvoriDetalj(mesecStavke, "lista", danKljucVrednost, dogadjaj.kljuc)}
+        trigerId={`desktop-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`}
+      />
+    );
+  }
   if (dogadjaj.tip === "drzava") {
     const danKljucVrednost = danKljuc(dogadjaj.datum);
     const mesecStavke = kljucMeseca(dogadjaj.datum.getFullYear(), dogadjaj.datum.getMonth());
@@ -432,13 +461,26 @@ function RedDogadjajaDana({
         <span className={styles.redDanaPodnaslov}>
           {dogadjaj.tip === "drzava"
             ? `Za ${nazivMesecaUsluge(mesec)}, rok ${kratakDatum(dogadjaj.datum)}`
-            : dogadjaj.naslov}
+            : dogadjaj.tip === "moj"
+              ? dogadjaj.tipLabela
+              : dogadjaj.naslov}
         </span>
       </span>
-      <span className={styles.redDanaIznos}>
-        {dogadjaj.iznosPara == null ? "—" : formatNovacPuno(dogadjaj.iznosPara, dogadjaj.valuta)}
-      </span>
+      {/* "Moj događaj" nema iznos (zadatak D) - cela kolona se izostavlja, ne prikazuje "—". */}
+      {dogadjaj.tip !== "moj" && (
+        <span className={styles.redDanaIznos}>
+          {dogadjaj.iznosPara == null ? "—" : formatNovacPuno(dogadjaj.iznosPara, dogadjaj.valuta)}
+        </span>
+      )}
       <div className={styles.redDanaDugmad}>
+        {dogadjaj.tip === "moj" && (
+          <AkcijeMogDogadjaja
+            id={dogadjaj.kljuc.replace("moj-", "")}
+            naslov={dogadjaj.naslov}
+            hrefIzmeni={hrefOtvoriDetalj(mesec, "mesec", danKljucVrednost, dogadjaj.kljuc)}
+            trigerId={`desktop-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`}
+          />
+        )}
         {dogadjaj.tip === "drzava" && (
           <>
             {!dogadjaj.automatskoPlacanje && (
@@ -529,6 +571,8 @@ export function KalendarDesktop({
   izabraniDan,
   detaljDrzave,
   detaljFakture,
+  detaljMog,
+  noviDogadjajOtvoren,
   podsetnici,
 }: {
   podaci: PodaciMeseca;
@@ -541,6 +585,8 @@ export function KalendarDesktop({
   izabraniDan: Date | null;
   detaljDrzave: DetaljDrzave | null;
   detaljFakture: DetaljFaktureTip | null;
+  detaljMog: DetaljMog | null;
+  noviDogadjajOtvoren: boolean;
   podsetnici: PodsetniciStanje | null;
 }) {
   const { godina, mesecIndeks } = podaci;
@@ -558,10 +604,14 @@ export function KalendarDesktop({
     ? hrefZatvoriDetalj(mesec, pogled, izabraniDanKljuc)
     : hrefMesec2(mesec);
   const hrefZatvoriPodsetniciAktuelni = hrefZatvoriPodsetnici(mesec, pogled, listaFilter);
+  const hrefZatvoriNoviDogadjajAktuelni = hrefZatvoriNoviDogadjaj(mesec, pogled, listaFilter);
 
   return (
     <div className={styles.desktop} data-testid="kalendar-desktop">
-      <Zaglavlje hrefPodsetnici={hrefOtvoriPodsetnici(mesec, pogled, listaFilter)} />
+      <Zaglavlje
+        hrefPodsetnici={hrefOtvoriPodsetnici(mesec, pogled, listaFilter)}
+        hrefNoviDogadjaj={hrefOtvoriNoviDogadjaj(mesec, pogled, listaFilter)}
+      />
 
       <div className={styles.kontrole}>
         {pogled === "lista" ? (
@@ -622,7 +672,7 @@ export function KalendarDesktop({
               {izabraniDan ? (
                 <KarticaIzabranogDana datum={izabraniDan} dogadjaji={dogadjajiIzabranogDana} danas={danas} mesec={mesec} />
               ) : podaci.dogadjajiMeseca.length === 0 ? (
-                <KarticaPrazno />
+                <KarticaPrazno hrefDodaj={hrefOtvoriNoviDogadjaj(mesec, pogled, listaFilter)} prefiksId="desktop" />
               ) : (
                 <>
                   <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} mesec={mesec} prefiksId="desktop" />
@@ -666,6 +716,40 @@ export function KalendarDesktop({
             vrsta="drawer"
             zatvoriHref={hrefZatvoriPodsetniciAktuelni}
             pocetnoStanje={podsetnici}
+          />
+        </PanelDetalja>
+      )}
+      {detaljMog && (
+        <PanelDetalja
+          naslov="Izmeni događaj"
+          zatvoriHref={hrefZatvoriDetaljAktuelni}
+          trigerId={`desktop-otvori-moj-${detaljMog.id}-${izabraniDanKljuc}`}
+          vrsta="drawer"
+        >
+          <PanelDogadjaj
+            vrsta="drawer"
+            rezim="izmeni"
+            zatvoriHref={hrefZatvoriDetaljAktuelni}
+            pogled={pogled}
+            filter={listaFilter}
+            podaci={detaljMog}
+          />
+        </PanelDetalja>
+      )}
+      {noviDogadjajOtvoren && (
+        <PanelDetalja
+          naslov="Dodaj događaj"
+          zatvoriHref={hrefZatvoriNoviDogadjajAktuelni}
+          trigerId="desktop-otvori-novi-dogadjaj"
+          vrsta="drawer"
+        >
+          <PanelDogadjaj
+            vrsta="drawer"
+            rezim="dodaj"
+            zatvoriHref={hrefZatvoriNoviDogadjajAktuelni}
+            pogled={pogled}
+            filter={listaFilter}
+            podrazumevaniDatum={izabraniDan ?? danas}
           />
         </PanelDetalja>
       )}

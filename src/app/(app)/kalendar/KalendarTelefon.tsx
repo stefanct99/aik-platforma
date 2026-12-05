@@ -26,7 +26,13 @@ import {
   tipoviUDogadjajima,
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
-import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture as DetaljFaktureTip } from "@/lib/kalendar-db";
+import type {
+  PodaciMeseca,
+  PodaciGodine,
+  DetaljDrzave,
+  DetaljFakture as DetaljFaktureTip,
+  DetaljMog,
+} from "@/lib/kalendar-db";
 import type { Pogled, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
@@ -37,6 +43,7 @@ import { PanelDetalja } from "./PanelDetalja";
 import { DetaljPoreza } from "./DetaljPoreza";
 import { DetaljFakture } from "./DetaljFakture";
 import { PanelPodsetnici } from "./PanelPodsetnici";
+import { PanelDogadjaj } from "./PanelDogadjaj";
 import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import tipStyles from "./TipoviBoja.module.css";
 import styles from "./KalendarTelefon.module.css";
@@ -85,6 +92,13 @@ function hrefOtvoriPodsetnici(mesec: string, pogled: Pogled): string {
 }
 function hrefZatvoriPodsetnici(mesec: string, pogled: Pogled): string {
   return `/kalendar?mesec=${mesec}&pogled=${pogled}`;
+}
+// "Dodaj događaj" (Korak 10f-6) - isto obrazloženje kao KalendarDesktop.tsx (nezavisan panel).
+function hrefOtvoriNoviDogadjaj(mesec: string, pogled: Pogled): string {
+  return `/kalendar?mesec=${mesec}&pogled=${pogled}&noviDogadjaj=1`;
+}
+function hrefZatvoriNoviDogadjaj(mesec: string, pogled: Pogled): string {
+  return hrefZatvoriPodsetnici(mesec, pogled);
 }
 function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
@@ -293,7 +307,9 @@ function RedDogadjajaDana({
   const naslov = dogadjaj.tip === "drzava" ? "Porez i doprinosi" : dogadjaj.celijaTekst;
   // Ispravka: na telefonu SAMO "Za <mesec>" (bez ", rok D.M.") - širi tekst preklapao iznos desno na
   // 365px (zadatak - desktop nije prijavljen kao problem, tamo bočna kolona ima više prostora, ostavljeno).
-  const podnaslov = dogadjaj.tip === "drzava" ? `Za ${nazivMesecaUsluge(mesec)}` : dogadjaj.naslov;
+  // "moj" (Korak 10f-6): podnaslov "Moj događaj" (tipLabela), ne naslov duplikat.
+  const podnaslov =
+    dogadjaj.tip === "drzava" ? `Za ${nazivMesecaUsluge(mesec)}` : dogadjaj.tip === "moj" ? dogadjaj.tipLabela : dogadjaj.naslov;
   const sadrzaj = (
     <>
       <span className={`${styles.redDanaIkona} ${tipStyles[`bg${kapitalizuj(dogadjaj.tip)}`]}`}>
@@ -303,9 +319,12 @@ function RedDogadjajaDana({
         <span className={styles.redDanaNaslov}>{naslov}</span>
         <span className={styles.redDanaPodnaslov}>{podnaslov}</span>
       </span>
-      <span className={styles.redDanaIznos}>
-        {dogadjaj.iznosPara == null ? "—" : formatNovacPuno(dogadjaj.iznosPara, dogadjaj.valuta)}
-      </span>
+      {/* "Moj događaj" nema iznos (zadatak D, isto obrazloženje kao KalendarDesktop.tsx). */}
+      {dogadjaj.tip !== "moj" && (
+        <span className={styles.redDanaIznos}>
+          {dogadjaj.iznosPara == null ? "—" : formatNovacPuno(dogadjaj.iznosPara, dogadjaj.valuta)}
+        </span>
+      )}
     </>
   );
   if (dogadjaj.tip === "ponavljajuca") {
@@ -317,7 +336,9 @@ function RedDogadjajaDana({
   const elementId =
     dogadjaj.tip === "drzava"
       ? `telefon-otvori-drzava-${danKljucVrednost}`
-      : `telefon-otvori-faktura-${dogadjaj.kljuc.replace("faktura-", "")}`;
+      : dogadjaj.tip === "moj"
+        ? `telefon-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`
+        : `telefon-otvori-faktura-${dogadjaj.kljuc.replace("faktura-", "")}`;
   return (
     <Link id={elementId} href={hrefOtvoriDetalj(mesec, "mesec", danKljucVrednost, detaljKljuc)} className={styles.redDana}>
       {sadrzaj}
@@ -376,6 +397,8 @@ export function KalendarTelefon({
   izabraniDan,
   detaljDrzave,
   detaljFakture,
+  detaljMog,
+  noviDogadjajOtvoren,
   podsetnici,
 }: {
   podaci: PodaciMeseca;
@@ -387,6 +410,8 @@ export function KalendarTelefon({
   izabraniDan: Date | null;
   detaljDrzave: DetaljDrzave | null;
   detaljFakture: DetaljFaktureTip | null;
+  detaljMog: DetaljMog | null;
+  noviDogadjajOtvoren: boolean;
   podsetnici: PodsetniciStanje | null;
 }) {
   const { godina, mesecIndeks } = podaci;
@@ -403,6 +428,7 @@ export function KalendarTelefon({
     ? hrefZatvoriDetalj(mesec, pogled, izabraniDanKljuc)
     : hrefMesec2(mesec);
   const hrefZatvoriPodsetniciAktuelni = hrefZatvoriPodsetnici(mesec, pogled);
+  const hrefZatvoriNoviDogadjajAktuelni = hrefZatvoriNoviDogadjaj(mesec, pogled);
 
   return (
     <div className={styles.telefon} data-testid="kalendar-telefon">
@@ -462,7 +488,7 @@ export function KalendarTelefon({
           {izabraniDan ? (
             <KarticaIzabranogDana datum={izabraniDan} dogadjaji={dogadjajiIzabranogDana} danas={danas} mesec={mesec} />
           ) : podaci.dogadjajiMeseca.length === 0 ? (
-            <KarticaPrazno />
+            <KarticaPrazno hrefDodaj={hrefOtvoriNoviDogadjaj(mesec, pogled)} prefiksId="telefon" />
           ) : (
             <>
               <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} mesec={mesec} prefiksId="telefon" />
@@ -503,6 +529,40 @@ export function KalendarTelefon({
             vrsta="sheet"
             zatvoriHref={hrefZatvoriPodsetniciAktuelni}
             pocetnoStanje={podsetnici}
+          />
+        </PanelDetalja>
+      )}
+      {detaljMog && (
+        <PanelDetalja
+          naslov="Izmeni događaj"
+          zatvoriHref={hrefZatvoriDetaljAktuelni}
+          trigerId={`telefon-otvori-moj-${detaljMog.id}-${izabraniDanKljuc}`}
+          vrsta="sheet"
+        >
+          <PanelDogadjaj
+            vrsta="sheet"
+            rezim="izmeni"
+            zatvoriHref={hrefZatvoriDetaljAktuelni}
+            pogled={pogled}
+            filter="svi"
+            podaci={detaljMog}
+          />
+        </PanelDetalja>
+      )}
+      {noviDogadjajOtvoren && (
+        <PanelDetalja
+          naslov="Dodaj događaj"
+          zatvoriHref={hrefZatvoriNoviDogadjajAktuelni}
+          trigerId="telefon-otvori-novi-dogadjaj-prazno"
+          vrsta="sheet"
+        >
+          <PanelDogadjaj
+            vrsta="sheet"
+            rezim="dodaj"
+            zatvoriHref={hrefZatvoriNoviDogadjajAktuelni}
+            pogled={pogled}
+            filter="svi"
+            podrazumevaniDatum={izabraniDan ?? danas}
           />
         </PanelDetalja>
       )}

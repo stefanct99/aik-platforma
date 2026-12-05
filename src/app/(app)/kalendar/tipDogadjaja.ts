@@ -10,6 +10,7 @@ export const NAZIV_TIPA: Record<DogadjajTip, string> = {
   dospeva: "Dospeva",
   kasni: "Kasni",
   ponavljajuca: "Ponavljajuća",
+  moj: "Moj događaj",
 };
 
 // Ikona za kvadrat/krug (Sledeći rokovi, Lista redovi) - "Kasni" uvek ikona upozorenja (eksplicitno u
@@ -20,4 +21,7 @@ export const IKONA_TIPA: Record<DogadjajTip, (props: IkonicaProps) => ReactEleme
   dospeva: IkonaSat,
   kasni: IkonaUpozorenje,
   ponavljajuca: IkonaSparkle,
+  // "Moj događaj" (Korak 10f-6, zadatak D): "ikona dokumenta" - ISTA ikona kao "drzava" (IkonaFajl), koja
+  // je već dokument/fajl ikonica - nije prijavljeno u projektu nijedna druga, odvojena "dokument" ikona.
+  moj: IkonaFajl,
 };

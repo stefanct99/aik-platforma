@@ -151,6 +151,7 @@ model Business {
   taxPayments        TaxPayment[]
   taxDocumentUploads TaxDocumentUpload[]
   notifications      Notification[]
+  calendarEvents     CalendarEvent[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -663,4 +664,24 @@ model TaxDocumentUpload {
   @@index([businessId])
   @@index([decisionId])
   @@map("tax_document_upload")
+}
+
+// Korak 10f-6 (Kl10/Kl11/PhKl10): ručno dodat događaj u Kalendaru ("Moj događaj"), nezavisan od ostalih
+// vrsta (drzava/dospeva/kasni/ponavljajuca), koje se i dalje izvode iz drugih modela. datum je @db.Date -
+// samo kalendarski dan, bez vremenske zone (isto kao TaxPayment.year/month ne čuva vreme, ovde umesto
+// toga čuvamo ceo dan kao DATE kolonu da izbegnemo pomeranje dana usled TZ konverzije).
+model CalendarEvent {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  naslov   String
+  datum    DateTime @db.Date
+  napomena String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, datum])
+  @@map("calendar_event")
 }

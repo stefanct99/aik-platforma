@@ -109,9 +109,14 @@
   white-space: nowrap;
 }
 
+/* Korak 10f-6: peta stavka ("Moj događaj") ne staje u jedan red na 365px (ni na 320px) uz ostale četiri -
+   flex-wrap menjan na "wrap" (sa "nowrap") da stavka pređe u drugi red umesto da izazove horizontalni
+   skrol (pravilo "bez horizontalnog skrola" ima prednost nad "u jednom redu", koji zadatak sam dovodi u
+   pitanje za telefon - videti izveštaj). Svaka POJEDINAČNA stavka i dalje ne prelama tekst (word-wrap) -
+   "legendaStavka" ispod zadržava "white-space: nowrap". */
 .legenda {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
 }
 

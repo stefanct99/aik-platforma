@@ -724,6 +724,14 @@ model BankEmail {
 
   status String // "ceka_odobrenje" | "poslato_automatski" | "poslato_banci" | "treba_pomoc"
 
+  // Korak "Mejlovi banke 2" - sprečavanje dupliranja istog primljenog mejla (mejl-banke-obrada-db.ts):
+  // "mid:<Message-ID>" kad zahtev nosi Message-ID, inače "hash:<sha256 od pošiljalac+naslov+telo>". Null
+  // za redove napravljene DIREKTNO preko scripts/e2e-db.ts (Korak "Mejlovi banke 1" fixture, ne prolaze
+  // kroz stvarni prijem). Jedinstvenost je PO FIRMI (@@unique([businessId, dedupeKey]) ispod), NE globalno -
+  // dve RAZLIČITE firme mogu dobiti mejl banke sa identičnim pošiljaocem+naslovom+telom (npr. generički
+  // tekst banke bez konkretnog iznosa, poslat svim klijentima istog dana) i to NIJE duplikat.
+  dedupeKey String?
+
   replyTo String // adresa za odgovor (iz tela mejla ili pošiljalac), prikazana i u listi i u detalju
 
   sentAt DateTime? // kad je POSLATO banci (samo poslato_automatski/poslato_banci), prikazano u Mb10
@@ -747,6 +755,11 @@ model BankEmail {
 
   @@index([businessId, receivedAt])
   @@index([businessId, status])
+  // Korak "Mejlovi banke 2", ispravka: brzo brojanje za limit NAJVISE_MEJLOVA_BANKE_NA_SAT na sat
+  // (mejl-banke-obrada-db.ts, klizeći prozor po createdAt) - bez ovog indeksa brojanje bi skeniralo
+  // SVE redove firme.
+  @@index([businessId, createdAt])
+  @@unique([businessId, dedupeKey])
   @@map("bank_email")
 }
 

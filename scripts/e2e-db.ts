@@ -928,6 +928,27 @@ async function main() {
       console.log(JSON.stringify({ id: mejl.id }));
       break;
     }
+    case "get-bank-email": {
+      // Korak "Mejlovi banke 2" (e2e/mejlovi-banke-prijem.spec.ts) - čitanje za proveru klijent/faktura
+      // veze nakon STVARNOG prijema (api/prijem-mejla), koju UI u ovom koraku ne prikazuje za sve statuse.
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({
+        where: { id: argumenti.id as string },
+        include: { client: { select: { name: true } }, invoice: { select: { number: true } } },
+      });
+      console.log(
+        JSON.stringify({
+          status: mejl.status,
+          kind: mejl.kind,
+          amount: mejl.amount,
+          currency: mejl.currency,
+          clientName: mejl.client?.name ?? null,
+          invoiceNumber: mejl.invoice?.number ?? null,
+          staSamUradio: mejl.staSamUradio,
+          replyTo: mejl.replyTo,
+        }),
+      );
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

@@ -1,0 +1,312 @@
+// Mejlovi banke (Korak "Mejlovi banke 2") - DB sloj za STVARAN prijem: povezuje AI čitanje
+// (mejl-banke-citanje.ts) sa klijentom/fakturom i upisuje BankEmail/BankEmailAttachment. Poziva se
+// ISKLJUČIVO iz prijem-mejla-db.ts (grananje), za SVAKI mejl koji NIJE "vlasnik + bar jedan PDF prilog"
+// (taj slučaj i dalje ide kroz resenje-citanje-db.ts, nepromenjeno).
+//
+// NE pravi Income red i NE šalje ništa banci/klijentu (zadatak) - samo čita i snima mejl za Korak
+// "Mejlovi banke 3" (odobravanje/slanje), koji dolazi kasnije.
+import { createHash } from "node:crypto";
+import { prisma } from "./prisma";
+import { izracunajUkupno } from "./invoice-status";
+import { parsirajIznosRucnogUnosa } from "./porez-resenje";
+import { izvuciMejlAdresu } from "./inbound-mail";
+import { procitajMejlBanke } from "./mejl-banke-citanje";
+import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
+
+// Namerno NE uvozi TeloPrijemaMejla iz prijem-mejla-db.ts (koji uvozi OVU datoteku za obradiMejlBanke) -
+// krug uvoza bi inače postojao samo zbog JEDNOG tipa. Pozivalac (prijem-mejla-db.ts) već seče priloge na
+// NAJVISE_PRILOGA_PO_MEJLU PRE poziva ove funkcije - ovde se prima SAMO fileName (sadržaj priloga se u
+// ovom koraku ne koristi, isto kao pravilo "samo imena" iz zadatka).
+export type UlazniMejlBanke = {
+  from: string;
+  subject: string;
+  text?: string;
+  messageId?: string;
+  attachments: { fileName: string }[];
+};
+
+export type IshodMejlaBanke =
+  | { ishod: "sacuvano"; bankEmailId: string; status: BankEmailStatus }
+  | { ishod: "duplikat"; bankEmailId: string }
+  | { ishod: "previse_mejlova" };
+
+// Korak "Mejlovi banke 2", ispravka (korisnikov zahtev): ograničenje broja mejlova banke PO FIRMI na sat
+// vremena - zaštita od "bombardovanja" (previše mejlova odjednom bi trošilo AI pozive bez kontrole).
+// NEMA nove tabele/brojača (zadatak) - broji se direktno iz BankEmail.createdAt, KLIZEĆI prozor
+// (poslednjih 60 minuta od "sada"), ne kalendarski sat - za razliku od dnevnog limita čitanja rešenja
+// (resenje-citanje-db.ts, koji namerno koristi POČETAK kalendarskog dana) klizeći prozor je ovde tačniji
+// za "na sat" zaštitu od naleta, jer sprečava da se iskoristi puni dupli limit odmah oko granice sata.
+export const NAJVISE_MEJLOVA_BANKE_NA_SAT = 20;
+
+async function brojMejlovaBankeUPoslednjemSatu(businessId: string): Promise<number> {
+  const satUnazad = new Date(Date.now() - 60 * 60 * 1000);
+  return prisma.bankEmail.count({ where: { businessId, createdAt: { gte: satUnazad } } });
+}
+
+function normalizujMejl(adresa: string): string {
+  return adresa.trim().toLowerCase();
+}
+
+// "Ime <adresa@primer.rs>" -> "Ime" (bez navodnika ako ih ima). Gola adresa (bez "<...>") -> null (nema
+// posebnog prikaznog imena, isti slučaj kao mejlovi koji stižu bez "display name").
+function izvuciImeIzOd(poljeOd: string): string | null {
+  const poklapanje = poljeOd.match(/^(.*)<[^>]+>\s*$/);
+  if (!poklapanje) return null;
+  const ime = poklapanje[1].trim().replace(/^"(.*)"$/, "$1").trim();
+  return ime || null;
+}
+
+// Normalizacija NAZIVA za poređenje pošiljaoca priliva sa Client.name - SAMO razmak/veličina slova
+// (trim, mala slova, višestruki razmaci na jedan). NAMERNO se ne skida "d.o.o."/"SRL"/"Inc." i slično iz
+// naziva (razmatrano, odbačeno) - skidanje tih sufiksa bi mogло STVORITI lažno poklapanje između DVE
+// različite firme sličnog imena (npr. "Acme Inc." i "Acme Trade d.o.o."), a zadatak izričito traži "bez
+// izmišljanja kad je dvosmisleno" - ovde se bira konzervativnija (stroža) varijanta, navedeno u izveštaju
+// kao odluka koju treba potvrditi.
+export function normalizujNazivZaPoredjenje(naziv: string): string {
+  return naziv.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+// Heš pošiljaoca+naslova+TELA (ne vremena, odstupanje od zadatka - videti izveštaj: "vreme" u ugovoru ne
+// postoji danas, server bi morao da koristi "sada" u trenutku obrade, što bi webhook PONOVNI POKUŠAJ
+// (isti mejl, drugi trenutak prijema) tretiralo kao DRUGI mejl - heš TELA je stabilan kroz ponovne
+// pokušaje iste isporuke, dok dva STVARNO različita mejla banke o prilivu gotovo uvek imaju različit
+// tekst tela). Message-ID (kad zahtev ga nosi) je i dalje PRVI izbor, isto kao u zadatku.
+function dedupeKeyOd(telo: { from: string; subject: string; text?: string; messageId?: string }): string {
+  if (telo.messageId && telo.messageId.trim()) {
+    return `mid:${telo.messageId.trim()}`;
+  }
+  const osnova = `${normalizujMejl(izvuciMejlAdresu(telo.from))}|${telo.subject.trim().toLowerCase()}|${(telo.text ?? "").trim()}`;
+  return `hash:${createHash("sha256").update(osnova).digest("hex")}`;
+}
+
+function sanitizujStaSamUradio(stavke: string[]): string[] {
+  return stavke
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .slice(0, 5);
+}
+
+async function pronadjiKlijenta(
+  businessId: string,
+  posiljaocPriliva: string | null,
+): Promise<{ id: string; name: string } | null> {
+  if (!posiljaocPriliva || !posiljaocPriliva.trim()) return null;
+  const trazeni = normalizujNazivZaPoredjenje(posiljaocPriliva);
+  const klijenti = await prisma.client.findMany({ where: { businessId }, select: { id: true, name: true } });
+  const poklapanja = klijenti.filter((k) => normalizujNazivZaPoredjenje(k.name) === trazeni);
+  // Nijedan ILI VIŠE OD JEDNOG poklapanja - ne biramo (zadatak: "bez izmišljanja kad je dvosmisleno").
+  return poklapanja.length === 1 ? poklapanja[0] : null;
+}
+
+// "Čeka uplatu" = status "poslata" (src/lib/invoice-status.ts). Ukupan iznos fakture NIJE kolona u bazi -
+// računa se preko IZRAČUNAJ istom funkcijom kao i svuda u projektu (izracunajUkupno), nikad se ne
+// duplira ta logika. Veza sa fakturom je OPCIONA (zadatak) - nepronađena/dvosmislena faktura NE menja
+// status mejla (klijent je već jasno pronađen, to je ono što odlučuje status).
+async function pronadjiFakturu(
+  businessId: string,
+  clientId: string,
+  amountPara: number,
+  valuta: string,
+): Promise<{ id: string; number: string } | null> {
+  const fakture = await prisma.invoice.findMany({
+    where: { businessId, clientId, status: "poslata" },
+    select: { id: true, number: true, currency: true, items: { select: { qty: true, price: true } } },
+  });
+  const poklapanja = fakture.filter(
+    (f) => f.currency.trim().toUpperCase() === valuta && izracunajUkupno(f.items) === amountPara,
+  );
+  return poklapanja.length === 1 ? { id: poklapanja[0].id, number: poklapanja[0].number } : null;
+}
+
+type PodaciZaCuvanje = {
+  senderName: string;
+  senderEmail: string;
+  posiljaocNaziv: string | null;
+  subject: string;
+  body: string;
+  kind: BankEmailKind;
+  amount: number | null;
+  currency: string | null;
+  clientId: string | null;
+  invoiceId: string | null;
+  status: BankEmailStatus;
+  replyTo: string;
+  staSamUradio: string[];
+  attachmentNames: string[];
+  dedupeKey: string;
+};
+
+async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise<{ id: string }> {
+  return prisma.bankEmail.create({
+    data: {
+      businessId,
+      senderName: p.senderName,
+      senderEmail: p.senderEmail,
+      posiljaocNaziv: p.posiljaocNaziv,
+      subject: p.subject,
+      body: p.body,
+      receivedAt: new Date(),
+      kind: p.kind,
+      amount: p.amount,
+      currency: p.currency,
+      clientId: p.clientId,
+      invoiceId: p.invoiceId,
+      status: p.status,
+      replyTo: p.replyTo,
+      staSamUradio: p.staSamUradio,
+      istorija: [{ label: "Mejl stigao", at: new Date().toISOString() }],
+      dedupeKey: p.dedupeKey,
+      attachments: p.attachmentNames.length
+        ? { create: p.attachmentNames.map((naziv) => ({ naziv })) }
+        : undefined,
+    },
+    select: { id: true },
+  });
+}
+
+// Obrađuje JEDAN primljen mejl koji NIJE "vlasnik + PDF rešenje" (prijem-mejla-db.ts odlučuje granu).
+// NIKAD ne baca - AI pad/neispravan izlaz se čuva kao treba_pomoc (zadatak tačka 4: mejl se NIKAD tiho ne
+// gubi), isto kao i svaki drugi ishod čitanja.
+export async function obradiMejlBanke(
+  biznis: { id: string },
+  telo: UlazniMejlBanke,
+): Promise<IshodMejlaBanke> {
+  const posiljaocAdresa = normalizujMejl(izvuciMejlAdresu(telo.from));
+  const posiljaocIme = izvuciImeIzOd(telo.from);
+  // Broj priloga je VEĆ ograničen na NAJVISE_PRILOGA_PO_MEJLU od pozivaoca (prijem-mejla-db.ts, pre
+  // poziva ove funkcije) - samo IMENA fajlova idu u prompt i u BankEmailAttachment, SADRŽAJ priloga se u
+  // ovom koraku ne čuva.
+  const imenaPriloga = telo.attachments.map((p) => p.fileName);
+
+  // Zaštita (zadatak tačka 4): sprečavanje dupliranja istog mejla - provera PRE AI poziva (nema smisla
+  // trošiti AI poziv na mejl koji se već jednom sačuvao, npr. webhook ponovni pokušaj isporuke).
+  const dedupeKey = dedupeKeyOd(telo);
+  const postojeci = await prisma.bankEmail.findFirst({ where: { businessId: biznis.id, dedupeKey } });
+  if (postojeci) {
+    return { ishod: "duplikat", bankEmailId: postojeci.id };
+  }
+
+  // Zaštita (korisnikov zahtev): najviše NAJVISE_MEJLOVA_BANKE_NA_SAT mejlova banke po firmi u poslednjem
+  // satu - PRE AI poziva i PRE čuvanja (mejl se u tom slučaju ni ne snima, prijem-mejla-db.ts vraća
+  // ok:false razlog "previse_mejlova"). Proverava se POSLE dedup provere iznad - ponovljena isporuka
+  // (webhook retry) istog mejla i dalje treba da vrati "duplikat" (već prihvaćen ranije), ne da je
+  // odbijena limitom.
+  if ((await brojMejlovaBankeUPoslednjemSatu(biznis.id)) >= NAJVISE_MEJLOVA_BANKE_NA_SAT) {
+    return { ishod: "previse_mejlova" };
+  }
+
+  const citanje = await procitajMejlBanke({
+    subject: telo.subject,
+    from: telo.from,
+    body: telo.text ?? "",
+    attachmentFileNames: imenaPriloga,
+  });
+
+  // AI poziv nije uspeo ILI je vratio neispravan oblik (zadatak tačka 4): mejl se I TADA snima, status
+  // treba_pomoc, jasna poruka - NIKAD se ne gubi tiho.
+  if (!citanje.ok) {
+    const mejl = await sacuvajMejlBanke(biznis.id, {
+      senderName: posiljaocIme ?? "Nepoznat pošiljalac",
+      senderEmail: posiljaocAdresa,
+      posiljaocNaziv: null,
+      subject: telo.subject,
+      body: telo.text ?? "",
+      kind: "priliv",
+      amount: null,
+      currency: null,
+      clientId: null,
+      invoiceId: null,
+      status: "treba_pomoc",
+      replyTo: posiljaocAdresa,
+      staSamUradio: ["Nisam uspeo da pročitam mejl."],
+      attachmentNames: imenaPriloga,
+      dedupeKey,
+    });
+    return { ishod: "sacuvano", bankEmailId: mejl.id, status: "treba_pomoc" };
+  }
+
+  const r = citanje.rezultat;
+  const senderName = r.banka ?? posiljaocIme ?? "Nepoznata banka";
+
+  // Tip "dodatni_dokument" je UVEK treba_pomoc (zadatak tačka 3) - nema pokušaja povezivanja sa klijentom/
+  // fakturom (banka traži dokument, ne prijavljuje priliv - veza sa klijentom tu nema smisla u ovom koraku).
+  if (r.tip === "dodatni_dokument") {
+    const mejl = await sacuvajMejlBanke(biznis.id, {
+      senderName,
+      senderEmail: posiljaocAdresa,
+      posiljaocNaziv: null,
+      subject: telo.subject,
+      body: telo.text ?? "",
+      kind: "zahtev_dodatni_dokument",
+      amount: null,
+      currency: null,
+      clientId: null,
+      invoiceId: null,
+      status: "treba_pomoc",
+      replyTo: r.odgovoriNa?.trim() || posiljaocAdresa,
+      staSamUradio: sanitizujStaSamUradio(r.staSamUradio),
+      attachmentNames: imenaPriloga,
+      dedupeKey,
+    });
+    return { ishod: "sacuvano", bankEmailId: mejl.id, status: "treba_pomoc" };
+  }
+
+  // r.tip === "priliv" | "nepoznato" - oba mapiraju na kind "priliv" (šema nema treći kind za
+  // "nepoznato" - najbliža bezbedna vrednost, polja amount/currency/posiljaocNaziv ostaju null umesto da
+  // se izmisli vrednost; postojeća UI "Priliv null" ivica za ovaj slučaj je navedena u izveštaju,
+  // nepromenjena - zadatak ne dozvoljava izmenu izgleda).
+  const amountPara = r.iznosTekst ? parsirajIznosZaPrilivUPara(r.iznosTekst) : null;
+  const valuta = r.valuta?.trim().toUpperCase() || null;
+
+  const dodatneStavke: string[] = [];
+  let klijent: { id: string; name: string } | null = null;
+  let faktura: { id: string; number: string } | null = null;
+
+  if (r.tip === "priliv") {
+    klijent = await pronadjiKlijenta(biznis.id, r.posiljaocPriliva);
+    if (klijent) {
+      dodatneStavke.push(`Pronašao sam klijenta "${klijent.name}".`);
+      if (amountPara !== null && valuta) {
+        faktura = await pronadjiFakturu(biznis.id, klijent.id, amountPara, valuta);
+        if (faktura) dodatneStavke.push(`Povezao sam uplatu sa fakturom ${faktura.number}.`);
+      }
+    } else {
+      dodatneStavke.push("Nisam sigurno pronašao klijenta za ovaj priliv.");
+    }
+  } else {
+    dodatneStavke.push("Nisam sigurno prepoznao o čemu je mejl.");
+  }
+
+  // Status (zadatak tačka 3): ceka_odobrenje SAMO kad je klijent jasno (nedvosmisleno) pronađen - u SVAKOM
+  // drugom slučaju (klijent nenađen/dvosmislen, ili tip je "nepoznato") treba_pomoc.
+  const status: BankEmailStatus = r.tip === "priliv" && klijent ? "ceka_odobrenje" : "treba_pomoc";
+
+  const mejl = await sacuvajMejlBanke(biznis.id, {
+    senderName,
+    senderEmail: posiljaocAdresa,
+    posiljaocNaziv: r.posiljaocPriliva?.trim() || null,
+    subject: telo.subject,
+    body: telo.text ?? "",
+    kind: "priliv",
+    amount: amountPara,
+    currency: valuta,
+    clientId: klijent?.id ?? null,
+    invoiceId: faktura?.id ?? null,
+    status,
+    replyTo: r.odgovoriNa?.trim() || posiljaocAdresa,
+    staSamUradio: [...sanitizujStaSamUradio(r.staSamUradio), ...dodatneStavke],
+    attachmentNames: imenaPriloga,
+    dedupeKey,
+  });
+  return { ishod: "sacuvano", bankEmailId: mejl.id, status };
+}
+
+// parsirajIznosRucnogUnosa (porez-resenje.ts) je napisana za dinarske iznose ručnog unosa, ali format
+// (tačka=hiljade, zarez=decimale, najviše 2 decimale) je isti za SVAKU valutu sa 2 decimale (EUR/USD/RSD),
+// zato se ovde ponovo koristi - nema razloga da se duplira isto parsiranje. Neuspeh parsiranja (format koji
+// model ipak nije napisao kako treba, ili je iznos nerazumno veliki) se NE tretira kao greška koja blokira
+// čuvanje - iznos jednostavno ostaje null (nije izmišljen), isto filozofski rešenje kao svuda u zadatku.
+function parsirajIznosZaPrilivUPara(iznosTekst: string): number | null {
+  const rezultat = parsirajIznosRucnogUnosa(iznosTekst);
+  return rezultat.ok ? rezultat.iznosPara : null;
+}

@@ -38,7 +38,7 @@ export function DetaljMejlaTelefon({ mejl, prikaz, sada }: { mejl: DetaljMejla; 
       </Link>
 
       <div className={styles.zaglavljeTekst}>
-        <h1 className={styles.naslov}>{naslovDetalja(mejl.kind, iznosTekst, platilacNaslov)}</h1>
+        <h1 className={styles.naslov}>{naslovDetalja(mejl.kind, iznosTekst, platilacNaslov, mejl.subject)}</h1>
         <p className={styles.opis}>
           {mejl.senderName}, {formatStigloDetalj(mejl.receivedAt, sada)}
         </p>

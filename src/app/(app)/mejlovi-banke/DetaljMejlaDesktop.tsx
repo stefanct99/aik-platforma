@@ -33,13 +33,13 @@ export function DetaljMejlaDesktop({ mejl, prikaz, sada }: { mejl: DetaljMejla; 
       <div className={styles.mrvice}>
         <Link href="/mejlovi-banke">Mejlovi banke</Link>
         <span>/</span>
-        <span className={styles.mrvicaAktivna}>{naslovKratak(mejl.kind, iznosTekst)}</span>
+        <span className={styles.mrvicaAktivna}>{naslovKratak(mejl.kind, iznosTekst, mejl.subject)}</span>
       </div>
 
       <div className={styles.glava}>
         <div className={styles.glavaTekst}>
           <h1 className={styles.naslov}>
-            {naslovDetalja(mejl.kind, iznosTekst, platilacNaslov)}
+            {naslovDetalja(mejl.kind, iznosTekst, platilacNaslov, mejl.subject)}
             <span className={styles.pilula}>
               <StatusPilula status={mejl.status} />
             </span>

@@ -47,12 +47,20 @@ export async function POST(request: Request) {
 
   const rezultat = await obradiPrijemMejla(telo);
   if (!rezultat.ok) {
-    if (rezultat.razlog === "nepoznata_adresa") {
-      return new NextResponse("Nepoznata adresa.", { status: 404 });
+    // Korak "Mejlovi banke 2" je uklonio "nepoznat_posiljalac" (svaki pošiljalac koji nije vlasnik+PDF sad
+    // ide u mejlBanke granu ispod). Ispravka (korisnikov zahtev): "previse_mejlova" - limit mejlova banke
+    // na sat (mejl-banke-obrada-db.ts) je dostignut, mejl NIJE sačuvan - 429 (Too Many Requests).
+    if (rezultat.razlog === "previse_mejlova") {
+      return new NextResponse("Previše mejlova banke u poslednjem satu.", { status: 429 });
     }
-    // "nepoznat_posiljalac" - zadatak tačka 3: 200, ništa se ne čuva/troši.
-    return NextResponse.json({ ok: false, razlog: rezultat.razlog }, { status: 200 });
+    return new NextResponse("Nepoznata adresa.", { status: 404 });
   }
 
+  // Korak "Mejlovi banke 2" (zadatak tačka 5): oblik odgovora za STARI tok (rešenje) je NEPROMENJEN -
+  // "rezultati" se šalje TAČNO kao do sada. Novi tok (mejl banke) dodaje SAMO novo polje "mejlBanke",
+  // razlikovano prisustvom tog polja - ništa se ne dodaje/oduzima iz starog oblika.
+  if ("mejlBanke" in rezultat) {
+    return NextResponse.json({ ok: true, mejlBanke: rezultat.mejlBanke }, { status: 200 });
+  }
   return NextResponse.json({ ok: true, rezultati: rezultat.rezultati }, { status: 200 });
 }

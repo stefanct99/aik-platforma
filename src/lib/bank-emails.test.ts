@@ -13,6 +13,7 @@ import {
   nazivPlatiocaIliZamena,
   odrediPrikazDetalja,
   parsirajMejloviFilter,
+  razlikujuSeAdrese,
   recenicaSlanja,
   statusAdreseTekst,
   type BankEmailStatus,
@@ -77,13 +78,25 @@ describe("nazivPlatiocaIliZamena", () => {
 
 describe("naslovDetalja", () => {
   it("priliv sa platiocem", () => {
-    expect(naslovDetalja("priliv", "1.200,00 EUR", "Acme Inc.")).toBe("Priliv 1.200,00 EUR od Acme Inc.");
+    expect(naslovDetalja("priliv", "1.200,00 EUR", "Acme Inc.", "Subjekat")).toBe(
+      "Priliv 1.200,00 EUR od Acme Inc.",
+    );
   });
   it("priliv bez platioca (nepoznat pošiljalac)", () => {
-    expect(naslovDetalja("priliv", "1.250,00 EUR", null)).toBe("Priliv 1.250,00 EUR");
+    expect(naslovDetalja("priliv", "1.250,00 EUR", null, "Subjekat")).toBe("Priliv 1.250,00 EUR");
   });
-  it("zahtev_dodatni_dokument ignoriše iznos/platioca", () => {
-    expect(naslovDetalja("zahtev_dodatni_dokument", null, null)).toBe("Zahtev za dodatni dokument");
+  it("zahtev_dodatni_dokument ignoriše iznos/platioca/subjekat", () => {
+    expect(naslovDetalja("zahtev_dodatni_dokument", null, null, "Subjekat")).toBe("Zahtev za dodatni dokument");
+  });
+  // Ispravka (korisnikova prijava, Korak "Mejlovi banke 2" tačka 3): priliv BEZ iznosa (AI nije
+  // prepoznao iznos/valutu) ranije je davalo doslovno "Priliv null" - sad je naslov subjekat mejla.
+  it("priliv BEZ iznosa (iznosTekst null) - naslov je subjekat mejla, NIKAD 'Priliv null'", () => {
+    expect(naslovDetalja("priliv", null, "Acme Inc.", "Obaveštenje o prilivu na račun")).toBe(
+      "Obaveštenje o prilivu na račun",
+    );
+    expect(naslovDetalja("priliv", null, null, "Obaveštenje o prilivu na račun")).toBe(
+      "Obaveštenje o prilivu na račun",
+    );
   });
 });
 
@@ -139,10 +152,27 @@ describe("formatStigloMeta", () => {
 
 describe("naslovKratak", () => {
   it("priliv - BEZ platioca, za razliku od naslovDetalja (primer sa Mb3 mrvica)", () => {
-    expect(naslovKratak("priliv", "1.200,00 EUR")).toBe("Priliv 1.200,00 EUR");
+    expect(naslovKratak("priliv", "1.200,00 EUR", "Subjekat")).toBe("Priliv 1.200,00 EUR");
   });
   it("zahtev_dodatni_dokument", () => {
-    expect(naslovKratak("zahtev_dodatni_dokument", null)).toBe("Zahtev za dodatni dokument");
+    expect(naslovKratak("zahtev_dodatni_dokument", null, "Subjekat")).toBe("Zahtev za dodatni dokument");
+  });
+  it("priliv BEZ iznosa (iznosTekst null) - naslov je subjekat mejla, NIKAD 'Priliv null'", () => {
+    expect(naslovKratak("priliv", null, "Obaveštenje o prilivu na račun")).toBe(
+      "Obaveštenje o prilivu na račun",
+    );
+  });
+});
+
+describe("razlikujuSeAdrese", () => {
+  it("iste adrese - false", () => {
+    expect(razlikujuSeAdrese("obavestenja@erstebank.rs", "obavestenja@erstebank.rs")).toBe(false);
+  });
+  it("iste adrese, razlika u velikim/malim slovima i razmaku - i dalje false", () => {
+    expect(razlikujuSeAdrese("  Obavestenja@ErsteBank.rs ", "obavestenja@erstebank.rs")).toBe(false);
+  });
+  it("različite adrese - true", () => {
+    expect(razlikujuSeAdrese("devizni.dokumenta@erstebank.rs", "obavestenja@erstebank.rs")).toBe(true);
   });
 });
 

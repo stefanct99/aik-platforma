@@ -1,0 +1,238 @@
+// Mejlovi banke - STVARAN prijem (Korak "Mejlovi banke 2") - isti princip kao e2e/prijem-mejla.spec.ts
+// (simulira poziv servisa koji prima mejlove direktno na /api/prijem-mejla), ali za NOVI tok (mejl banke,
+// ne rešenje Poreske uprave). AI čitanje je uvek LAŽNO ovde (FAKE_MEJL_BANKE_CITANJE=1, scripts/e2e-server.ts)
+// - markeri u "text" polju tela zahteva biraju ishod čitanja (vidi mejl-banke-citanje.ts).
+import { test, expect } from "@playwright/test";
+import { e2eDb } from "./db";
+import { composeInboundAddress } from "../src/lib/inbound-mail";
+
+const TAJNA = process.env.INBOUND_MAIL_SECRET;
+
+test.describe.configure({ mode: "serial" });
+
+function ociscenaBaza() {
+  e2eDb("mejlovi-cisti");
+  e2eDb("delete-tax-document-uploads");
+}
+
+test.beforeAll(() => ociscenaBaza());
+test.afterAll(() => ociscenaBaza());
+
+function osnovnoTelo(telo: Partial<{ from: string; subject: string; text: string; messageId: string }>) {
+  return {
+    from: "Erste Bank <obavestenja@erstebank.rs>",
+    subject: "Priliv na račun",
+    text: "Nebitan tekst.",
+    attachments: [] as unknown[],
+    ...telo,
+  };
+}
+
+async function posaljiMejl(
+  page: import("@playwright/test").Page,
+  inboundSlug: string,
+  inboundCode: string,
+  telo: ReturnType<typeof osnovnoTelo>,
+) {
+  return page.request.post("/api/prijem-mejla", {
+    headers: { "x-inbound-secret": TAJNA ?? "" },
+    data: { to: composeInboundAddress(inboundSlug, inboundCode), ...telo },
+  });
+}
+
+test("priliv sa JASNIM klijentom (Acme Inc. (E2E)) - ceka_odobrenje, prikazuje se na listi/detalju", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+  };
+
+  const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
+    subject: "Priliv - jasan klijent",
+    text: "E2E_MB_PRILIV:500,00:EUR:Acme Inc. (E2E)",
+  }));
+
+  expect(odgovor.status()).toBe(200);
+  const telo = await odgovor.json();
+  expect(telo.ok).toBe(true);
+  expect(telo.mejlBanke.ishod).toBe("sacuvano");
+  expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
+
+  await page.goto(`/mejlovi-banke/${telo.mejlBanke.bankEmailId}`);
+  const desktop = page.getByTestId("mejl-detalj-desktop");
+  await expect(desktop.getByText("Čeka tvoje odobrenje")).toBeVisible();
+  await expect(desktop.getByRole("heading", { name: /Acme Inc/ })).toBeVisible();
+});
+
+test("priliv koji se poklapa i sa fakturom koja čeka uplatu - faktura se povezuje, 'Otvori fakturu' je stvaran link", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+  };
+  const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
+    klijent: "Acme",
+    valuta: "EUR",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 15,
+    cenaPara: 150_000,
+  }) as { id: string; broj: string };
+
+  const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
+    subject: "Priliv - sa fakturom",
+    text: "E2E_MB_PRILIV:1.500,00:EUR:Acme Inc. (E2E)",
+  }));
+  const telo = await odgovor.json();
+  expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
+
+  const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as {
+    clientName: string | null;
+    invoiceNumber: string | null;
+    staSamUradio: string[];
+  };
+  expect(mejl.clientName).toBe("Acme Inc. (E2E)");
+  expect(mejl.invoiceNumber).toBe(broj);
+  expect(mejl.staSamUradio.some((s) => s.includes(broj))).toBe(true);
+
+  e2eDb("delete-invoice", { id: fakturaId });
+});
+
+test("priliv sa NEPOZNATIM pošiljaocem - treba_pomoc", async ({ page }) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+  };
+
+  const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
+    subject: "Priliv - nepoznat pošiljalac",
+    text: "E2E_MB_PRILIV:200,00:EUR:Ova Firma Ne Postoji DOO",
+  }));
+  const telo = await odgovor.json();
+  expect(telo.mejlBanke.status).toBe("treba_pomoc");
+
+  await page.goto(`/mejlovi-banke/${telo.mejlBanke.bankEmailId}`);
+  await expect(
+    page.getByTestId("mejl-detalj-desktop").getByText("Detalji za ovaj status dolaze u sledećem koraku."),
+  ).toBeVisible();
+});
+
+test("zahtev za dodatni dokument - UVEK treba_pomoc", async ({ page }) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+  };
+
+  const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
+    subject: "Potreban dodatan dokument",
+    text: "E2E_MB_DODATNI_DOKUMENT",
+  }));
+  const telo = await odgovor.json();
+  expect(telo.mejlBanke.status).toBe("treba_pomoc");
+});
+
+test("neispravan izlaz AI čitanja - mejl se I DALJE čuva (treba_pomoc), ne gubi se", async ({ page }) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+  };
+
+  const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
+    subject: "Neispravan AI izlaz",
+    text: "E2E_MB_NEVALJAN_ODGOVOR",
+  }));
+  expect(odgovor.status()).toBe(200);
+  const telo = await odgovor.json();
+  expect(telo.ok).toBe(true);
+  expect(telo.mejlBanke.ishod).toBe("sacuvano");
+  expect(telo.mejlBanke.status).toBe("treba_pomoc");
+
+  const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as { staSamUradio: string[] };
+  expect(mejl.staSamUradio).toEqual(["Nisam uspeo da pročitam mejl."]);
+});
+
+test("duplikat (isti pošiljalac+naslov+telo) - druga pošiljka se NE čuva kao nov red", async ({ page }) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+  };
+  const telo = osnovnoTelo({ subject: "Priliv - duplikat e2e", text: "E2E_MB_PRILIV:100,00:EUR:Nepoznata Firma" });
+
+  const prviOdgovor = await posaljiMejl(page, inboundSlug, inboundCode, telo);
+  const prviTelo = await prviOdgovor.json();
+  expect(prviTelo.mejlBanke.ishod).toBe("sacuvano");
+
+  const drugiOdgovor = await posaljiMejl(page, inboundSlug, inboundCode, telo);
+  expect(drugiOdgovor.status()).toBe(200);
+  const drugiTelo = await drugiOdgovor.json();
+  expect(drugiTelo.mejlBanke).toEqual({ ishod: "duplikat", bankEmailId: prviTelo.mejlBanke.bankEmailId });
+});
+
+test("limit 20 mejlova banke na sat - 21. mejl se odbija (429), ne pojavljuje se na listi", async ({ page }) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+  };
+  for (let i = 0; i < 20; i++) {
+    e2eDb("create-bank-email", {
+      subject: `Ispuna limita ${i}`,
+      receivedAt: new Date().toISOString(),
+      status: "treba_pomoc",
+    });
+  }
+
+  const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
+    subject: "21. mejl, preko limita",
+    text: "E2E_MB_PRILIV:100,00:EUR:Neko",
+  }));
+  expect(odgovor.status()).toBe(429);
+
+  await page.goto("/mejlovi-banke");
+  await expect(page.getByTestId("mejlovi-desktop").locator('a[href="/mejlovi-banke"]')).toContainText("20");
+  await expect(page.getByText("21. mejl, preko limita")).toHaveCount(0);
+});
+
+test("STARI tok (vlasnik + PDF rešenje) ostaje NEPROMENJEN i kroz ovaj novi endpoint-kontrakt", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  const { inboundSlug, inboundCode, vlasnikEmail } = e2eDb("get-e2e-firma-inbound") as {
+    inboundSlug: string;
+    inboundCode: string;
+    vlasnikEmail: string;
+  };
+
+  const odgovor = await page.request.post("/api/prijem-mejla", {
+    headers: { "x-inbound-secret": TAJNA ?? "" },
+    data: {
+      to: composeInboundAddress(inboundSlug, inboundCode),
+      from: `Poreska uprava <${vlasnikEmail}>`,
+      subject: "Rešenje o utvrđivanju akontacija",
+      attachments: [
+        {
+          fileName: "resenje.pdf",
+          mimeType: "application/pdf",
+          contentBase64: Buffer.from("%PDF-1.4\nprobno rešenje\n%%EOF").toString("base64"),
+        },
+      ],
+    },
+  });
+
+  expect(odgovor.status()).toBe(200);
+  const telo = await odgovor.json();
+  // Oblik odgovora je TAČNO isti kao pre Koraka "Mejlovi banke 2" (bez "mejlBanke" polja).
+  expect(telo).toEqual({ ok: true, rezultati: [{ ishod: "procitano", fileName: "resenje.pdf" }] });
+
+  await page.goto("/porez/dodaj-resenje");
+  await expect(page.getByRole("heading", { name: "Proveri šta sam pročitao" })).toBeVisible();
+
+  e2eDb("delete-tax-document-uploads");
+});

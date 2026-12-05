@@ -12,6 +12,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { getBusinessByInboundAddress } from "./business";
 import { prepoznajTipFajla } from "./file-type";
 import { izvuciMejlAdresu, rasclaniInboundAdresu } from "./inbound-mail";
+import { obradiMejlBanke, type IshodMejlaBanke } from "./mejl-banke-obrada-db";
 import { otpremiIProcitajResenjeZaFirmu } from "./resenje-citanje-db";
 
 export const NAJVECA_VELICINA_TELA_BAJTOVA = 30 * 1024 * 1024; // 30 MB (zadatak tačka 1)
@@ -31,7 +32,19 @@ export function proveriInboundSecret(dati: string | null, ocekivani: string): bo
 export const NAJVISE_PRILOGA_PO_MEJLU = 4;
 
 export type PrilogMejla = { fileName: string; mimeType: string; contentBase64: string };
-export type TeloPrijemaMejla = { to: string; from: string; subject: string; attachments: PrilogMejla[] };
+// Korak "Mejlovi banke 2": "text" (telo mejla) i "messageId" su DODATI, OBA OPCIONA - telo zahteva do
+// sada (Korak 10e-9) nije nosilo ni jedno ni drugo (nije postojao stvaran provajder/ugovor za njih), a
+// novom toku (mejl-banke-obrada-db.ts) treba tekst mejla za AI čitanje i Message-ID za sprečavanje
+// dupliranja. Oba opciona i NE DODAJU se u required polja ispod (raspakujTeloPrijemaMejla) - stari oblik
+// tela (bez ta dva polja) ostaje potpuno važeći, isto kao i do sada (vidi izveštaj: tačna izmena ugovora).
+export type TeloPrijemaMejla = {
+  to: string;
+  from: string;
+  subject: string;
+  attachments: PrilogMejla[];
+  text?: string;
+  messageId?: string;
+};
 
 // Zadatak tačka 4: ishod po prilogu - NIKAD pročitani iznosi/PIB (samo ime fajla i ishod, zadatak tačka
 // 4/5 - odgovor rute ne sme da ih sadrži).
@@ -41,9 +54,17 @@ export type IshodPriloga =
   | { ishod: "greska"; fileName: string; razlog: string }
   | { ishod: "preskoceno"; fileName: string };
 
+// Korak "Mejlovi banke 2": DVA MOGUĆA ok:true oblika, razlikovana PRISUSTVOM polja ("rezultati" protiv
+// "mejlBanke") - stari oblik { ok:true, rezultati } je NEPROMENJEN (ni jedno polje dodato/oduzeto), nema
+// više "nepoznat_posiljalac" (vidi obradiPrijemMejla ispod - svaki pošiljalac koji NIJE vlasnik+PDF sada
+// ide u novi tok umesto da se odbije; videti izveštaj za posledicu na postojeći test istog imena).
+// Ispravka (korisnikov zahtev): ishod "previse_mejlova" iz obradiMejlBanke (limit NAJVISE_MEJLOVA_BANKE_NA_SAT
+// na sat) NIKAD ne stiže kao "mejlBanke" (ne bi imao smisla - mejl nije ni sačuvan) - obradiPrijemMejla ga
+// prevodi u TOP-LEVEL neuspeh, isti oblik kao "nepoznata_adresa".
 export type RezultatPrijemaMejla =
   | { ok: true; rezultati: IshodPriloga[] }
-  | { ok: false; razlog: "nepoznata_adresa" | "nepoznat_posiljalac" };
+  | { ok: true; mejlBanke: IshodMejlaBanke }
+  | { ok: false; razlog: "nepoznata_adresa" | "previse_mejlova" };
 
 function normalizujMejl(adresa: string): string {
   return adresa.trim().toLowerCase();
@@ -68,9 +89,14 @@ export function oznaciPrilogeZaObradu(attachments: PrilogMejla[]): OznacenPrilog
 // JSON.parse sam po sebi ne garantuje da polja postoje i da su pravog tipa.
 export function raspakujTeloPrijemaMejla(sirovo: unknown): TeloPrijemaMejla | null {
   if (typeof sirovo !== "object" || sirovo === null) return null;
-  const { to, from, subject, attachments } = sirovo as Record<string, unknown>;
+  const { to, from, subject, attachments, text, messageId } = sirovo as Record<string, unknown>;
   if (typeof to !== "string" || typeof from !== "string" || typeof subject !== "string") return null;
   if (!Array.isArray(attachments)) return null;
+  // "text"/"messageId" su OPCIONI (vidi TeloPrijemaMejla) - kad POLJE POSTOJI, mora biti string (isto
+  // strogo pravilo kao ostala polja), ali NEDOSTAJANJE polja (undefined) je ispravno, za razliku od
+  // to/from/subject koji su obavezni.
+  if (text !== undefined && typeof text !== "string") return null;
+  if (messageId !== undefined && typeof messageId !== "string") return null;
 
   const prilozi: PrilogMejla[] = [];
   for (const stavka of attachments) {
@@ -81,13 +107,33 @@ export function raspakujTeloPrijemaMejla(sirovo: unknown): TeloPrijemaMejla | nu
     }
     prilozi.push({ fileName, mimeType, contentBase64 });
   }
-  return { to, from, subject, attachments: prilozi };
+  return {
+    to,
+    from,
+    subject,
+    attachments: prilozi,
+    ...(text !== undefined ? { text } : {}),
+    ...(messageId !== undefined ? { messageId } : {}),
+  };
 }
 
 // Zadatak tačka 5: u logovima SAMO id firme, ime fajla i ishod - NIKAD sadržaj priloga, pročitani iznos,
 // PIB ni JMBG.
 function zabeleziIshod(businessId: string, fileName: string, ishod: string): void {
   console.log(`Prijem mejla: firma ${businessId}, fajl "${fileName}" -> ${ishod}.`);
+}
+
+// Zadatak tačka 1 (Korak "Mejlovi banke 2"): grananje - vlasnik firme KOJI šalje BAR JEDAN prilog čiji
+// je STVARAN sadržaj PDF (isto prepoznavanje kao oznaciPrilogeZaObradu, samo PRE sečenja na
+// NAJVISE_PRILOGA_PO_MEJLU - prilog van tog limita se ni u starom toku ne bi obradio, zato se ni ovde ne
+// računa) ide starim tokom (rešenje Poreske uprave), NEPROMENJENO. Svaki drugi slučaj (bilo ko drugi, ili
+// i sâm vlasnik ali BEZ PDF priloga) ide novim tokom (mejl-banke-obrada-db.ts).
+function imaPdfPrilog(attachments: PrilogMejla[]): boolean {
+  return attachments.slice(0, NAJVISE_PRILOGA_PO_MEJLU).some((prilog) => {
+    const bajtovi = Buffer.from(prilog.contentBase64, "base64");
+    const prepoznat = prepoznajTipFajla(bajtovi);
+    return prepoznat.ok && prepoznat.tip === "pdf";
+  });
 }
 
 export async function obradiPrijemMejla(telo: TeloPrijemaMejla): Promise<RezultatPrijemaMejla> {
@@ -99,9 +145,20 @@ export async function obradiPrijemMejla(telo: TeloPrijemaMejla): Promise<Rezulta
 
   const posiljalac = normalizujMejl(izvuciMejlAdresu(telo.from));
   const vlasnik = normalizujMejl(biznis.owner.email);
-  if (posiljalac !== vlasnik) {
-    zabeleziIshod(biznis.id, "(mejl odbijen pre priloga)", "nepoznat_posiljalac");
-    return { ok: false, razlog: "nepoznat_posiljalac" };
+
+  if (posiljalac !== vlasnik || !imaPdfPrilog(telo.attachments)) {
+    const ishod = await obradiMejlBanke(biznis, {
+      from: telo.from,
+      subject: telo.subject,
+      text: telo.text,
+      messageId: telo.messageId,
+      attachments: telo.attachments.slice(0, NAJVISE_PRILOGA_PO_MEJLU),
+    });
+    zabeleziIshod(biznis.id, "(mejl banke)", ishod.ishod);
+    if (ishod.ishod === "previse_mejlova") {
+      return { ok: false, razlog: "previse_mejlova" };
+    }
+    return { ok: true, mejlBanke: ishod };
   }
 
   const oznaceni = oznaciPrilogeZaObradu(telo.attachments);

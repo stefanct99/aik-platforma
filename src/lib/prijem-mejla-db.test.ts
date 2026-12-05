@@ -13,6 +13,13 @@ vi.mock("./resenje-citanje", async (importOriginal) => {
   return { ...stvarno, procitajResenje: mockProcitajResenje };
 });
 
+// Korak "Mejlovi banke 2": grana mejlova banke se testira OVDE samo na nivou "da li se poziva i da li se
+// njen ishod prenosi" (sama logika klijent/faktura/dedup ima SVOJ integracioni test,
+// mejl-banke-obrada-db.test.ts) - zato je ceo mejl-banke-obrada-db.ts mock-ovan, isti princip kao
+// resenje-citanje iznad.
+const mockObradiMejlBanke = vi.fn();
+vi.mock("./mejl-banke-obrada-db", () => ({ obradiMejlBanke: mockObradiMejlBanke }));
+
 const {
   NAJVISE_PRILOGA_PO_MEJLU,
   obradiPrijemMejla,
@@ -205,8 +212,13 @@ describe("obradiPrijemMejla (Korak 10e-9, integracioni test)", () => {
     expect(mockProcitajResenje).not.toHaveBeenCalled();
   });
 
-  it("tuđ pošiljalac (from != mejl vlasnika firme) - ok:false, ništa se ne čuva, AI čitanje se ne troši", async () => {
+  // Korak "Mejlovi banke 2" (IZMENA postojećeg testa, videti izveštaj): pošiljalac koji NIJE vlasnik
+  // firme više se ne odbija kao "nepoznat_posiljalac" - sad ide u NOVI tok (mejl banke), isto kao mejl
+  // od banke. Stari naziv testa je zadržan (opisuje isti ulaz), ali je ishod ažuriran na novo ponašanje -
+  // stari tok (resenje-citanje/taxDocumentUpload) se i dalje NE troši/upisuje, to ostaje nepromenjeno.
+  it("tuđ pošiljalac (from != mejl vlasnika firme) - ide u NOVI tok (mejl banke), stari tok se ne troši", async () => {
     const { biznis } = await napraviKorisnikaSaFirmom("Mejl Test Firma 2");
+    mockObradiMejlBanke.mockResolvedValueOnce({ ishod: "sacuvano", bankEmailId: "bemail1", status: "treba_pomoc" });
 
     const rezultat = await obradiPrijemMejla({
       to: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
@@ -215,10 +227,79 @@ describe("obradiPrijemMejla (Korak 10e-9, integracioni test)", () => {
       attachments: [prilog("resenje.pdf", PDF_B64)],
     });
 
-    expect(rezultat).toEqual({ ok: false, razlog: "nepoznat_posiljalac" });
+    expect(rezultat).toEqual({
+      ok: true,
+      mejlBanke: { ishod: "sacuvano", bankEmailId: "bemail1", status: "treba_pomoc" },
+    });
     expect(mockProcitajResenje).not.toHaveBeenCalled();
+    expect(mockObradiMejlBanke).toHaveBeenCalledTimes(1);
     const broj = await prisma.taxDocumentUpload.count({ where: { businessId: biznis.id } });
     expect(broj).toBe(0);
+  });
+
+  it("obradiMejlBanke vrati 'previse_mejlova' - prevodi se u TOP-LEVEL ok:false (ne u mejlBanke)", async () => {
+    const { biznis } = await napraviKorisnikaSaFirmom("Mejl Test Firma 2a");
+    mockObradiMejlBanke.mockResolvedValueOnce({ ishod: "previse_mejlova" });
+
+    const rezultat = await obradiPrijemMejla({
+      to: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
+      from: "neko-drugi@primer.rs",
+      subject: "Mejl banke preko limita",
+      attachments: [],
+    });
+
+    expect(rezultat).toEqual({ ok: false, razlog: "previse_mejlova" });
+  });
+
+  it("vlasnik firme, ALI bez PDF priloga (samo JPG) - ide u NOVI tok (mejl banke), ne stari", async () => {
+    const { biznis, vlasnikEmail } = await napraviKorisnikaSaFirmom("Mejl Test Firma 2b");
+    mockObradiMejlBanke.mockResolvedValueOnce({ ishod: "sacuvano", bankEmailId: "bemail2", status: "ceka_odobrenje" });
+
+    const rezultat = await obradiPrijemMejla({
+      to: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
+      from: vlasnikEmail,
+      subject: "Slika, ne rešenje",
+      attachments: [prilog("slika.jpg", JPG_B64, "image/jpeg")],
+    });
+
+    expect(rezultat).toEqual({
+      ok: true,
+      mejlBanke: { ishod: "sacuvano", bankEmailId: "bemail2", status: "ceka_odobrenje" },
+    });
+    expect(mockProcitajResenje).not.toHaveBeenCalled();
+    expect(mockObradiMejlBanke).toHaveBeenCalledTimes(1);
+  });
+
+  it("vlasnik firme sa PDF prilogom MEĐU više priloga - i dalje stari tok (ima bar jedan PDF)", async () => {
+    const { biznis, vlasnikEmail } = await napraviKorisnikaSaFirmom("Mejl Test Firma 2c");
+    const procitanoRezultat = {
+      ok: true,
+      rezultat: {
+        godina: 2026,
+        pib: biznis.pib,
+        vrstaDokumenta: "porez",
+        stavke: {
+          porez: { mesecniIznosPara: 495_000, racunPrimaoca: "84071112284347", pozivNaBroj: "97 11", trebaRucnuProveru: false },
+          pio: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+          zdravstveno: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+          nezaposlenost: { mesecniIznosPara: null, racunPrimaoca: null, pozivNaBroj: null, trebaRucnuProveru: false },
+        },
+      },
+    };
+    // Dva priloga koja prolaze sniffing (jpg i pdf) = DVA poziva procitajResenje.
+    mockProcitajResenje.mockResolvedValueOnce(procitanoRezultat).mockResolvedValueOnce(procitanoRezultat);
+
+    const rezultat = await obradiPrijemMejla({
+      to: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
+      from: vlasnikEmail,
+      subject: "Slika i rešenje",
+      attachments: [prilog("slika.jpg", JPG_B64, "image/jpeg"), prilog("resenje.pdf", PDF_B64)],
+    });
+
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect("rezultati" in rezultat).toBe(true);
+    expect(mockObradiMejlBanke).not.toHaveBeenCalled();
   });
 
   it("poređenje 'from' je bez razlike velikih/malih slova", async () => {
@@ -264,7 +345,7 @@ describe("obradiPrijemMejla (Korak 10e-9, integracioni test)", () => {
     });
 
     expect(rezultat.ok).toBe(true);
-    if (!rezultat.ok) return;
+    if (!rezultat.ok || !("rezultati" in rezultat)) return;
     expect(rezultat.rezultati).toHaveLength(1);
     expect(rezultat.rezultati[0].ishod).toBe("greska");
     expect(mockProcitajResenje).not.toHaveBeenCalled();

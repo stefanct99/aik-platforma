@@ -189,3 +189,107 @@ test("treba_pomoc ('neopisano', bez frejma u ovom koraku) - samo Mejl banke kart
   await expect(desktop.getByRole("button")).toHaveCount(0);
   await expect(desktop.getByRole("link", { name: /Otvori fakturu/ })).toHaveCount(0);
 });
+
+// Ispravka (korisnikova prijava, Korak "Mejlovi banke 2" tačka 5): upozorenje "banka traži da se
+// dokumenta pošalju na ovu DRUGU adresu" sme da se prikaže SAMO kad se replyTo STVARNO razlikuje od
+// senderEmail - polje sa adresom i "Izmeni" ostaju u oba slučaja. Pokriveno na desktopu (>=1280px) i
+// telefonu (365px, isti princip kao e2e/mejlovi-banke-vizuelno.spec.ts).
+test.describe("'Kome vraćam' - upozorenje o drugoj adresi", () => {
+  test.afterAll(() => ociscenaBaza());
+
+  for (const sirina of [1440, 365] as const) {
+    const testId = sirina >= 1280 ? "mejl-detalj-desktop" : "mejl-detalj-telefon";
+
+    test(`${sirina}px: ISTA adresa (replyTo = senderEmail, bez obzira na velika/mala slova) - BEZ upozorenja`, async ({
+      page,
+    }) => {
+      ociscenaBaza();
+      const { id } = e2eDb("create-bank-email", {
+        subject: "Priliv - test ISTA",
+        receivedAt: new Date().toISOString(),
+        kind: "priliv",
+        amount: 50_000,
+        currency: "EUR",
+        clientName: "Acme",
+        status: "ceka_odobrenje",
+        senderEmail: "obavestenja@erstebank.rs",
+        replyTo: "Obavestenja@ErsteBank.rs",
+      }) as { id: string };
+
+      await page.setViewportSize({ width: sirina, height: 900 });
+      await page.goto(`/mejlovi-banke/${id}`);
+      const detalj = page.getByTestId(testId);
+      await expect(detalj.getByText("Adresa za odgovor")).toBeVisible();
+      // .first() - "Obavestenja@ErsteBank.rs" (replyTo) se poklapa i sa "obavestenja@erstebank.rs" (senderEmail)
+      // u kartici "Mejl banke" (getByText je bez razlike velikih/malih slova) - oba su ispravna, bira se prvi.
+      await expect(detalj.getByText("Obavestenja@ErsteBank.rs").first()).toBeVisible();
+      await expect(detalj.getByText("Izmeni")).toBeVisible();
+      await expect(detalj.getByText("Našao sam je u tekstu mejla", { exact: false })).toHaveCount(0);
+    });
+
+    test(`${sirina}px: RAZLIČITA adresa - upozorenje VIDLJIVO, adresa i dalje prikazana`, async ({ page }) => {
+      ociscenaBaza();
+      const { id } = e2eDb("create-bank-email", {
+        subject: "Priliv - test RAZLICITA",
+        receivedAt: new Date().toISOString(),
+        kind: "priliv",
+        amount: 50_000,
+        currency: "EUR",
+        clientName: "Acme",
+        status: "ceka_odobrenje",
+        senderEmail: "obavestenja@erstebank.rs",
+        replyTo: "devizni.dokumenta@erstebank.rs",
+      }) as { id: string };
+
+      await page.setViewportSize({ width: sirina, height: 900 });
+      await page.goto(`/mejlovi-banke/${id}`);
+      const detalj = page.getByTestId(testId);
+      await expect(detalj.getByText("devizni.dokumenta@erstebank.rs").first()).toBeVisible();
+      await expect(detalj.getByText("Izmeni")).toBeVisible();
+      await expect(detalj.getByText("Našao sam je u tekstu mejla", { exact: false })).toBeVisible();
+      // .first() - "obavestenja@erstebank.rs" se pojavljuje i u kartici "Mejl banke" ("Od: ...") i u
+      // samom tekstu upozorenja - oba su ispravna, bira se prvi.
+      await expect(detalj.getByText("obavestenja@erstebank.rs", { exact: false }).first()).toBeVisible();
+    });
+  }
+});
+
+// Ispravka (korisnikova prijava, Korak "Mejlovi banke 2" tačka 3): kind="priliv" ALI AI nije prepoznao
+// iznos/valutu (iznosTekst null) je ranije davalo doslovno "Priliv null" - naslov detalja/mrvice sad je
+// subjekat mejla. Lista VEĆ prikazuje subjekat direktno (bank-emails-db.ts MejlRed.subject), nedirnuto -
+// provereno ovde samo kao regresiona brava.
+test.describe("naslov kad AI nije prepoznao iznos (tip 'priliv', iznosTekst null) - subjekat, NIKAD 'Priliv null'", () => {
+  let id = "";
+  test.beforeAll(() => {
+    ociscenaBaza();
+    const r = e2eDb("create-bank-email", {
+      subject: "Obaveštenje o prilivu na račun",
+      receivedAt: new Date().toISOString(),
+      kind: "priliv",
+      amount: null,
+      currency: null,
+      clientName: "Acme",
+      status: "ceka_odobrenje",
+    }) as { id: string };
+    id = r.id;
+  });
+  test.afterAll(() => ociscenaBaza());
+
+  for (const sirina of [1440, 365] as const) {
+    const testId = sirina >= 1280 ? "mejl-detalj-desktop" : "mejl-detalj-telefon";
+
+    test(`${sirina}px: lista i detalj prikazuju subjekat, NIKAD 'Priliv null'`, async ({ page }) => {
+      await page.setViewportSize({ width: sirina, height: 900 });
+
+      await page.goto("/mejlovi-banke");
+      const listaTestId = sirina >= 1280 ? "mejlovi-desktop" : "mejlovi-telefon";
+      await expect(page.getByTestId(listaTestId).getByText("Obaveštenje o prilivu na račun")).toBeVisible();
+      await expect(page.getByTestId(listaTestId).getByText("Priliv null", { exact: false })).toHaveCount(0);
+
+      await page.goto(`/mejlovi-banke/${id}`);
+      const detalj = page.getByTestId(testId);
+      await expect(detalj.getByText("Obaveštenje o prilivu na račun").first()).toBeVisible();
+      await expect(detalj.getByText("Priliv null", { exact: false })).toHaveCount(0);
+    });
+  }
+});

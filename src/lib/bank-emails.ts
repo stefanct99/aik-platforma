@@ -59,8 +59,17 @@ export function nazivPlatiocaIliZamena(
 // Naslov detalja (Mb3/Mb10/Mb11 h1, PhMb3): "Priliv {iznos} od {platilac}" - BEZ platioca za
 // zahtev_dodatni_dokument (nema iznosa/platioca da se prikaže - potvrđeno: nijedan frejm ne postoji za
 // taj slučaj u ovom koraku, titula bi bila izmišljena, zato samo "subject" u tom slučaju).
-export function naslovDetalja(kind: BankEmailKind, iznosTekst: string | null, platilac: string | null): string {
+// Ispravka (korisnikova prijava, Korak "Mejlovi banke 2" tačka 3): kind="priliv" ALI iznosTekst null
+// (AI nije prepoznao iznos/valutu) ranije je davalo doslovno "Priliv null" - sad pada nazad na subjekat
+// mejla, isto kao što lista (MejlRed) već prikazuje subjekat direktno (bez ove funkcije).
+export function naslovDetalja(
+  kind: BankEmailKind,
+  iznosTekst: string | null,
+  platilac: string | null,
+  subject: string,
+): string {
   if (kind === "zahtev_dodatni_dokument") return "Zahtev za dodatni dokument";
+  if (!iznosTekst) return subject;
   return platilac ? `Priliv ${iznosTekst} od ${platilac}` : `Priliv ${iznosTekst}`;
 }
 
@@ -159,10 +168,21 @@ export function recenicaSlanja(cekaOdobrenje: boolean, platilac: string): string
 }
 
 // Naslov kratak (Mb3/Mb10/Mb11 mrvica - "Priliv 1.200,00 EUR", BEZ platioca - potvrđeno u sva tri
-// frejma: mrvica nikad ne sadrži "od {platilac}", za razliku od h1 (naslovDetalja iznad).
-export function naslovKratak(kind: BankEmailKind, iznosTekst: string | null): string {
+// frejma: mrvica nikad ne sadrži "od {platilac}", za razliku od h1 (naslovDetalja iznad). Ista ispravka
+// (subjekat umesto "Priliv null") kao naslovDetalja iznad.
+export function naslovKratak(kind: BankEmailKind, iznosTekst: string | null, subject: string): string {
   if (kind === "zahtev_dodatni_dokument") return "Zahtev za dodatni dokument";
-  return `Priliv ${iznosTekst}`;
+  return iznosTekst ? `Priliv ${iznosTekst}` : subject;
+}
+
+// "Kome vraćam" upozorenje (Mb3/Mb10/Mb11 kartica, KomeVracamKartica.tsx) - korisnikova prijava (Korak
+// "Mejlovi banke 2" tačka 5): upozorenje "banka traži da se dokumenta pošalju na ovu DRUGU adresu" sme da
+// se prikaže SAMO kad se adresa za odgovor STVARNO razlikuje od adrese pošiljaoca (banke) - poređenje bez
+// razlike velikih/malih slova (mejl adrese nisu case-sensitive) i okolnog razmaka. Kad su iste (replyTo
+// je podrazumevano baš adresa pošiljaoca kad AI ne prepozna drugu, mejl-banke-obrada-db.ts), nema
+// upozorenja - polje sa adresom i "Izmeni" ostaju prikazani u oba slučaja.
+export function razlikujuSeAdrese(replyTo: string, senderEmail: string): boolean {
+  return replyTo.trim().toLowerCase() !== senderEmail.trim().toLowerCase();
 }
 
 // Isticanje adrese za odgovor u telu mejla (Mb3 raw HTML: "<mark>devizni.dokumenta@erstebank.rs</mark>"

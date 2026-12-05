@@ -27,6 +27,8 @@ const child = spawn("npx", ["next", "dev", "-p", port], {
     // Korak 10e-2: E2E server NIKAD ne zove pravi AI servis (zadatak: "da se ne troši novac i ne zavisi
     // od interneta") - resenje-citanje.ts prepoznaje ovu promenljivu i vraća lažan rezultat.
     FAKE_RESENJE_CITANJE: "1",
+    // Korak "Mejlovi banke 2": isti princip kao FAKE_RESENJE_CITANJE iznad, za mejl-banke-citanje.ts.
+    FAKE_MEJL_BANKE_CITANJE: "1",
   },
 });
 

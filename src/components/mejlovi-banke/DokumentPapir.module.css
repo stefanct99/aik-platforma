@@ -1,0 +1,53 @@
+/* Zajednički izgled papira za dokumenta mejlova banke (Mb4/Mb12 desni panel, Korak "Mejlovi banke 3") -
+   isti princip kao InvoiceDoc.module.css .papir: 480x680, UVEK svetao (#fff/#111), nezavisno od teme
+   aplikacije - ovo je "štampani" sadržaj, ne deo ekrana koji prati svetlu/tamnu temu. */
+.papir {
+  box-sizing: border-box;
+  width: 480px;
+  height: 680px;
+  padding: 32px;
+  background: #fff;
+  color: #111;
+  font-family: Arial, Inter, sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.zaglavljeRed {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.naslov {
+  font-size: 1rem;
+}
+
+.dvaStupca {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tabela {
+  border: 1px solid #161a17;
+}
+
+.red {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-top: 1px solid #161a17;
+}
+
+.redVrednost {
+  font-weight: 700;
+}
+
+.potpis {
+  margin-top: auto;
+}

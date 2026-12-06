@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { formatDinarskiRacun } from "@/lib/identifiers";
 import type { BankAccount } from "../../../../../generated/prisma/client";
 import { ukloniRacunAction } from "./actions";
 import { AccountPanel } from "./AccountPanel";
@@ -49,7 +50,7 @@ export function AccountCard({ racun, onChanged }: { racun: BankAccount; onChange
       {jeDinarski ? (
         <div className={styles.red}>
           <span className={styles.kljuc}>Broj računa</span>
-          <span className={styles.vrednost}>{formatRacun(racun.number ?? "")}</span>
+          <span className={styles.vrednost}>{formatDinarskiRacun(racun.number ?? "")}</span>
         </div>
       ) : (
         <>
@@ -103,12 +104,4 @@ export function AccountCard({ racun, onChanged }: { racun: BankAccount; onChange
       )}
     </div>
   );
-}
-
-function formatRacun(cifre18: string): string {
-  if (!/^\d{18}$/.test(cifre18)) return cifre18;
-  const banka = cifre18.slice(0, 3);
-  const broj = cifre18.slice(3, 16).replace(/^0+(?=\d)/, "");
-  const kontrola = cifre18.slice(16);
-  return `${banka}-${broj}-${kontrola}`;
 }

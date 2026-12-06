@@ -41,3 +41,11 @@ export function formatProcenat(p: number): string {
     maximumFractionDigits: 1,
   });
 }
+
+// Mejlovi banke (Korak "Mejlovi banke 3"): dokumenta "Raspored priliva"/"Nalog za prodaju deviza" prikazuju
+// go iznose BEZ koda/simbola valute u nekoliko redova tabele (valuta je već posebno napisana, npr. "Valuta:
+// EUR" iznad) - ISTI srpski format (zarez, dve decimale) kao formatNovacPunoKod, samo bez ${valuta} na kraju.
+export function formatNovacBrojSrpski(iznosUNajmanjojJedinici: number): string {
+  const iznos = iznosUNajmanjojJedinici / 100;
+  return iznos.toLocaleString("sr-RS", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}

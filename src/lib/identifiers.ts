@@ -80,6 +80,18 @@ export function isValidDinarskiRacun(str: string | null | undefined): boolean {
   return izracunata === kontrola;
 }
 
+// Prikaz dinarskog računa (Korak 7, "Podaci za uplatu"/Podešavanja računi): "banka-broj-kontrola", vodeće
+// nule u srednjem delu se SKIDAJU (čuvane 18 cifara ih ima zbog normalizujDinarskiRacun, ali se ljudima ne
+// pišu). Premešteno ovde iz AccountCard.tsx (Korak "Mejlovi banke 3") da bude dostupno i serverskom kodu
+// (document generator) - AccountCard je "use client" komponenta, ne sme da se iz nje uvozi običan helper.
+export function formatDinarskiRacun(cifre18: string): string {
+  if (!/^\d{18}$/.test(cifre18)) return cifre18;
+  const banka = cifre18.slice(0, 3);
+  const broj = cifre18.slice(3, 16).replace(/^0+(?=\d)/, "");
+  const kontrola = cifre18.slice(16);
+  return `${banka}-${broj}-${kontrola}`;
+}
+
 // IBAN (Korak 7): standardna provera ISO 13616, MOD 97-10 (ista porodica algoritama kao dinarski račun
 // iznad, samo primenjena na ceo IBAN sa pomerenim prefiksom). Srpski IBAN ima 22 karaktera (RS + 2
 // kontrolne cifre + 3 banka + 13 račun + 2 nacionalna kontrola), ali provera ispod radi za IBAN bilo koje

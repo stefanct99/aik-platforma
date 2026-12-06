@@ -61,7 +61,11 @@ async function main() {
           },
         },
       });
-      console.log(JSON.stringify({ id: faktura.id }));
+      // Korak "Mejlovi banke 3": "broj" dodat uz "id" (ne menja postojeći oblik, samo dodaje polje) - test
+      // dokumenta (e2e/mejlovi-banke-dokument.spec.ts) treba STVARAN broj fakture da ga poveže sa mejlom
+      // banke (create-bank-email, "invoiceNumber"), bez pravljenja "placena" fakture (knjiga-prihoda.spec.ts
+      // pretpostavlja da JEDINO taj fajl pravi "placena" fakture u ovom paketu).
+      console.log(JSON.stringify({ id: faktura.id, broj: faktura.number }));
       break;
     }
     case "delete-invoice": {
@@ -871,8 +875,11 @@ async function main() {
       // mejlova" ostaje nedirnut u ovom koraku), isti princip kao "create-calendar-event". "clientName"/
       // "invoiceNumber" su opcioni nazivi za pronalaženje postojećeg Client/Invoice reda (po "contains"/
       // tačnom broju), ne ID - test ne mora znati ID unapred.
-      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      // Korak "Mejlovi banke 3": opciono "businessId" (podrazumevano "E2E Probna Firma", isti princip kao
+      // "create-tax-document-upload") - pravi mejl banke za DRUGU firmu, za proveru 404 izolacije na
+      // /mejlovi-banke/[id]/dokument/[vrsta] (e2e/mejlovi-banke-dokument.spec.ts).
       const a = argumenti as {
+        businessId?: string;
         senderName?: string;
         senderEmail?: string;
         posiljaocNaziv?: string | null;
@@ -894,6 +901,9 @@ async function main() {
         fxDobijenoRsd?: number | null;
         attachments?: string[];
       };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       const klijent = a.clientName
         ? await prisma.client.findFirst({ where: { businessId: biznis.id, name: { contains: a.clientName } } })
         : null;

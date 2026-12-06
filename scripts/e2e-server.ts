@@ -29,6 +29,10 @@ const child = spawn("npx", ["next", "dev", "-p", port], {
     FAKE_RESENJE_CITANJE: "1",
     // Korak "Mejlovi banke 2": isti princip kao FAKE_RESENJE_CITANJE iznad, za mejl-banke-citanje.ts.
     FAKE_MEJL_BANKE_CITANJE: "1",
+    // Korak "Mejlovi banke 3": dozvoljava "?fxProdatoAmount=" upit-parametar na ruti dokument/[vrsta]
+    // SAMO ovde (E2E server) - u produkciji ta promenljiva ne postoji, pa upit nikad ne menja stvarni iznos
+    // prodaje (zadatak - vidi izveštaj).
+    E2E_DOZVOLI_UPIT_PRODAJE: "1",
   },
 });
 

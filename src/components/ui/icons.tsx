@@ -388,3 +388,24 @@ export function IkonaFajl(props: IkonicaProps) {
     </Ikonica>
   );
 }
+
+// Mejlovi banke (Korak "Mejlovi banke 4", Mb4/PhMb4 dugme "Odobri i pošalji banci") - papirni avion,
+// isti path kao frejm (raw HTML potvrđeno, "M4 12l16-8-6 16-3-7z").
+export function IkonaPosalji(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M4 12l16-8-6 16-3-7z" />
+    </Ikonica>
+  );
+}
+
+// Mejlovi banke (Korak "Mejlovi banke 4") - čista kvačica BEZ kruga (krug se crta posebno kao pozadina
+// kružića), tačan put iz frejma ("Pošalji kopiju i meni" kvačica na Mb4/PhMb4, i veliki krug na Mb5/
+// PhMb5), raw HTML potvrđeno ("M5 12l5 5 9-10") - RAZLIČIT put od postojeće IkonaKvacica ("M20 6 9 17l-5-5").
+export function IkonaKvacicaCista(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M5 12l5 5 9-10" />
+    </Ikonica>
+  );
+}

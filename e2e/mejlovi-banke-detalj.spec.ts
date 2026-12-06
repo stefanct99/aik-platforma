@@ -19,7 +19,7 @@ test.afterAll(() => ociscenaBaza());
 const MB3_TELO =
   "Poštovani,\n\nobaveštavamo vas da je na vaš devizni račun evidentiran priliv od 1.200,00 EUR od pošiljaoca Acme Inc. Radi evidentiranja priliva molimo vas da dostavite fakturu, raspored priliva i nalog za prodaju deviza.\n\nDokumentaciju pošaljite na adresu devizni.dokumenta@erstebank.rs.\n\nSrdačan pozdrav,\nErste Bank, Sektor platnog prometa";
 
-test("ceka_odobrenje (Mb3) - sva dugmad 'Uskoro', onemogućena, prilozi kao čipovi, adresa istaknuta u telu, pilula u istom redu kao naslov", async ({
+test("ceka_odobrenje (Mb3) - 'Pregledaj dokumenta' je stvaran link na /odobri (Korak 'Mejlovi banke 4'), ostala dugmad 'Uskoro', prilozi kao čipovi, adresa istaknuta u telu, pilula u istom redu kao naslov", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -67,11 +67,11 @@ test("ceka_odobrenje (Mb3) - sva dugmad 'Uskoro', onemogućena, prilozi kao čip
   expect(Math.abs((pilulaBox?.y ?? 0) - (naslovBox?.y ?? 0))).toBeLessThan(40);
 
   const odbaci = desktop.getByRole("button", { name: /^Odbaci/ });
-  const pregledaj = desktop.getByRole("button", { name: /^Pregledaj dokumenta/ });
+  const pregledaj = desktop.getByRole("link", { name: /^Pregledaj dokumenta/ });
   await expect(odbaci).toBeDisabled();
   await expect(odbaci).toContainText("Uskoro");
-  await expect(pregledaj).toBeDisabled();
-  await expect(pregledaj).toContainText("Uskoro");
+  await expect(pregledaj).toBeVisible();
+  await expect(pregledaj).toHaveAttribute("href", `/mejlovi-banke/${id}/odobri`);
 
   await expect(desktop.getByText("Izmeni", { exact: false })).toContainText("Uskoro");
   await expect(desktop.getByText("Promeni za ovog klijenta", { exact: false })).toContainText("Uskoro");

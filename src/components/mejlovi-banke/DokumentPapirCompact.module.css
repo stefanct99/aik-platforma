@@ -1,0 +1,78 @@
+/* Kompaktan prikaz dokumenata na telefonu (PhMb4/PhMb12, Korak "Mejlovi banke 4") - STRUKTURNO drugačiji
+   raspored od desktop papira (DokumentPapir.module.css): Nalogodavac/Banka su u JEDNOJ koloni (ne dve
+   jedna pored druge), redovi tabele su fiksne visine 36px (ne padding 8-10px), naslov je 0.875rem (ne
+   1rem). Papir je UVEK svetao (bg #fff, tekst #161A17), nezavisno od teme - potvrđeno raw HTML-om oba
+   PhMb4 frejma (isti #fff/#161A17 i u tamnoj varijanti), isti princip kao desktop papir. Nalogodavac
+   (ime+firma) se prelama PRIRODNO preko CSS-a (RasporedPrilivaPodaci/NalogZaProdajuDevizaPodaci daju
+   samo JEDAN spojen string - frejm razdvaja ime/firmu u dva reda, ali tačna granica preloma nije
+   dostupna iz podataka, navedeno u izveštaju kao prihvaćena razlika pri uskim širinama). */
+.papir {
+  position: relative;
+  box-sizing: border-box;
+  min-height: 490px;
+  padding: 16px;
+  background: #fff;
+  color: #161a17;
+  border-radius: 8px;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.zaglavljeRed {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.naslov {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.datum {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.nalogBanka {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.tabela {
+  margin-top: 16px;
+  border: 1px solid #161a17;
+}
+
+.red {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border-top: 1px solid #161a17;
+  font-size: 0.75rem;
+  color: #161a17;
+  box-sizing: border-box;
+}
+
+.redKljuc {
+  white-space: nowrap;
+}
+
+.redVrednost {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.potpis {
+  margin-top: 24px;
+  font-size: 0.75rem;
+}

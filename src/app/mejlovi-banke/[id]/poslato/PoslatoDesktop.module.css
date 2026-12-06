@@ -1,0 +1,83 @@
+/* Mb5 desktop (Korak "Mejlovi banke 4", ekran potvrde) - vrednosti iz raw HTML-a. Bez okvira aplikacije
+   (nema Sidebar/TopBar), isto kao OdobriDesktop.module.css - kartica centrirana na celom ekranu. */
+.desktop {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .desktop {
+    display: flex;
+  }
+}
+
+.desktop {
+  min-height: 100vh;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg);
+}
+
+.kartica {
+  width: 560px;
+  box-sizing: border-box;
+  padding: 40px;
+  background: var(--color-surface);
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+}
+
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  text-align: center;
+}
+
+.ikonaKrug {
+  width: 72px;
+  height: 72px;
+  border-radius: 9999px;
+  background: #c8f169;
+  color: #0f2a22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.tekstStog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.naslov {
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+}
+
+.opis {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.istorijaKartica {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-bg);
+}
+
+.dugmad {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}
+
+.dugmeMalo {
+  font-size: 0.875rem;
+}

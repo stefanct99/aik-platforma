@@ -52,10 +52,15 @@ export function DetaljMejlaDesktop({ mejl, prikaz, sada }: { mejl: DetaljMejla; 
           {prikaz === "ceka" && (
             <>
               <DugmeUskoro varijanta="sekundarno">Odbaci</DugmeUskoro>
-              <DugmeUskoro varijanta="primarno">Pregledaj dokumenta</DugmeUskoro>
+              <Link
+                href={`/mejlovi-banke/${mejl.id}/odobri`}
+                className={`${dugmeStyles.dugme} ${dugmeStyles.primarno}`}
+              >
+                Pregledaj dokumenta
+              </Link>
             </>
           )}
-          {prikaz === "poslato_dinarski" && mejl.invoice && (
+          {prikaz === "poslato_dinarski" && mejl.status !== "poslato_banci" && mejl.invoice && (
             <Link
               href={`/fakture/${mejl.invoice.id}`}
               className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
@@ -63,7 +68,9 @@ export function DetaljMejlaDesktop({ mejl, prikaz, sada }: { mejl: DetaljMejla; 
               Otvori fakturu {mejl.invoice.number}
             </Link>
           )}
-          {prikaz === "poslato_devizni" && <DugmeUskoro varijanta="sekundarno">Promeni podešavanje</DugmeUskoro>}
+          {prikaz === "poslato_devizni" && mejl.status !== "poslato_banci" && (
+            <DugmeUskoro varijanta="sekundarno">Promeni podešavanje</DugmeUskoro>
+          )}
         </div>
       </div>
 

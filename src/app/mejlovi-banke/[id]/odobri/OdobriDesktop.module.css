@@ -1,0 +1,329 @@
+/* Mb4/Mb12 desktop (Korak "Mejlovi banke 4") - vrednosti pročitane direktno iz raw HTML-a oba frejma
+   (potvrđeno identične osim kartice "Prodaja deviza", koja postoji samo na Mb12). Ekran je BEZ okvira
+   aplikacije (nema Sidebar/TopBar) - standalone ruta, isti princip kao /fakture/nova. Prelom na 1280px,
+   isti obrazac kao MejloviBankeDesktop.module.css. */
+.desktop {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .desktop {
+    display: flex;
+  }
+}
+
+.red {
+  height: 100vh;
+  background: var(--color-bg);
+  display: flex;
+  width: 100%;
+}
+
+.formaKolona {
+  width: 720px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  min-height: 0;
+}
+
+.gornjaTraka {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  padding: 0 40px;
+  flex: none;
+}
+
+.nazadPilula {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+.telo {
+  flex: 1;
+  box-sizing: border-box;
+  padding: 0 40px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+}
+
+.banerGreska {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-alert-danger-bg);
+  color: var(--color-alert-danger-text);
+  font-size: 0.875rem;
+}
+
+.prodajaKartica {
+  box-sizing: border-box;
+  padding: 20px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prodajaNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.kvRed {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1rem;
+}
+
+.kvKljuc {
+  color: var(--color-text-muted);
+}
+
+.promeniIznosLink {
+  font-size: 0.875rem;
+  color: #0f2a22;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  width: fit-content;
+}
+:global(.appShell[data-theme="tamni"]) .promeniIznosLink {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .promeniIznosLink {
+    color: var(--color-text);
+  }
+}
+
+.iznosEditOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.iznosInput {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+}
+
+.iznosGreskaTekst {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}
+
+.iznosDugmad {
+  display: flex;
+  gap: 8px;
+}
+
+.poljeOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.labela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.unosPolje {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pomocniTekst {
+  margin-top: -6px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.greskaTekst {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}
+
+.tekstualnoPolje {
+  box-sizing: border-box;
+  min-height: 150px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+  line-height: 1.5;
+  resize: none;
+  overflow: hidden;
+}
+
+.prilociOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prilogRed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.prilogIkona {
+  display: flex;
+  color: #0f2a22;
+}
+:global(.appShell[data-theme="tamni"]) .prilogIkona {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .prilogIkona {
+    color: var(--color-text);
+  }
+}
+
+.prilogNaziv {
+  flex: 1;
+  font-size: 1rem;
+}
+
+.prilogPdf {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.kvacicaRed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.kvacicaInput {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  accent-color: var(--btn-primary-bg);
+  cursor: pointer;
+}
+
+.podnozje {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  height: 72px;
+  padding: 0 40px;
+  border-top: 1px solid var(--color-border);
+  flex: none;
+  background: var(--color-surface);
+}
+
+.desno {
+  flex: 1;
+  background: #0f2a22;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  color: #c9d6cf;
+}
+
+.dokStage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 520px;
+}
+
+.dokNaslov {
+  font-size: 1rem;
+}
+
+.tabovi {
+  display: flex;
+  gap: 8px;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-family: var(--font-body);
+  background: rgba(255, 255, 255, 0.12);
+  color: #c9d6cf;
+  border: 0;
+  cursor: pointer;
+}
+
+.tabAktivan {
+  background: #c8f169;
+  color: #0f2a22;
+}
+
+.papirBox {
+  width: 520px;
+  height: 736px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 10px 30px -18px rgba(15, 42, 34, 0.35);
+  background: var(--color-surface);
+}

@@ -48,11 +48,14 @@ export function DetaljMejlaTelefon({ mejl, prikaz, sada }: { mejl: DetaljMejla; 
       </div>
 
       {prikaz === "ceka" && (
-        <DugmeUskoro varijanta="primarno" puniRed>
+        <Link
+          href={`/mejlovi-banke/${mejl.id}/odobri`}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.primarno} ${dugmeStyles.puniRed}`}
+        >
           Pregledaj dokumenta
-        </DugmeUskoro>
+        </Link>
       )}
-      {prikaz === "poslato_dinarski" && mejl.invoice && (
+      {prikaz === "poslato_dinarski" && mejl.status !== "poslato_banci" && mejl.invoice && (
         <Link
           href={`/fakture/${mejl.invoice.id}`}
           className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${dugmeStyles.puniRed}`}
@@ -60,7 +63,7 @@ export function DetaljMejlaTelefon({ mejl, prikaz, sada }: { mejl: DetaljMejla; 
           Otvori fakturu {mejl.invoice.number}
         </Link>
       )}
-      {prikaz === "poslato_devizni" && (
+      {prikaz === "poslato_devizni" && mejl.status !== "poslato_banci" && (
         <DugmeUskoro varijanta="sekundarno" puniRed>
           Promeni podešavanje
         </DugmeUskoro>

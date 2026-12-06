@@ -941,6 +941,8 @@ async function main() {
     case "get-bank-email": {
       // Korak "Mejlovi banke 2" (e2e/mejlovi-banke-prijem.spec.ts) - čitanje za proveru klijent/faktura
       // veze nakon STVARNOG prijema (api/prijem-mejla), koju UI u ovom koraku ne prikazuje za sve statuse.
+      // Korak "Mejlovi banke 4" (e2e/mejlovi-banke-odobri.spec.ts): dodato fxProdatoAmount/istorija/sentAt
+      // za provere idempotentnosti, istorije i vremena slanja posle odobravanja.
       const mejl = await prisma.bankEmail.findUniqueOrThrow({
         where: { id: argumenti.id as string },
         include: { client: { select: { name: true } }, invoice: { select: { number: true } } },
@@ -955,8 +957,29 @@ async function main() {
           invoiceNumber: mejl.invoice?.number ?? null,
           staSamUradio: mejl.staSamUradio,
           replyTo: mejl.replyTo,
+          fxProdatoAmount: mejl.fxProdatoAmount,
+          istorija: mejl.istorija,
+          sentAt: mejl.sentAt ? mejl.sentAt.toISOString() : null,
         }),
       );
+      break;
+    }
+    case "count-income-mejl-banke": {
+      // Korak "Mejlovi banke 4" (e2e/mejlovi-banke-odobri.spec.ts) - broj Income redova source="mejl_banke"
+      // za fakturu/klijenta ovog mejla, da se provери da "Odobri i pošalji banci" upiše prihod TAČNO
+      // JEDNOM (ne dvaput ni na dupli klik/zahtev).
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: argumenti.id as string } });
+      const broj = await prisma.income.count({
+        where: {
+          businessId: mejl.businessId,
+          source: "mejl_banke",
+          invoiceId: mejl.invoiceId,
+          clientId: mejl.clientId,
+          amount: mejl.amount ?? undefined,
+          currency: mejl.currency ?? undefined,
+        },
+      });
+      console.log(JSON.stringify({ broj }));
       break;
     }
     default:

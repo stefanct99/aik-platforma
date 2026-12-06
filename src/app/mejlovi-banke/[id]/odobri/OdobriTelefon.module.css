@@ -1,0 +1,308 @@
+/* PhMb4/PhMb12 telefon (Korak "Mejlovi banke 4") - vrednosti iz raw HTML-a oba frejma. Za razliku od
+   desktopa (bez okvira aplikacije), telefon ekran IMA gornju traku (TopBar) i donju traku (BottomNav) -
+   potvrđeno raw HTML-om (markup identičan postojećem TopBar/BottomNav-u), zato su ovde ponovo upotrebljeni
+   direktno, ne precrtani. Prelom na 1280px, isti obrazac kao MejloviBankeTelefon.module.css. */
+.telefon {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  min-height: 100vh;
+  background: var(--color-bg);
+  padding-bottom: 116px;
+}
+@media (min-width: 1280px) {
+  .telefon {
+    display: none;
+  }
+}
+
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 16px 0;
+}
+
+.gornjaTraka {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nazadPilula {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 10px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+
+.naslov {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.banerGreska {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-alert-danger-bg);
+  color: var(--color-alert-danger-text);
+  font-size: 0.875rem;
+}
+
+.poljaKartica,
+.prodajaKartica {
+  box-sizing: border-box;
+  padding: 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+}
+.poljaKartica {
+  gap: 14px;
+}
+.prodajaKartica {
+  gap: 12px;
+}
+
+.prodajaNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.kvRed {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
+.kvKljuc {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.promeniIznosLink {
+  font-size: 0.875rem;
+  color: #0f2a22;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  width: fit-content;
+}
+:global(.appShell[data-theme="tamni"]) .promeniIznosLink {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .promeniIznosLink {
+    color: var(--color-text);
+  }
+}
+
+.iznosEditOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.iznosInput {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+}
+
+.iznosGreskaTekst {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}
+
+.iznosDugmad {
+  display: flex;
+  gap: 8px;
+}
+
+.poljeOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.labela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.unosPolje {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pomocniTekst {
+  margin-top: -8px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.greskaTekst {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}
+
+.tekstualnoPolje {
+  box-sizing: border-box;
+  min-height: 150px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+  line-height: 1.5;
+  resize: none;
+  overflow: hidden;
+}
+
+.prilociOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prilogRed {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.prilogIkona {
+  display: flex;
+  color: #0f2a22;
+}
+:global(.appShell[data-theme="tamni"]) .prilogIkona {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .prilogIkona {
+    color: var(--color-text);
+  }
+}
+
+.prilogNaziv {
+  flex: 1;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.prilogPdf {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.kvacicaRed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.kvacicaInput {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  accent-color: var(--btn-primary-bg);
+  cursor: pointer;
+}
+
+.dokStageKartica {
+  box-sizing: border-box;
+  padding: 16px;
+  background: #0f2a22;
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: #c9d6cf;
+}
+
+.dokNaslov {
+  font-size: 1rem;
+}
+
+.tabovi {
+  display: flex;
+  gap: 6px;
+}
+
+.tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-family: var(--font-body);
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.12);
+  color: #c9d6cf;
+  border: 0;
+  cursor: pointer;
+}
+
+.tabAktivan {
+  background: #c8f169;
+  color: #0f2a22;
+}
+
+.fakturaMobilniOmot {
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #fff;
+}
+
+.dugmadStog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

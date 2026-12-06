@@ -12,6 +12,14 @@
   gap: var(--space-2);
   cursor: pointer;
   white-space: nowrap;
+  /* Ova klasa se koristi i na <Link> (dugme-izgled na vezi, npr. "Otvori fakturu") - veza bez podvlačenja,
+     uključujući hover/focus/active (poznata greška - <a> podrazumevano podvlači tekst). */
+  text-decoration: none;
+}
+.dugme:hover,
+.dugme:focus,
+.dugme:active {
+  text-decoration: none;
 }
 
 .dugme:disabled {

@@ -176,6 +176,28 @@ export async function getInvoiceForUser(userId: string, invoiceId: string) {
   });
 }
 
+export type NeplacenaFaktura = { id: string; number: string; clientName: string; amount: number };
+
+// Fakture koje "čekaju uplatu" (Korak "Mejlovi banke 5", opcija "Poveži sa postojećom fakturom", Mb6):
+// status nacrt ili poslata (nije ni plaćena ni stornirana) iste valute kao priliv - firma i valuta se
+// provere i OVDE (ne samo na klijentu, zadatak: "faktura druge valute i tuđa faktura se ne nude i ne mogu
+// da se pošalju ručnim zahtevom"). amount je zbir stavki (qty*price), u najmanjoj jedinici valute.
+export async function getUnpaidInvoicesForCurrency(userId: string, currency: string): Promise<NeplacenaFaktura[]> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return [];
+  const fakture = await prisma.invoice.findMany({
+    where: { businessId: biznis.id, currency, status: { in: ["nacrt", "poslata"] } },
+    include: { client: { select: { name: true } }, items: true },
+    orderBy: { issueDate: "desc" },
+  });
+  return fakture.map((f) => ({
+    id: f.id,
+    number: f.number,
+    clientName: f.client.name,
+    amount: f.items.reduce((z, st) => z + st.qty * st.price, 0),
+  }));
+}
+
 async function nadjiFakturuKorisnika(userId: string, invoiceId: string) {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return null;

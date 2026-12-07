@@ -9,6 +9,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { ucitajDetaljMejla } from "@/lib/bank-emails-db";
 import { azurirajIznosProdaje, oznaciMejlPoslatim } from "@/lib/bank-emails-odobri-db";
+import { ignorisiMejl, poveziSaPostojecomFakturom, posaljiOdgovorBanci } from "@/lib/bank-emails-pomoc-db";
 import {
   dopuniStaSamUradio,
   izgradiIstoriju,
@@ -18,8 +19,19 @@ import {
   validirajOdobrenje,
   type GreskeForme,
 } from "@/lib/mejl-banke-odobri";
+import {
+  dogadjajOdgovoreno,
+  NAJVECA_VELICINA_PRILOGA,
+  ocistiNazivFajla,
+  ociscenNazivKlijenta,
+  validirajBrojPriloga,
+  validirajOdgovorBanci,
+  validirajPrilogOdgovora,
+} from "@/lib/mejl-banke-pomoc";
 import { izracunajProdajuDeviza } from "@/lib/mejl-banke-dokumenti";
 import { posaljiMejlBanci } from "@/lib/mail";
+import { createClient } from "@/lib/clients";
+import { prepoznajTipFajla } from "@/lib/file-type";
 
 async function userIdIliNull(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -109,4 +121,133 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
   revalidatePath("/mejlovi-banke");
   revalidatePath(`/mejlovi-banke/${id}`);
   redirect(`/mejlovi-banke/${id}/poslato`);
+}
+
+// Mejlovi banke, Korak "Mejlovi banke 5" ("Treba mi tvoja pomoć" - Mb6/Mb7) - akcije ispod ostaju na ISTOJ
+// stranici (bez redirect-a) - pozivalac (klijentska komponenta) sam radi router.refresh()/router.push()
+// prema rezultatu, isti princip kao promeniIznosProdajeAction iznad.
+
+export type KreirajKlijentaRezultat = { ok: true; clientId: string } | { ok: false; greska: string };
+
+// Opcija 1 "Napravi fakturu za ovaj priliv", podslučaj "novi klijent" (zadatak tačka A1) - minimalna
+// polja (naziv očišćen/skraćen, valuta iz mejla), validirajKlijentaPodatke (puna forma Klijenti) se
+// NAMERNO ne poziva - zadatak traži "minimalna polja", adresa prazna je ovde dozvoljena po dizajnu.
+// Klijent se PRAVI ovde; povezivanje mejla sa njim i sa novom fakturom se dešava kasnije, pri prvom
+// čuvanju te fakture (sacuvajNacrtAction, fakture/actions.ts) - tek tad zadatak traži da se status menja.
+export async function kreirajKlijentaIzMejlaAction(mejlId: string, naziv: string): Promise<KreirajKlijentaRezultat> {
+  const userId = await userIdIliNull();
+  if (!userId) return { ok: false, greska: "Nisi prijavljen." };
+
+  const mejl = await ucitajDetaljMejla(userId, mejlId);
+  if (!mejl) return { ok: false, greska: "Mejl ne postoji." };
+  if (mejl.status !== "treba_pomoc" || !mejl.currency) return { ok: false, greska: "Ovaj mejl više ne čeka pomoć." };
+
+  const ocisceno = ociscenNazivKlijenta(naziv);
+  if (!ocisceno) return { ok: false, greska: "Naziv klijenta je prazan." };
+
+  const klijent = await createClient(userId, {
+    name: ocisceno,
+    address: "",
+    country: "",
+    defaultCurrency: mejl.currency,
+    defaultLang: "sr",
+    defaultDueDays: 7,
+  });
+  return { ok: true, clientId: klijent.id };
+}
+
+export type PoveziRezultat = { ok: true } | { ok: false; greska: string };
+
+// Opcija 2 "Poveži sa postojećom fakturom" (zadatak tačka A2).
+export async function poveziSaPostojecomFakturomAction(mejlId: string, invoiceId: string): Promise<PoveziRezultat> {
+  const userId = await userIdIliNull();
+  if (!userId) return { ok: false, greska: "Nisi prijavljen." };
+
+  const rezultat = await poveziSaPostojecomFakturom(userId, mejlId, invoiceId);
+  if (!rezultat.ok) return { ok: false, greska: rezultat.razlog };
+
+  revalidatePath("/mejlovi-banke");
+  revalidatePath(`/mejlovi-banke/${mejlId}`);
+  return { ok: true };
+}
+
+// Opcija 3 "Nije moj priliv" I dugme "Ignoriši mejl" za nepoznat tip priliva (zadatak tačka A3 i poslednji
+// pasus tačke A) - ISTA akcija, isti status.
+export async function ignorisiMejlAction(mejlId: string): Promise<PoveziRezultat> {
+  const userId = await userIdIliNull();
+  if (!userId) return { ok: false, greska: "Nisi prijavljen." };
+
+  const rezultat = await ignorisiMejl(userId, mejlId);
+  if (!rezultat.ok) return { ok: false, greska: "Ovaj mejl više ne čeka pomoć." };
+
+  revalidatePath("/mejlovi-banke");
+  revalidatePath(`/mejlovi-banke/${mejlId}`);
+  return { ok: true };
+}
+
+export type GreskeOdgovora = { tekst?: string; prilozi?: string };
+export type OdgovorBanciRezultat = { ok: true } | { ok: false; errors: GreskeOdgovora } | { ok: false; opstaGreska: string };
+
+// Deo B "Pošalji odgovor" (zadatak tačka B) - adresa dolazi SAMO sa servera (mejl.replyTo), nikad iz
+// forme. Prilozi stižu kao stvarni File objekti (FormData "prilog", može više) - stvaran sadržaj odlučuje
+// tip (prepoznajTipFajla), ne deklarisani MIME/ekstenzija; bajtovi se čitaju SAMO da se prepoznaju, NIKAD
+// se ne čuvaju (zaštićeno skladište ne postoji još - zadatak).
+export async function posaljiOdgovorBanciAction(mejlId: string, formData: FormData): Promise<OdgovorBanciRezultat> {
+  const userId = await userIdIliNull();
+  if (!userId) return { ok: false, opstaGreska: "Nisi prijavljen." };
+
+  const mejl = await ucitajDetaljMejla(userId, mejlId);
+  if (!mejl) return { ok: false, opstaGreska: "Mejl ne postoji." };
+
+  if (mejl.status === "poslato_banci") return { ok: true };
+  if (mejl.status !== "treba_pomoc") return { ok: false, opstaGreska: "Ovaj mejl više ne čeka pomoć." };
+
+  const tekst = String(formData.get("tekst") ?? "");
+  const greskaTeksta = validirajOdgovorBanci(tekst);
+  if (greskaTeksta) return { ok: false, errors: { tekst: greskaTeksta } };
+
+  const fajlovi = formData.getAll("prilog").filter((f): f is File => f instanceof File && f.size > 0);
+  const greskaBroja = validirajBrojPriloga(fajlovi.length);
+  if (greskaBroja) return { ok: false, errors: { prilozi: greskaBroja } };
+
+  const prilozi: { naziv: string; velicina: number }[] = [];
+  for (const fajl of fajlovi) {
+    if (fajl.size > NAJVECA_VELICINA_PRILOGA) {
+      return { ok: false, errors: { prilozi: `"${fajl.name}" je preko 10 MB, nije dodat.` } };
+    }
+    const bajtovi = Buffer.from(await fajl.arrayBuffer());
+    const prepoznat = prepoznajTipFajla(bajtovi);
+    const greska = validirajPrilogOdgovora({
+      naziv: fajl.name,
+      velicina: fajl.size,
+      prepoznatTip: prepoznat.ok ? prepoznat.tip : null,
+    });
+    if (greska) return { ok: false, errors: { prilozi: greska } };
+    prilozi.push({ naziv: ocistiNazivFajla(fajl.name), velicina: fajl.size });
+  }
+
+  try {
+    await posaljiMejlBanci({
+      to: mejl.replyTo,
+      cc: null,
+      naslov: `Re: ${mejl.subject}`,
+      poruka: tekst,
+      prilozi: prilozi.map((p) => p.naziv),
+    });
+  } catch {
+    return { ok: false, opstaGreska: "Slanje nije uspelo, pokušaj ponovo." };
+  }
+
+  const sada = new Date();
+  const rezultat = await posaljiOdgovorBanci(userId, mejlId, {
+    tekst,
+    istorija: [dogadjajOdgovoreno(sada)],
+    prilozi,
+    sada,
+  });
+  if (!rezultat.ok) return { ok: false, opstaGreska: "Slanje nije uspelo, pokušaj ponovo." };
+
+  revalidatePath("/mejlovi-banke");
+  revalidatePath(`/mejlovi-banke/${mejlId}`);
+  return { ok: true };
 }

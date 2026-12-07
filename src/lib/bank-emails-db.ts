@@ -117,7 +117,7 @@ export type DetaljMejla = {
   fxProdatoAmount: number | null;
   fxKurs: number | null;
   fxDobijenoRsd: number | null;
-  attachments: { id: string; naziv: string }[];
+  attachments: { id: string; naziv: string; velicina: number | null }[];
   client: { id: string; name: string } | null;
   invoice: { id: string; number: string } | null;
 };
@@ -129,7 +129,7 @@ export async function ucitajDetaljMejla(userId: string, id: string): Promise<Det
   const mejl = await prisma.bankEmail.findFirst({
     where: { id, businessId: biznis.id },
     include: {
-      attachments: { orderBy: { createdAt: "asc" }, select: { id: true, naziv: true } },
+      attachments: { orderBy: { createdAt: "asc" }, select: { id: true, naziv: true, velicina: true } },
       client: { select: { id: true, name: true } },
       invoice: { select: { id: true, number: true } },
     },

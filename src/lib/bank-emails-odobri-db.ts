@@ -62,6 +62,31 @@ export async function oznaciMejlPoslatim(
 
     if (mejl.invoiceId) {
       const faktura = await tx.invoice.findUnique({ where: { id: mejl.invoiceId } });
+
+      // Zadatak (korisnikova ispravka, opcija A): povezana faktura koja je JOŠ nacrt (nije ni poslata
+      // klijentu) se ovde ne ostavlja zauvek izmenljiva - atomski (WHERE status="nacrt", isto kao sendInvoice
+      // u invoices.ts) prelazi u "poslata" PRE prelaza u "placena" ispod, da Istorija ima oba koraka kao i
+      // kod normalnog slanja. Datum oba koraka je NAMERNO mejl.receivedAt (ne trenutak klika "Odobri") - isti
+      // anker kao "placena" ispod (paidDate), da "poslata" nikad ne ispadne HRONOLOŠKI POSLE "placena" (mejl
+      // banke je skoro uvek primljen pre nego što ga korisnik stigne da obradi). NAMERNO izostavljeno u
+      // odnosu na normalan prelaz (sendInvoice, invoices.ts ~408-445): (1) templateSnapshot (zamrzavanje
+      // izgleda) - faktura je odavde pa nadalje ionako needitabilna (status više nije "nacrt"), snapshot tome
+      // ništa ne dodaje, samo vizuelno "zamrzava" izgled za budućnost; (2) mejl klijentu
+      // (posaljiRazvojniMejl) - zadatak eksplicitno traži da se NE šalje (ovde niko i ne bira adresu
+      // klijenta, samo se potvrđuje priliv banci).
+      if (faktura && faktura.status === "nacrt") {
+        const prelaz = await tx.invoice.updateMany({
+          where: { id: faktura.id, status: "nacrt" },
+          data: { status: "poslata", sentAt: mejl.receivedAt },
+        });
+        if (prelaz.count === 1) {
+          await tx.invoiceEvent.create({
+            data: { invoiceId: faktura.id, tip: "poslata", datum: mejl.receivedAt },
+          });
+          faktura.status = "poslata";
+        }
+      }
+
       if (faktura && faktura.status !== "placena") {
         await tx.invoice.update({
           where: { id: faktura.id },

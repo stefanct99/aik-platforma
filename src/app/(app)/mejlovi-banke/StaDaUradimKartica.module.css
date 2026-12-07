@@ -1,0 +1,159 @@
+/* "Šta da uradim?" (Mb6/PhMb6, Korak "Mejlovi banke 5") - boje opcije potvrđene poređenjem heksova sa
+   frejmom (izveštaj): izabrana opcija je --btn-primary-bg (okvir/tačka, svetla #0F2A22, tamna #C8F169) na
+   pozadini --color-subnav-bg-active (svetla #F6FBE6, tamna #1D221F) - isti tokeni kao aktivna stavka
+   menija, nijedna nova boja nije dodata u theme.css. Neizabrana opcija je --color-border-input, bez
+   posebne pozadine (--color-surface). */
+.opcija {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.opcijaIzabrana {
+  border: 2px solid var(--btn-primary-bg);
+  background: var(--color-subnav-bg-active);
+  padding: 13px;
+}
+/* Ispravka (korisnikova primedba): native accent-color na <input type="radio"> ne daje isti krug/tačku
+   kao frejm - Mb6/PhMb6 (raw HTML) crtaju krug kao debljinu OKVIRA (6px kad je izabrano = puna tačka u
+   belom/surface centru, 1px kad nije), ne kao OS/browser-ov sopstveni radio izgled. appearance:none ovde
+   skida nativni izgled (isti princip kao appearance:none na <select> u istoj kartici, tačka 3 zadatka),
+   stvaran <input> ostaje (tastatura/čitač ekrana), samo se iscrtava preko border-trika. Boja neizabranog
+   okvira NIJE --color-border-input (0.18) - frejm ovde (i Mb6 i PhMb6, raw HTML) koristi JAČI
+   rgba(22,26,23,0.3), poseban samo za ovaj krug (izabrano koristi već postojeći --btn-primary-bg, isti kao
+   .opcijaIzabrana). Tamna vrednost NIJE iz frejma (frejmovi su snimljeni samo u svetloj temi) - izvedena je
+   po istom razmeru koji --color-border-input već koristi između svoje svetle/tamne vrednosti (0.18->0.217,
+   ×1.206), primenjeno na 0.3 - isti princip kao postojeća napomena u theme.css za badge boje bez tamnog
+   frejma. Proveri uživo ako se ikad nabavi tamni frejm za ovaj ekran. */
+.radio {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  margin: 2px 0 0;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  border: 1px solid rgba(22, 26, 23, 0.3);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.radio:checked {
+  border: 6px solid var(--btn-primary-bg);
+}
+/* Samo NEIZABRANO stanje treba override - izabrano već koristi var(--btn-primary-bg), koja je sama po
+   sebi tema-svesna (vidi napomenu na vrhu fajla), bez potrebe za posebnim :checked pravilom ovde. */
+:global(.appShell[data-theme="tamni"]) .radio:not(:checked) {
+  border-color: rgba(255, 255, 255, 0.36);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .radio:not(:checked) {
+    border-color: rgba(255, 255, 255, 0.36);
+  }
+}
+.sadrzaj {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* Ispravka (korisnikova primedba): u frejmu (Mb6 i PhMb6, raw HTML) naslov staje u JEDAN red - ovde se
+   lomio u dva zbog UA (podrazumevanog) margin-left/right na <input type="radio"> ispod (ispravljeno uz
+   .radio), ne zbog font-size/padding razlike - posle te ispravke raspoloživ prostor (237px) i prirodna
+   širina teksta (237px) se poklapaju do ispod jednog piksela, pa je white-space:nowrap dovoljno i
+   pouzdanije od merenja u JS-u (koji zaokružuje i sakriva baš tu razliku). NAMERNO BEZ overflow:hidden +
+   text-overflow - sa njima bi ta ista razlika od delića piksela svaki put isekla poslednje slovo u
+   "…", što je GORE od čistog preklapanja za delić piksela (nevidljivo oku, frejm ne pokazuje skraćivanje). */
+.naslovOpcije {
+  font-size: 1rem;
+  white-space: nowrap;
+}
+.opisOpcije {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.poljeOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.labela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+/* Mb6/PhMb6 raw HTML: izgled polja za izbor (visina 44px, padding 0 14px, border 1px, radijus 8px,
+   tekst skraćen tri tačkice, strelica iz frejma umesto sistemske) - ISTI u obe teme i oba preloma,
+   korisnikova ispravka (tačka 3: "ne koristi dosledno ostatku aplikacije kao razlog za odstupanje"). Prav
+   <select> je ostavljen (tastatura/pristupačnost), samo je sistemska strelica sakrivena. */
+.selectOmot {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  width: 100%;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 36px 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-input);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.selectStrelica {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  color: var(--color-text);
+  pointer-events: none;
+}
+.napomena {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+/* Dugme "Nastavi" je puna širina na telefonu (PhMb6 raw HTML: width:100%), prirodne širine i desno
+   poravnato na desktopu (Mb6 raw HTML) - ISTA kartica se koristi na oba preloma, zato CSS razlika ovde
+   umesto dva zasebna dugmeta. NAPOMENA (ispravka): ".podnozje :global(.dugme)" NIKAD nije pogađalo pravo
+   dugme - CSS Modules heš-uje ".dugme" iz Button.module.css u jedinstven token, ne u doslovno "dugme".
+   Ispravljeno: dugmeNastavi se prosleđuje kao className direktno <Button>-u, udvojena klasa diže
+   specifičnost iznad Button.module.css .dugme bez obzira na redosled učitavanja CSS-a. */
+.podnozje {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.dugmeNastavi.dugmeNastavi {
+  width: 100%;
+  min-height: 48px;
+}
+@media (min-width: 1280px) {
+  /* Mb6 raw HTML: "Nastavi" je height:40px, font-size:0.875rem na desktopu (ne 44px/1rem podrazumevano)
+     - korisnikova ispravka, tačka 3 ("Nastavi" mora da liči na frejm i na desktopu). */
+  .dugmeNastavi.dugmeNastavi {
+    width: auto;
+    min-height: 40px;
+    font-size: 0.875rem;
+  }
+}
+.greska {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}

@@ -22,8 +22,12 @@ async function main() {
 
   switch (komanda) {
     case "invoice-by-number": {
+      // "events" dodato (Korak "Mejlovi banke 5", korisnikova ispravka opcija A) - provera da li je
+      // Istorija dobila "poslata" PRE "placena" kad je nacrt faktura povezana sa odobrenim prilivom banke;
+      // postojeći pozivaoci ovo polje samo ignorišu (dodatak, ne menja postojeći oblik).
       const faktura = await prisma.invoice.findFirstOrThrow({
         where: { number: argumenti.number },
+        include: { events: { orderBy: { datum: "asc" } } },
       });
       console.log(JSON.stringify(faktura));
       break;
@@ -71,6 +75,66 @@ async function main() {
     case "delete-invoice": {
       await prisma.invoice.deleteMany({ where: { id: argumenti.id } });
       console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "create-client": {
+      // Korak "Mejlovi banke 5" (e2e/mejlovi-banke-pomoc.spec.ts) - minimalan klijent za A1 (postojeći
+      // klijent, isto ime kao pošiljalac mejla) i A2 (klijent čija faktura se ponudi/poveže) fixture.
+      const a = argumenti as { businessId?: string; name: string };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = await prisma.client.create({
+        data: { businessId: biznis.id, name: a.name, address: "" },
+      });
+      console.log(JSON.stringify({ id: klijent.id }));
+      break;
+    }
+    case "mark-bank-email-poslato": {
+      // Korak "Mejlovi banke 5" (e2e/mejlovi-banke-pomoc.spec.ts) - simulira da je mejl "negde drugde" već
+      // obrađen (konkurentan zahtev) PRE klika na dugme u testu - isti princip kao idempotentnost u koraku
+      // 4 (atomski updateMany sa status-guard-om u WHERE delu).
+      await prisma.bankEmail.update({ where: { id: argumenti.id as string }, data: { status: "poslato_banci" } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "create-unpaid-invoice": {
+      // Korak "Mejlovi banke 5" (e2e/mejlovi-banke-pomoc.spec.ts) - fleksibilnija verzija od
+      // "create-draft-invoice" (ISTA ne dira se - druge specifikacije zavise od njenog fiksnog oblika):
+      // valuta/klijent/firma su parametri, za opciju "Poveži sa postojećom fakturom" (druga valuta/tuđa
+      // firma moraju da postoje kao fakture koje se NE smeju ponuditi/povezati).
+      const a = argumenti as { businessId?: string; clientName?: string; currency?: string; price?: number };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = await prisma.client.findFirstOrThrow({
+        where: { businessId: biznis.id, name: { contains: a.clientName ?? "Acme" } },
+      });
+      const faktura = await prisma.invoice.create({
+        data: {
+          businessId: biznis.id,
+          clientId: klijent.id,
+          number: `NEPL-${Date.now()}-${Math.round(Math.random() * 1000)}`,
+          currency: a.currency ?? "EUR",
+          lang: "sr",
+          issueDate: new Date(),
+          dueDays: 7,
+          status: "nacrt",
+          items: { create: [{ desc: "Nepovezana faktura (E2E)", qty: 1, price: a.price ?? 10000 }] },
+        },
+      });
+      console.log(JSON.stringify({ id: faktura.id, broj: faktura.number }));
+      break;
+    }
+    case "find-client-by-name": {
+      const a = argumenti as { businessId?: string; clientName: string };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = await prisma.client.findFirst({
+        where: { businessId: biznis.id, name: { contains: a.clientName } },
+      });
+      console.log(JSON.stringify({ id: klijent?.id ?? null, defaultCurrency: klijent?.defaultCurrency ?? null }));
       break;
     }
     case "create-other-business": {
@@ -945,7 +1009,13 @@ async function main() {
       // za provere idempotentnosti, istorije i vremena slanja posle odobravanja.
       const mejl = await prisma.bankEmail.findUniqueOrThrow({
         where: { id: argumenti.id as string },
-        include: { client: { select: { name: true } }, invoice: { select: { number: true } } },
+        include: {
+          client: { select: { name: true } },
+          invoice: { select: { number: true } },
+          // Korak "Mejlovi banke 5": prilozi odgovora banci (SAMO ime/veličina, zadatak) - dodato kao novo
+          // polje, postojeći pozivaoci ga samo ignorišu.
+          attachments: { select: { naziv: true, velicina: true }, orderBy: { createdAt: "asc" } },
+        },
       });
       console.log(
         JSON.stringify({
@@ -960,6 +1030,7 @@ async function main() {
           fxProdatoAmount: mejl.fxProdatoAmount,
           istorija: mejl.istorija,
           sentAt: mejl.sentAt ? mejl.sentAt.toISOString() : null,
+          attachments: mejl.attachments,
         }),
       );
       break;

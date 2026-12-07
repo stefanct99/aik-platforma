@@ -115,9 +115,12 @@ test("priliv sa NEPOZNATIM pošiljaocem - treba_pomoc", async ({ page }) => {
   const telo = await odgovor.json();
   expect(telo.mejlBanke.status).toBe("treba_pomoc");
 
+  // Ispravka (Korak "Mejlovi banke 5"): iznos/valuta JESU prepoznati, samo pošiljalac ne odgovara
+  // postojećem klijentu - pravi ekran je "Ne mogu da povežem ovaj priliv" (Mb6), ne više placeholder -
+  // videti e2e/mejlovi-banke-pomoc.spec.ts za pun tok ("A1"/"A2"/"A3").
   await page.goto(`/mejlovi-banke/${telo.mejlBanke.bankEmailId}`);
   await expect(
-    page.getByTestId("mejl-detalj-desktop").getByText("Detalji za ovaj status dolaze u sledećem koraku."),
+    page.getByTestId("mejl-detalj-desktop").getByText("Ne mogu da povežem ovaj priliv"),
   ).toBeVisible();
 });
 

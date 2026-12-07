@@ -210,10 +210,24 @@ export function OdobriTelefon(
         </div>
 
         <div className={styles.dugmadStog}>
-          <Button type="button" varijanta="primarno" puniRed disabled={uToku} onClick={onOdobriIPosalji}>
+          <Button
+            type="button"
+            varijanta="primarno"
+            puniRed
+            className={styles.dugmeVeliko}
+            disabled={uToku}
+            onClick={onOdobriIPosalji}
+          >
             <IkonaPosalji size={18} /> {uToku ? "Šaljem..." : "Odobri i pošalji banci"}
           </Button>
-          <Button type="button" varijanta="sekundarno" puniRed disabled={uToku} onClick={onOdlozi}>
+          <Button
+            type="button"
+            varijanta="sekundarno"
+            puniRed
+            className={styles.dugmeVeliko}
+            disabled={uToku}
+            onClick={onOdlozi}
+          >
             Odloži
           </Button>
         </div>

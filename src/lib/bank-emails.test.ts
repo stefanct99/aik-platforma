@@ -16,6 +16,7 @@ import {
   razlikujuSeAdrese,
   recenicaSlanja,
   statusAdreseTekst,
+  type BankEmailKind,
   type BankEmailStatus,
 } from "./bank-emails";
 
@@ -29,6 +30,9 @@ describe("filterZaStatus", () => {
   });
   it("treba_pomoc -> problem", () => {
     expect(filterZaStatus("treba_pomoc")).toBe("problem");
+  });
+  it("ignorisano -> obradjeno (Korak 5, zadatak tačka A3: ostaje u 'Obrađeno')", () => {
+    expect(filterZaStatus("ignorisano")).toBe("obradjeno");
   });
 });
 
@@ -185,22 +189,58 @@ describe("recenicaSlanja", () => {
   });
 });
 
+function mejlZa(delimicno: {
+  status: BankEmailStatus;
+  kind?: BankEmailKind;
+  amount?: number | null;
+  currency?: string | null;
+  fxProdatoAmount?: number | null;
+}) {
+  return {
+    kind: "priliv" as BankEmailKind,
+    amount: null,
+    currency: null,
+    fxProdatoAmount: null,
+    ...delimicno,
+  };
+}
+
 describe("odrediPrikazDetalja", () => {
   it("ceka_odobrenje -> ceka (Mb3)", () => {
-    expect(odrediPrikazDetalja("ceka_odobrenje", null)).toBe("ceka");
+    expect(odrediPrikazDetalja(mejlZa({ status: "ceka_odobrenje" }))).toBe("ceka");
   });
   it("poslato_automatski bez fx -> poslato_dinarski (Mb10)", () => {
-    expect(odrediPrikazDetalja("poslato_automatski", null)).toBe("poslato_dinarski");
+    expect(odrediPrikazDetalja(mejlZa({ status: "poslato_automatski" }))).toBe("poslato_dinarski");
   });
   it("poslato_automatski sa fx -> poslato_devizni (Mb11)", () => {
-    expect(odrediPrikazDetalja("poslato_automatski", 240000)).toBe("poslato_devizni");
+    expect(odrediPrikazDetalja(mejlZa({ status: "poslato_automatski", fxProdatoAmount: 240000 }))).toBe(
+      "poslato_devizni",
+    );
   });
   it("poslato_banci prati isto pravilo kao poslato_automatski", () => {
-    expect(odrediPrikazDetalja("poslato_banci", null)).toBe("poslato_dinarski");
-    expect(odrediPrikazDetalja("poslato_banci", 100)).toBe("poslato_devizni");
+    expect(odrediPrikazDetalja(mejlZa({ status: "poslato_banci" }))).toBe("poslato_dinarski");
+    expect(odrediPrikazDetalja(mejlZa({ status: "poslato_banci", fxProdatoAmount: 100 }))).toBe("poslato_devizni");
   });
-  it("treba_pomoc -> neopisano (Mb6/Mb7 nisu u ovom koraku)", () => {
-    expect(odrediPrikazDetalja("treba_pomoc", null)).toBe("neopisano");
+  it("poslato_banci sa kind=zahtev_dodatni_dokument -> poslato_dokument (Korak 5, deo B)", () => {
+    expect(odrediPrikazDetalja(mejlZa({ status: "poslato_banci", kind: "zahtev_dodatni_dokument" }))).toBe(
+      "poslato_dokument",
+    );
+  });
+  it("treba_pomoc, kind=priliv, sa iznosom/valutom -> treba_pomoc_priliv (Mb6)", () => {
+    expect(odrediPrikazDetalja(mejlZa({ status: "treba_pomoc", amount: 1000, currency: "EUR" }))).toBe(
+      "treba_pomoc_priliv",
+    );
+  });
+  it("treba_pomoc, kind=priliv, bez iznosa/valute -> treba_pomoc_nepoznato", () => {
+    expect(odrediPrikazDetalja(mejlZa({ status: "treba_pomoc" }))).toBe("treba_pomoc_nepoznato");
+  });
+  it("treba_pomoc, kind=zahtev_dodatni_dokument -> treba_pomoc_dokument (Mb7)", () => {
+    expect(odrediPrikazDetalja(mejlZa({ status: "treba_pomoc", kind: "zahtev_dodatni_dokument" }))).toBe(
+      "treba_pomoc_dokument",
+    );
+  });
+  it("ignorisano -> ignorisano, samo za čitanje", () => {
+    expect(odrediPrikazDetalja(mejlZa({ status: "ignorisano" }))).toBe("ignorisano");
   });
 });
 

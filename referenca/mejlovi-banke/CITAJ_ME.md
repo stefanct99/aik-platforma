@@ -20,7 +20,8 @@ Svaki .dc.html sadrzi OBE teme (svetlu i tamnu) jednog ekrana, jednu pored druge
 - PhMb1: lista, PhMb2: prazno stanje, PhMb3: detalj "Ceka tvoje odobrenje"
 - PhMb4: "Odobri i posalji banci" (KORAK 4), PhMb12: isto sa prodajom deviza (KORAK 4), PhMb5: potvrda "Dokumenta su poslata banci" (KORAK 4)
 - Svi telefonski frejmovi su visine 1950 px (najveca potrebna, PhMb12). PhMb1 do PhMb3 su podignuti sa svojih ranijih visina samo radi ujednacavanja, sadrzaj im je isti.
-- Za ostale ekrane (Mb6 do Mb11) telefonskih frejmova jos nema (crtaju se pre koraka 5 i 6).
+- PhMb6: detalj "Treba mi tvoja pomoc" (nepoznat posiljalac, KORAK 5), PhMb7: detalj "Zahtev za dodatni dokument" (KORAK 5). Napomena: u PhMb6 se naziv klijenta u izboru skracuje tri tacke, dugmad su pune sirine visine 48 px.
+- Za ostale ekrane (Mb8 do Mb11) telefonskih frejmova jos nema (crtaju se pre koraka 6).
 - Napomene za KORAK 4: na telefonu se naslov mejla u polju "Naslov" skracuje tri tacke (ne lomi se), PhMb5 je poravnat uz vrh, a vremenska linija ima "Poslato banci" bez adrese. Vrednosti "Osnov priliva", "Sifra osnova" i racun u papirima su primeri iz frejmova, u aplikaciji vazi "Nije uneto" dok se ne uvede sifrarnik.
 
 ## Stavke radjene u KORAKU 1

@@ -97,6 +97,7 @@ function oznakaKlijentaUListi(k: KlijentZaFakturu): string {
 export function InvoiceEditor({
   postojeca,
   pocetniDuplikat,
+  bankEmailId = null,
   klijenti,
   racuni,
   firma,
@@ -107,6 +108,10 @@ export function InvoiceEditor({
 }: {
   postojeca: PostojecaFaktura | null;
   pocetniDuplikat: PocetniDuplikat | null;
+  // Mejl banke koji je pokrenuo ovu fakturu (Korak "Mejlovi banke 5", opcija "Napravi fakturu za ovaj
+  // priliv") - NIJE deo PocetniDuplikat (ta forma prefill-a se ne tiče mejlova banke), samo se prosleđuje
+  // dalje u FormData pri prvom čuvanju (sacuvajNacrtAction povezuje, pa vraća korisnika na mejl).
+  bankEmailId?: string | null;
   klijenti: KlijentZaFakturu[];
   racuni: RacunZaFakturu[];
   firma: { ownerName: string; name: string; mb: string; pib: string; street: string | null; city: string | null };
@@ -183,6 +188,10 @@ export function InvoiceEditor({
   const [sacuvanoU, setSacuvanoU] = useState<string | null>(postojeca ? formatVremeSrpski(new Date()) : null);
   const vremeTajmera = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prviRender = useRef(true);
+  // Zapamti bankEmailId čim ga BILO KOJE čuvanje vrati (uključujući automatsko) - korisnikova ispravka:
+  // preusmeravanje ostaje vezano za eksplicitni klik, ali taj klik mora da "vidi" i vezu koju je napravilo
+  // ranije automatsko čuvanje, ne samo onu iz svog sopstvenog poziva. Očišćen odmah posle preusmeravanja.
+  const zapamcenBankEmailId = useRef<string | null>(null);
 
   const filtriraniKlijenti = svaKlijenti.filter((k) => k.name.toLowerCase().includes(pretragaKlijenta.trim().toLowerCase()));
   const account = racuni.find((r) => r.id === accountId) ?? racuni.find((r) => r.currency === currency) ?? null;
@@ -254,10 +263,16 @@ export function InvoiceEditor({
     fd.set("accountId", accountId ?? "");
     fd.set("note", note);
     fd.set("stavke", JSON.stringify(items.map((it) => ({ desc: it.desc, qty: it.qty, price: it.price / 100 }))));
+    fd.set("bankEmailId", bankEmailId ?? "");
     return fd;
   }
 
-  async function cuvajNacrt(): Promise<string | null> {
+  // Vraća i "bankEmailId" (Korak "Mejlovi banke 5") kad je OVO čuvanje upravo povezalo fakturu sa mejlom
+  // banke - ali SAMO vraća podatak, NE preusmerava sama. Preusmeravanje na detalj mejla je odluka
+  // pozivaoca (zadatak, korisnikova ispravka: "preusmeravanje... SAMO na izričit klik korisnika") - zato
+  // automatsko čuvanje (efekat ispod) poziva ovu funkciju i ODBACUJE rezultat, dok eksplicitni
+  // handleri (naSacuvajNacrt/naPregledajIPosalji/sacuvajNacrtIZatvori) sami odlučuju da preusmere.
+  async function cuvajNacrt(): Promise<{ id: string | null; bankEmailId: string | null } | null> {
     if (!imaIStogaSeMoraPitatiPriZatvaranju) return null;
     setCuvanjeStanje("cuvam");
     const rezultat = await sacuvajNacrtAction(trenutniId, { id: null, broj: null, sacuvanoU: null, greska: null }, formDataZaSlanje());
@@ -276,7 +291,19 @@ export function InvoiceEditor({
     }
     setCuvanjeStanje("sacuvano");
     setSacuvanoU(rezultat.sacuvanoU);
-    return rezultat.id;
+    if (rezultat.bankEmailId) zapamcenBankEmailId.current = rezultat.bankEmailId;
+    return { id: rezultat.id, bankEmailId: rezultat.bankEmailId ?? null };
+  }
+
+  // Preusmerava na mejl banke ako GA JE OVAJ poziv upravo povezao ILI je neko ranije čuvanje (npr.
+  // automatsko, posle 2s) to već uradilo dok korisnik nije kliknuo ništa - u oba slučaja je ovo prvi
+  // eksplicitni klik koji to vidi. Čisti zapamćenu vrednost odmah posle, da se ne iskoristi dvaput.
+  function naBankEmailAkoPostoji(rezultat: { bankEmailId: string | null } | null): boolean {
+    const bankEmailId = rezultat?.bankEmailId ?? zapamcenBankEmailId.current;
+    if (!bankEmailId) return false;
+    zapamcenBankEmailId.current = null;
+    router.push(`/mejlovi-banke/${bankEmailId}`);
+    return true;
   }
 
   useEffect(() => {
@@ -309,7 +336,8 @@ export function InvoiceEditor({
 
   async function naSacuvajNacrt() {
     if (vremeTajmera.current) clearTimeout(vremeTajmera.current);
-    await cuvajNacrt();
+    const rezultat = await cuvajNacrt();
+    naBankEmailAkoPostoji(rezultat);
   }
 
   async function naPregledajIPosalji() {
@@ -318,8 +346,10 @@ export function InvoiceEditor({
       return;
     }
     if (vremeTajmera.current) clearTimeout(vremeTajmera.current);
-    const id = await cuvajNacrt();
-    if (id) setStage("send");
+    const rezultat = await cuvajNacrt();
+    if (!rezultat) return;
+    if (naBankEmailAkoPostoji(rezultat)) return;
+    setStage("send");
   }
 
   // "Promeni izgled fakture" (Korak 8d-4) - vodi na editor šablona, i pamti odakle se došlo (nazad na
@@ -346,7 +376,8 @@ export function InvoiceEditor({
   }
 
   async function sacuvajNacrtIZatvori() {
-    await cuvajNacrt();
+    const rezultat = await cuvajNacrt();
+    if (naBankEmailAkoPostoji(rezultat)) return;
     router.push("/fakture");
   }
 

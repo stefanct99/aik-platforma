@@ -1,0 +1,31 @@
+.omot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+/* NAPOMENA (ispravka): ".omot :global(.dugme)" NIKAD nije pogađalo pravo dugme - CSS Modules heš-uje
+   ".dugme" iz Button.module.css u jedinstven token (npr. "Button-module__8RiFmG__dugme"), ne u doslovno
+   "dugme", pa :global(.dugme) ovde ne hvata ništa (dugme je ostajalo prirodne širine/44px na telefonu i
+   pored ovog pravila). Ispravljeno: dugmeDodatno se prosleđuje kao className direktno <Button>-u
+   (IgnorisiMejlKartica.tsx), udvojena klasa diže specifičnost iznad Button.module.css .dugme bez obzira
+   na redosled učitavanja CSS-a. */
+.dugmeDodatno.dugmeDodatno {
+  width: 100%;
+}
+@media (max-width: 1279px) {
+  /* PhMb6 raw HTML: puna širina dugmad su height:48px na telefonu (korisnikova ispravka) - desktop
+     ostaje na podrazumevanih 44px iz Button.module.css. */
+  .dugmeDodatno.dugmeDodatno {
+    min-height: 48px;
+  }
+}
+@media (min-width: 1280px) {
+  .dugmeDodatno.dugmeDodatno {
+    width: auto;
+  }
+}
+.greska {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}

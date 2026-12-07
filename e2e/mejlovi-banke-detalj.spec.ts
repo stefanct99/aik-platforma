@@ -170,7 +170,10 @@ test("poslato_devizni (Mb11) - 'Promeni podešavanje' OSTAJE 'Uskoro' čak i sa 
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("treba_pomoc ('neopisano', bez frejma u ovom koraku) - samo Mejl banke kartica + rečenica, bez akcije", async ({
+// Ispravka (Korak "Mejlovi banke 5"): treba_pomoc BEZ iznosa/valute (AI nije prepoznao priliv) sada ima
+// pravi ekran (upozorenje + "Ignoriši mejl"), ne više privremeni placeholder - videti
+// e2e/mejlovi-banke-pomoc.spec.ts za pun tok ("Nepoznat tip mejla").
+test("treba_pomoc bez iznosa/valute (nepoznat tip) - upozorenje i dugme 'Ignoriši mejl', bez linka na fakturu", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -185,8 +188,7 @@ test("treba_pomoc ('neopisano', bez frejma u ovom koraku) - samo Mejl banke kart
 
   await page.goto(`/mejlovi-banke/${id}`);
   const desktop = page.getByTestId("mejl-detalj-desktop");
-  await expect(desktop.getByText("Detalji za ovaj status dolaze u sledećem koraku.")).toBeVisible();
-  await expect(desktop.getByRole("button")).toHaveCount(0);
+  await expect(desktop.getByTestId("ignorisi-mejl")).toBeVisible();
   await expect(desktop.getByRole("link", { name: /Otvori fakturu/ })).toHaveCount(0);
 });
 

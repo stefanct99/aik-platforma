@@ -770,6 +770,11 @@ model BankEmailAttachment {
 
   naziv String // "Raspored priliva.pdf" - samo naziv, bez stvarnog fajla (ovaj korak je samo prikaz)
 
+  // Veličina u bajtovima (Korak "Mejlovi banke 5", odgovor banci sa prilogom) - samo metapodatak, bajtovi
+  // se NE čuvaju (zaštićeno skladište ne postoji još, videti izveštaj). Null za prilog koji je stigao SA
+  // mejlom banke (Korak 1, samo naziv postoji za njega).
+  velicina Int?
+
   createdAt DateTime @default(now())
 
   @@index([bankEmailId])

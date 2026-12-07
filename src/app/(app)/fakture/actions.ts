@@ -36,6 +36,7 @@ import {
   type StavkaUnos,
 } from "@/lib/invoices";
 import { parseDatumSrpski, formatVremeSrpski, pocetakDanaUtc } from "@/lib/datum";
+import { povezisaNovomFakturom } from "@/lib/bank-emails-pomoc-db";
 import {
   createClient,
   getClientForUser,
@@ -234,7 +235,15 @@ function procitajFakturuPodatke(formData: FormData): PodaciIzmeneFakture {
   };
 }
 
-export type NacrtStanje = { id: string | null; broj: string | null; sacuvanoU: string | null; greska: string | null };
+export type NacrtStanje = {
+  id: string | null;
+  broj: string | null;
+  sacuvanoU: string | null;
+  greska: string | null;
+  // Postavljeno SAMO kad je ovo čuvanje upravo povezalo fakturu sa mejlom banke (Korak "Mejlovi banke 5")
+  // - InvoiceEditor.tsx ovo koristi da zna kad da vrati korisnika na detalj mejla.
+  bankEmailId?: string | null;
+};
 
 // Čuva nacrt (automatsko čuvanje, nekoliko sekundi posle poslednje izmene, i dugme "Sačuvaj nacrt",
 // zadatak tačka 3). BEZ validacije sadržaja - nacrt sme da bude nepotpun, validacija je samo pri slanju.
@@ -249,11 +258,22 @@ export async function sacuvajNacrtAction(
     return { id: postojeciId, broj: null, sacuvanoU: null, greska: "Izaberi klijenta kome šalješ fakturu." };
   }
 
+  // Bio ovo PRVO čuvanje? (postojeciId null) - samo TAD ima smisla da postoji bankEmailId (Korak "Mejlovi
+  // banke 5", opcija "Napravi fakturu za ovaj priliv", InvoiceEditor.tsx formDataZaSlanje) - povezivanje
+  // sa mejlom se radi TAČNO jednom, pri pravljenju, ne na svako automatsko čuvanje nacrta koje slede.
+  const bankEmailId = postojeciId === null ? String(formData.get("bankEmailId") || "").trim() || null : null;
+
   const rezultat = await sacuvajNacrt(korisnik.id, postojeciId, podaci);
   if (!rezultat.ok) return { id: postojeciId, broj: null, sacuvanoU: null, greska: rezultat.razlog };
 
+  if (bankEmailId) {
+    await povezisaNovomFakturom(korisnik.id, bankEmailId, rezultat.id);
+    revalidatePath("/mejlovi-banke");
+    revalidatePath(`/mejlovi-banke/${bankEmailId}`);
+  }
+
   revalidatePath("/fakture");
-  return { id: rezultat.id, broj: rezultat.broj, sacuvanoU: formatVremeSrpski(new Date()), greska: null };
+  return { id: rezultat.id, broj: rezultat.broj, sacuvanoU: formatVremeSrpski(new Date()), greska: null, bankEmailId };
 }
 
 export type SlanjeFaktureStanje = {

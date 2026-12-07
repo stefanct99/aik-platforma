@@ -306,3 +306,12 @@
   flex-direction: column;
   gap: 8px;
 }
+/* PhMb4/PhMb12 raw HTML: dugmad su height:48px (ne 44px, podrazumevana visina iz Button.module.css) -
+   samo ovaj telefonski ekran, desktop (OdobriDesktop) ostaje na 44px. NAPOMENA (ispravka): prvobitno
+   ".dugmadStog :global(.dugme)" NIKAD nije pogađalo pravo dugme - CSS Modules heš-uje ".dugme" iz
+   Button.module.css u jedinstven token, ne u doslovno "dugme". Ispravljeno: dugmeVeliko se prosleđuje kao
+   className direktno <Button>-ima, udvojena klasa diže specifičnost iznad Button.module.css .dugme bez
+   obzira na redosled učitavanja CSS-a. */
+.dugmeVeliko.dugmeVeliko {
+  min-height: 48px;
+}

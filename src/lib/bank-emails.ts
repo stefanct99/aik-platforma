@@ -2,7 +2,12 @@
 // mapiranje statusa na filter tabova, brojanje, nazivi za prikaz. Testirano u bank-emails.test.ts.
 // Prijem mejlova (api/prijem-mejla) i stvarna obrada OSTAJU nedirnuti - ovo je samo prikaz (tačka 5).
 
-export type BankEmailStatus = "ceka_odobrenje" | "poslato_automatski" | "poslato_banci" | "treba_pomoc";
+export type BankEmailStatus =
+  | "ceka_odobrenje"
+  | "poslato_automatski"
+  | "poslato_banci"
+  | "treba_pomoc"
+  | "ignorisano";
 export type BankEmailKind = "priliv" | "zahtev_dodatni_dokument";
 export type MejloviFilter = "sve" | "ceka" | "obradjeno" | "problem";
 
@@ -40,6 +45,7 @@ export const NAZIV_STATUSA: Record<BankEmailStatus, string> = {
   poslato_automatski: "Poslato automatski",
   poslato_banci: "Poslato banci",
   treba_pomoc: "Treba mi tvoja pomoć",
+  ignorisano: "Ignorisano",
 };
 
 // "Klijent i iznos" (lista)/naslov (detalj) - redosled tačno kao prototip (clientOrSender): naziv
@@ -146,14 +152,41 @@ export function formatStigloMeta(vreme: Date): string {
   return `${dan}.${mesec}.${vreme.getFullYear()} u ${sat(vreme)}`;
 }
 
-// Koja varijanta detalja se prikazuje (Mb3/Mb10/Mb11 - KORAK 1 pokriva samo ova tri stanja; Mb4-Mb9/Mb12
-// NISU u ovom koraku - "treba_pomoc" zato nema sopstveni dizajn još, videti izveštaj).
-export type PrikazDetalja = "ceka" | "poslato_dinarski" | "poslato_devizni" | "neopisano";
+// Koja varijanta detalja se prikazuje (Mb3/Mb10/Mb11 iz Koraka 1, Mb6/Mb7 iz Koraka 5):
+// - treba_pomoc_priliv: kind="priliv" sa poznatim iznosom/valutom (Mb6, "Ne mogu da povežem ovaj priliv").
+// - treba_pomoc_dokument: kind="zahtev_dodatni_dokument" (Mb7, "Odgovori banci").
+// - treba_pomoc_nepoznato: kind="priliv" BEZ iznosa/valute (AI nije prepoznao tip) - samo upozorenje i
+//   dugme "Ignoriši mejl", bez tri opcije (zadatak Korak 5, tačka A).
+// - ignorisano: korisnik je odabrao "Nije moj priliv" - samo za čitanje.
+// - poslato_dokument: odgovor banci (deo B) je već poslat - samo za čitanje, isti princip kao
+//   poslato_dinarski/devizni (nema fakture/prihoda da se prikaže, samo "Odgovor poslat banci" kartica).
+export type PrikazDetalja =
+  | "ceka"
+  | "poslato_dinarski"
+  | "poslato_devizni"
+  | "treba_pomoc_priliv"
+  | "treba_pomoc_dokument"
+  | "treba_pomoc_nepoznato"
+  | "ignorisano"
+  | "poslato_dokument"
+  | "neopisano";
 
-export function odrediPrikazDetalja(status: BankEmailStatus, fxProdatoAmount: number | null): PrikazDetalja {
-  if (status === "ceka_odobrenje") return "ceka";
-  if (status === "poslato_automatski" || status === "poslato_banci") {
-    return fxProdatoAmount != null ? "poslato_devizni" : "poslato_dinarski";
+export function odrediPrikazDetalja(mejl: {
+  status: BankEmailStatus;
+  kind: BankEmailKind;
+  amount: number | null;
+  currency: string | null;
+  fxProdatoAmount: number | null;
+}): PrikazDetalja {
+  if (mejl.status === "ceka_odobrenje") return "ceka";
+  if (mejl.status === "poslato_automatski" || mejl.status === "poslato_banci") {
+    if (mejl.kind === "zahtev_dodatni_dokument") return "poslato_dokument";
+    return mejl.fxProdatoAmount != null ? "poslato_devizni" : "poslato_dinarski";
+  }
+  if (mejl.status === "ignorisano") return "ignorisano";
+  if (mejl.status === "treba_pomoc") {
+    if (mejl.kind === "zahtev_dodatni_dokument") return "treba_pomoc_dokument";
+    return mejl.amount != null && mejl.currency != null ? "treba_pomoc_priliv" : "treba_pomoc_nepoznato";
   }
   return "neopisano";
 }

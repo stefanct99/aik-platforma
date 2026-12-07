@@ -1,0 +1,34 @@
+/* Crveno upozorenje (Mb6/Mb7/PhMb6/PhMb7, Korak "Mejlovi banke 5") - boje potvrđene poređenjem heksova sa
+   frejmom (izveštaj): pozadina/okvir su IDENTIČNI postojećim --color-invoice-late-bg/-border (svetla
+   #FFF7F6/#F3C9C4, tamna rgba(240,90,80,.08)/rgba(240,90,80,.34)), ikona i naslov --color-kalendar-kasni-text
+   (svetla #B4281E, tamna = --color-alert-danger-text = #FF8A80) - NIJE isti crveni ton kao
+   --color-alert-danger-text/-bg (ta je tamnija/zasićenija, koristi se za pilulu statusa, ne ovaj baner).
+   Nijedna nova boja nije dodata u theme.css. */
+.baner {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  background: var(--color-invoice-late-bg);
+  border: 1px solid var(--color-invoice-late-border);
+}
+.ikona {
+  flex: none;
+  display: flex;
+  color: var(--color-kalendar-kasni-text);
+}
+.tekst {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.naslov {
+  font-size: 1rem;
+  color: var(--color-kalendar-kasni-text);
+}
+.detalj {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}

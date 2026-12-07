@@ -45,13 +45,17 @@
   border: 6px solid var(--btn-primary-bg);
 }
 /* Samo NEIZABRANO stanje treba override - izabrano već koristi var(--btn-primary-bg), koja je sama po
-   sebi tema-svesna (vidi napomenu na vrhu fajla), bez potrebe za posebnim :checked pravilom ovde. */
+   sebi tema-svesna (vidi napomenu na vrhu fajla), bez potrebe za posebnim :checked pravilom ovde.
+   Ispravka (Korak 6a): vrednost je bila PROCENA (0.36, izvedena iz razmera --color-border-input) jer
+   tamni frejm za OVAJ ekran (Mb6/PhMb6) nije postojao. Mb8 (Korak 6a) koristi IDENTIČAN radio obrazac i
+   IMA tamni frejm - potvrđena stvarna vrednost je rgba(255,255,255,0.3), ne 0.36. Ispravljeno ovde na
+   osnovu tog nalaza (videti RadioKartica.module.css, isti komentar). */
 :global(.appShell[data-theme="tamni"]) .radio:not(:checked) {
-  border-color: rgba(255, 255, 255, 0.36);
+  border-color: rgba(255, 255, 255, 0.3);
 }
 @media (prefers-color-scheme: dark) {
   :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .radio:not(:checked) {
-    border-color: rgba(255, 255, 255, 0.36);
+    border-color: rgba(255, 255, 255, 0.3);
   }
 }
 .sadrzaj {

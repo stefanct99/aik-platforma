@@ -141,6 +141,20 @@ model Business {
   calendarToken       String  @unique
   calendarSyncEnabled Boolean @default(true)
 
+  // Mejlovi banke, Korak 6a (Mb8 "Podešavanja slanja") - opšti (firma-wide) izbor, odvojen od
+  // Client.autoSendMode/fxMode (Korak 8a, po klijentu - "nasledi" tamo se razrešava preko OVIH polja,
+  // videti mejl-banke-podesavanja.ts). Default "ask"/"proknjizi" - nikad "nasledi" (opšti izbor ne može
+  // da nasledi samog sebe). fxSellPercent je ceo broj 1-100, smislen SAMO uz fxMode="prodaj_deo" -
+  // nije uneto (null) u svaka druga 2 slučaja, čak i ako je neka ranija vrednost ostala u formi.
+  autoSendMode  String @default("ask") // "ask" | "auto"
+  fxMode        String @default("proknjizi") // "proknjizi" | "prodaj_deo" | "prodaj_sve"
+  fxSellPercent Int?
+
+  // Prvi ulazak u modul (Mb9, Korak 6b) - null dok korisnik nije ni jednom kliknuo "Ostavi odobravanje"
+  // ni "Uključi automatsku obradu". Isti obrazac kao onboardingCompletedAt (nullable timestamp = "još
+  // nije urađeno"), dodato OVDE (ne u 6b) jer je kolona na istom modelu kao polja iznad - jedna migracija.
+  autoSendOdlukaDonetaAt DateTime?
+
   bankAccounts       BankAccount[]
   clients            Client[]
   invoices           Invoice[]

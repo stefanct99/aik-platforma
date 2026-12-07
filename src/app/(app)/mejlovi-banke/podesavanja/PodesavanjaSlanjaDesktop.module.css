@@ -1,0 +1,89 @@
+.desktop {
+  display: none;
+  flex-direction: column;
+  gap: 24px;
+}
+@media (min-width: 1280px) {
+  .desktop {
+    display: flex;
+  }
+}
+
+.mrvice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.mrvicaAktivna {
+  color: var(--color-text);
+}
+
+.forma {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.glava {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+.glavaTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  max-width: 640px;
+}
+.akcije {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.uspeh {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--color-badge-success-bg);
+  color: var(--color-badge-success-text);
+  font-size: 0.875rem;
+}
+
+.telo {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+.levo,
+.desno {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Mb8 raw HTML: SVE 4 kartice ovog ekrana imaju gap:12px unutar sebe i na desktopu (ne 16px, kao što bi
+   dao podrazumevani DetaljKartice.module.css @media(min-width:1280px) pravilo, nasleđeno iz ranijih
+   koraka/ekrana - Mb3/Mb10/Mb11 nisu ovde provereni/menjani). Lokalna ispravka, ne dira deljeni fajl. */
+.kartica.kartica {
+  gap: 12px;
+}

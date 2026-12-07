@@ -929,9 +929,40 @@ async function main() {
       // Korak "Mejlovi banke 1" (e2e/mejlovi-banke*.spec.ts) - BankEmailAttachment ima onDelete:Cascade OD
       // BankEmail, ali BankEmail sam ima onDelete:Cascade OD Business, koji se (isto kao kalendar-cisti) ne
       // briše između testova - zato explicit brisanje ovde, isti princip kao "kalendar-cisti".
+      // Korak 6a (e2e/mejlovi-banke-podesavanja.spec.ts): ISTO mesto resetuje i podešavanja slanja (Business
+      // autoSendMode/fxMode/fxSellPercent) na podrazumevano, da ne bi "procurela" u sledeći test u ovom
+      // fajlu ili u bilo koji drugi mejlovi-banke test koji poziva ovu istu funkciju.
       const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       await prisma.bankEmail.deleteMany({ where: { businessId: biznis.id } });
+      await prisma.business.update({
+        where: { id: biznis.id },
+        data: { autoSendMode: "ask", fxMode: "proknjizi", fxSellPercent: null },
+      });
+      await prisma.client.updateMany({ where: { businessId: biznis.id }, data: { autoSendMode: "nasledi" } });
       console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "get-podesavanja-slanja": {
+      // Korak 6a (e2e/mejlovi-banke-podesavanja.spec.ts) - direktna provera (bez UI-a) da je "Sačuvaj"
+      // stvarno upisao Business polja, ne samo da ih je UI PRIKAZAO posle reload-a.
+      const a = argumenti as { businessId?: string };
+      const biznis = a.businessId
+        ? await prisma.business.findUniqueOrThrow({ where: { id: a.businessId } })
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      console.log(
+        JSON.stringify({
+          autoSendMode: biznis.autoSendMode,
+          fxMode: biznis.fxMode,
+          fxSellPercent: biznis.fxSellPercent,
+        }),
+      );
+      break;
+    }
+    case "get-client-autosend": {
+      // Korak 6a - sirova vrednost Client.autoSendMode ("nasledi"/"ask"/"auto"), ISTA svrha kao
+      // "get-podesavanja-slanja" ali za izuzetke po klijentu.
+      const klijent = await prisma.client.findUniqueOrThrow({ where: { id: argumenti.id as string } });
+      console.log(JSON.stringify({ autoSendMode: klijent.autoSendMode }));
       break;
     }
     case "create-bank-email": {

@@ -1,0 +1,119 @@
+/* Deljeno između OpstiIzborPolja i DevizniPrilivPolja (Mb8/PhMb8, Korak 6a) - ISTI radio obrazac kao
+   StaDaUradimKartica.module.css (appearance:none + debljina okvira pravi tačku), ali OVDE bez kompenzacije
+   paddinga: frejm Mb8 (raw HTML) ima padding:14px i za izabrano i za neizabrano stanje (border ide sa 1px
+   na 2px bez smanjenja paddinga) - za razliku od Mb6, gde je izabrano 13px (kompenzovano). Pikselski
+   poređeno sa oba raw HTML-a (Mb8 svetla i tamna) - nijedna vrednost ovde nije procena. */
+.opcija {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.opcijaIzabrana {
+  border: 2px solid var(--btn-primary-bg);
+  background: var(--color-subnav-bg-active);
+}
+.radio {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  margin: 2px 0 0;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  border: 1px solid rgba(22, 26, 23, 0.3);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.radio:checked {
+  border: 6px solid var(--btn-primary-bg);
+}
+/* Tamna vrednost OVDE je iz stvarnog Mb8 tamnog frejma (rgba(255,255,255,0.3)) - za razliku od
+   StaDaUradimKartica.module.css (Korak 5), gde je ista vrednost bila PROCENA (0.36, nije postojao tamni
+   frejm za taj ekran u tom trenutku). Videti izveštaj Koraka 6a - StaDaUradimKartica je ovde ispravljen da
+   koristi istu potvrđenu vrednost (0.3), pošto se pokazalo da je frejm postojao (Mb8), samo za drugi ekran. */
+:global(.appShell[data-theme="tamni"]) .radio:not(:checked) {
+  border-color: rgba(255, 255, 255, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .radio:not(:checked) {
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+}
+.sadrzaj {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.naslovOpcije {
+  font-size: 1rem;
+}
+.opisOpcije {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* "Koliko prodajem" (Mb8/PhMb8) - frejm (raw HTML) prikazuje samo statičan tekst "50 % priliva" u jednoj
+   44px/8px/1px kutiji (ista metrika kao select polja u StaDaUradimKartica.module.css) - stvarni unos
+   (broj 1-100) i sufiks "% priliva" su ovde razdvojeni (frejm ne pokazuje interaktivno polje), sufiks
+   ostaje nalepljen odmah uz broj kao u frejmu. */
+.poljeOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-left: 32px;
+}
+.labela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.procenatOmot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  font-size: 1rem;
+}
+.procenatInput {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  width: 2.5ch;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  padding: 0;
+}
+.procenatInput::-webkit-outer-spin-button,
+.procenatInput::-webkit-inner-spin-button {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+}
+.procenatSufiks {
+  white-space: nowrap;
+  color: var(--color-text);
+}
+.greska {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}
+.napomena {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import dugmeStyles from "@/components/ui/Button.module.css";
 import { formatNovacPuno } from "@/lib/money";
 import { formatStigloLista, nazivPlatiocaIliZamena, statusAdreseTekst, type MejloviFilter } from "@/lib/bank-emails";
 import type { MejlRed } from "@/lib/bank-emails-db";
@@ -6,7 +7,6 @@ import { AdresaKartica } from "./AdresaKartica";
 import { PraznoStanjeKartica } from "./PraznoStanjeKartica";
 import { FilterPilule } from "./FilterPilule";
 import { StatusPilula } from "./StatusPilula";
-import { DugmeUskoro } from "./DugmeUskoro";
 import styles from "./MejloviBankeDesktop.module.css";
 
 export function MejloviBankeDesktop({
@@ -33,7 +33,11 @@ export function MejloviBankeDesktop({
           <h1 className={styles.naslov}>Mejlovi banke</h1>
           <p className={styles.opis}>Banka mi šalje obrasce, ja ih popunim i vratim.</p>
         </div>
-        {!praznoUkupno && <DugmeUskoro varijanta="sekundarno">Podešavanja slanja</DugmeUskoro>}
+        {!praznoUkupno && (
+          <Link href="/mejlovi-banke/podesavanja" className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
+            Podešavanja slanja
+          </Link>
+        )}
       </div>
 
       {praznoUkupno ? (

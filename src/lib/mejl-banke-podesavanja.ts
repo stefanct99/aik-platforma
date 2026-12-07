@@ -1,0 +1,62 @@
+// Mejlovi banke, Korak 6a ("Podešavanja slanja", Mb8/PhMb8) - čista logika (bez baze, bez React-a):
+// validacija forme, razrešavanje "nasledi" u efektivno stanje za prekidače po klijentu. Testirano u
+// mejl-banke-podesavanja.test.ts.
+
+export type AutoSendMode = "ask" | "auto";
+export type FxMode = "proknjizi" | "prodaj_deo" | "prodaj_sve";
+// Isto kao Client.autoSendMode (Korak 8a) - "nasledi" ovde ima smisla SAMO na nivou klijenta (opšti izbor
+// firme ne može da nasledi samog sebe, zato Business.autoSendMode iznad koristi uži AutoSendMode).
+export type KlijentAutoSendMode = "nasledi" | "ask" | "auto";
+
+export type GreskePodesavanjaSlanja = {
+  autoSendMode?: string;
+  fxMode?: string;
+  fxSellPercent?: string;
+};
+
+// Validacija forme Mb8 (zadatak tačka 2): autoSendMode/fxMode moraju biti tačno jedna od dozvoljenih
+// vrednosti (forma šalje tekst, ne enum - server nikad ne veruje klijentu). fxSellPercent je obavezan i
+// ceo broj 1-100 SAMO kad je fxMode "prodaj_deo" - u svakom drugom slučaju se NE proverava (poziva se
+// null bez obzira šta je poslato, videti ocisciFxSellPercent ispod).
+export function validirajPodesavanjaSlanja(ulaz: {
+  autoSendMode: string;
+  fxMode: string;
+  fxSellPercent: number | null;
+}): GreskePodesavanjaSlanja {
+  const greske: GreskePodesavanjaSlanja = {};
+  if (ulaz.autoSendMode !== "ask" && ulaz.autoSendMode !== "auto") {
+    greske.autoSendMode = "Neispravan izbor.";
+  }
+  if (ulaz.fxMode !== "proknjizi" && ulaz.fxMode !== "prodaj_deo" && ulaz.fxMode !== "prodaj_sve") {
+    greske.fxMode = "Neispravan izbor.";
+  }
+  if (ulaz.fxMode === "prodaj_deo") {
+    const p = ulaz.fxSellPercent;
+    if (p == null || !Number.isInteger(p) || p < 1 || p > 100) {
+      greske.fxSellPercent = "Unesi ceo broj od 1 do 100.";
+    }
+  }
+  return greske;
+}
+
+// "Koliko prodajem" ima smisla SAMO uz fxMode="prodaj_deo" (zadatak: "procenat je jedini način delimične
+// prodaje") - svaka druga vrednost fxMode čuva ovo polje kao null, čak i ako forma pošalje broj (npr.
+// korisnik je prebacio na "Prodaj sve automatski" posle kucanja procenta) - sprečava da zastarela
+// vrednost tiho ostane u bazi i izgleda primenjena kad nije.
+export function ocisciFxSellPercent(fxMode: FxMode, fxSellPercent: number | null): number | null {
+  return fxMode === "prodaj_deo" ? fxSellPercent : null;
+}
+
+// Izuzeci po klijentu (Mb8, zadatak - odluka vlasnika): prekidač prikazuje EFEKTIVNO stanje. "nasledi" se
+// razrešava preko opšteg izbora firme - opšte "auto" znači uključen, opšte "ask" znači isključen. "ask"/
+// "auto" na klijentu su već eksplicitni izuzeci, nezavisni od opšteg izbora.
+export function efektivnoAutoSendKlijenta(opsteAutoSendMode: AutoSendMode, klijent: KlijentAutoSendMode): boolean {
+  if (klijent === "nasledi") return opsteAutoSendMode === "auto";
+  return klijent === "auto";
+}
+
+// Podnaslov prekidača (Mb8 raw HTML: "Šaljem automatski" / "Tražim odobrenje") - ISTI tekst, izveden iz
+// efektivnog (ne sirovog) stanja, da se podnaslov uvek slaže sa položajem prekidača.
+export function tekstEfektivnogStanja(efektivnoUkljuceno: boolean): string {
+  return efektivnoUkljuceno ? "Šaljem automatski" : "Tražim odobrenje";
+}

@@ -1,0 +1,73 @@
+.telefon {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (min-width: 1280px) {
+  .telefon {
+    display: none;
+  }
+}
+
+.nazad {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.strelica {
+  display: flex;
+  transform: scaleX(-1);
+}
+
+.forma {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.zaglavljeTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* PhMb8 raw HTML: Sačuvaj je height:48px na telefonu (isto odstupanje od Button.module.css standardnih
+   44px kao IgnorisiMejlKartica.module.css - PhMb6, "korisnikova ispravka"). Dupla klasa diže specifičnost
+   iznad Button.module.css .dugme. */
+.sacuvajDugme.sacuvajDugme {
+  min-height: 48px;
+}
+
+.uspeh {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--color-badge-success-bg);
+  color: var(--color-badge-success-text);
+  font-size: 0.875rem;
+}
+
+.kartice {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

@@ -55,6 +55,16 @@ export function efektivnoAutoSendKlijenta(opsteAutoSendMode: AutoSendMode, klije
   return klijent === "auto";
 }
 
+// Uzrok automatskog slanja (Korak 6d, Mb10/Mb11 - "Slanje" kartica/gornje dugme zavise od ovoga): jedini
+// način da efektivnoAutoSendKlijenta iznad vrati true je (1) klijent eksplicitno "auto" (izuzetak, bez
+// obzira na opšti izbor) ili (2) klijent "nasledi" DOK je opšti izbor firme "auto" (opšte podešavanje) -
+// "ask" na klijentu nikad ne vodi do slanja, zato nije razmatran ovde.
+export type UzrokAutoSlanja = "opste" | "izuzetak";
+
+export function odrediUzrokAutoSlanja(klijent: KlijentAutoSendMode): UzrokAutoSlanja {
+  return klijent === "auto" ? "izuzetak" : "opste";
+}
+
 // Podnaslov prekidača (Mb8 raw HTML: "Šaljem automatski" / "Tražim odobrenje") - ISTI tekst, izveden iz
 // efektivnog (ne sirovog) stanja, da se podnaslov uvek slaže sa položajem prekidača.
 export function tekstEfektivnogStanja(efektivnoUkljuceno: boolean): string {

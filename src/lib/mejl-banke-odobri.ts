@@ -2,6 +2,7 @@
 // baze, bez React-a): podrazumevani naslov/poruka, validacija forme pre slanja, spisak priloga, stavke
 // "Šta sam uradio"/"Istorija" koje se dopisuju pri slanju. Testirano u mejl-banke-odobri.test.ts.
 import { formatNovacPunoKod } from "./money";
+import type { UzrokAutoSlanja } from "./mejl-banke-podesavanja";
 
 export type GreskeForme = {
   adresa?: string;
@@ -93,7 +94,11 @@ export function tekstPotvrde(ulaz: { amount: number | null; currency: string | n
   return delovi.join(" ");
 }
 
-export type IstorijaStavka = { label: string; at: string };
+// "uzrok" (Korak 6d, opciono) - zabeležen SAMO na stavci automatskog slanja (izgradiIstorijuAutomatski,
+// mejl-banke-auto-slanje.ts), nikad na ručnom odobravanju (izgradiIstoriju ispod) - Json kolona, zato bez
+// migracije. Stariji redovi (poslati pre Koraka 6d) ga nemaju - prikaz tad pada na TRENUTNO stanje
+// klijenta (odrediUzrokPrikaza, mejl-banke-detalj-automatski.ts).
+export type IstorijaStavka = { label: string; at: string; uzrok?: UzrokAutoSlanja };
 
 // Istorija (zadatak tačka 2) - tačno četiri događaja, tim redosledom, u trenutku slanja. "Mejl banke je
 // stigao" i "Pripremio sam dokumenta" koriste receivedAt (dokumenta su u ovoj aplikaciji "pripremljena"

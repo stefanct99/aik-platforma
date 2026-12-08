@@ -16,6 +16,11 @@
   border-top: 1px solid var(--color-border);
   font-size: 1rem;
 }
+/* Kratko isticanje reda posle dolaska sa "Promeni za ovog klijenta" (Korak 6d) - ISTA boja kao izabrana
+   kartica (RadioKartica.module.css .opcijaIzabrana), nijedan nov element dizajna. */
+.redIstaknut {
+  background: var(--color-subnav-bg-active);
+}
 .redTekst {
   display: flex;
   flex-direction: column;

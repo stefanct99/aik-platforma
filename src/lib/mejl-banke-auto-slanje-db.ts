@@ -3,17 +3,24 @@
 // ceka_odobrenje - NIKAD retroaktivno, NIKAD sa cron-a (zadatak tačka F). Funkcija NIKAD ne baca (isto
 // obećanje kao obradiMejlBanke) - svaka neočekivana greška se hvata, mejl ostaje ceka_odobrenje.
 import { prisma } from "./prisma";
-import { efektivnoAutoSendKlijenta, type AutoSendMode, type FxMode, type KlijentAutoSendMode } from "./mejl-banke-podesavanja";
+import {
+  efektivnoAutoSendKlijenta,
+  odrediUzrokAutoSlanja,
+  type AutoSendMode,
+  type FxMode,
+  type KlijentAutoSendMode,
+} from "./mejl-banke-podesavanja";
 import {
   NAJVISE_AUTOMATSKIH_SLANJA_NA_SAT,
   RAZLOG_LIMIT,
   RAZLOG_SLANJE_NIJE_USPELO,
+  dopuniStaSamUradioAutomatski,
   izgradiIstorijuAutomatski,
   izracunajFxProdajuAutomatski,
   procenatProdaje,
   proveriUsloveAutoSlanja,
 } from "./mejl-banke-auto-slanje";
-import { dopuniStaSamUradio, izracunajPrilozi, nazivFajlaPriloga, podrazumevanaPoruka, podrazumevaniNaslov, type IstorijaStavka } from "./mejl-banke-odobri";
+import { izracunajPrilozi, nazivFajlaPriloga, podrazumevanaPoruka, podrazumevaniNaslov, type IstorijaStavka } from "./mejl-banke-odobri";
 import { nazivPlatiocaIliZamena, type BankEmailStatus } from "./bank-emails";
 import { formatNovacPunoKod } from "./money";
 import { posaljiMejlBanci, posaljiRazvojniMejl } from "./mail";
@@ -60,6 +67,7 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
     });
     const klijentMode = (klijent?.autoSendMode ?? "nasledi") as KlijentAutoSendMode;
     const efektivno = efektivnoAutoSendKlijenta(biznis.autoSendMode as AutoSendMode, klijentMode);
+    const uzrok = odrediUzrokAutoSlanja(klijentMode);
     // Efektivni režim "ask" (zadatak - ovo je uobičajen, većinski slučaj): ćutanje, BEZ stavke u Istoriji -
     // pisanje razloga na svaki običan mejl bi bilo bučno za firme koje se nisu prijavile na automatizaciju.
     if (!efektivno) return "ceka_odobrenje";
@@ -122,11 +130,13 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
     const jeDinarski = ulaz.currency === "RSD";
     const rezultat = await oznaciMejlPoslatimAutomatski(ulaz.businessId, ulaz.bankEmailId, {
       fxProdatoAmount,
-      istorija: izgradiIstorijuAutomatski({ receivedAt: ulaz.receivedAt, sada }),
-      staSamUradio: dopuniStaSamUradio({
+      istorija: izgradiIstorijuAutomatski({ receivedAt: ulaz.receivedAt, sada, uzrok }),
+      staSamUradio: dopuniStaSamUradioAutomatski({
         postojece: ulaz.staSamUradio,
         jeDinarski,
+        invoiceNumber: ulaz.invoiceNumber,
         fxProdatoAmount,
+        fxMode: biznis.fxMode as FxMode,
         fxProcenat: procenatProdaje(ulaz.amount!, fxProdatoAmount),
       }),
       sada,

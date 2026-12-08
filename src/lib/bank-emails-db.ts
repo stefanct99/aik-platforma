@@ -6,6 +6,8 @@ import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import { composeInboundAddress } from "./inbound-mail";
 import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
+import type { KlijentAutoSendMode } from "./mejl-banke-podesavanja";
+import type { IstorijaStavka } from "./mejl-banke-odobri";
 
 export type MejlRed = {
   id: string;
@@ -96,7 +98,9 @@ export async function ucitajBrojCekaOdobrenje(userId: string): Promise<number> {
   return prisma.bankEmail.count({ where: { businessId: biznis.id, status: "ceka_odobrenje" } });
 }
 
-export type IstorijaStavka = { label: string; at: string };
+// Korak 6d - ISTI tip kao mejl-banke-odobri.ts (koji ga ispisuje pri slanju), ponovo izvezen ovde (ne
+// duplirano) da postojeći uvoznici ("@/lib/bank-emails-db") ostanu nepromenjeni.
+export type { IstorijaStavka } from "./mejl-banke-odobri";
 
 export type DetaljMejla = {
   id: string;
@@ -117,8 +121,12 @@ export type DetaljMejla = {
   fxProdatoAmount: number | null;
   fxKurs: number | null;
   fxDobijenoRsd: number | null;
+  // Korak 6d - kad je kurs naknadno upisan (fxKurs/fxDobijenoRsd), nema posebne kolone za TAJ trenutak (bez
+  // migracije) - updatedAt (Prisma @updatedAt, već postoji) je najbliža stvarna oznaka vremena za stavku
+  // "Devize prodate" u Istoriji prodaje deviza (mejl-banke-detalj-automatski.ts) - navedeno u izveštaju.
+  updatedAt: Date;
   attachments: { id: string; naziv: string; velicina: number | null }[];
-  client: { id: string; name: string } | null;
+  client: { id: string; name: string; autoSendMode: KlijentAutoSendMode } | null;
   invoice: { id: string; number: string } | null;
 };
 
@@ -130,7 +138,7 @@ export async function ucitajDetaljMejla(userId: string, id: string): Promise<Det
     where: { id, businessId: biznis.id },
     include: {
       attachments: { orderBy: { createdAt: "asc" }, select: { id: true, naziv: true, velicina: true } },
-      client: { select: { id: true, name: true } },
+      client: { select: { id: true, name: true, autoSendMode: true } },
       invoice: { select: { id: true, number: true } },
     },
   });
@@ -155,8 +163,9 @@ export async function ucitajDetaljMejla(userId: string, id: string): Promise<Det
     fxProdatoAmount: mejl.fxProdatoAmount,
     fxKurs: mejl.fxKurs,
     fxDobijenoRsd: mejl.fxDobijenoRsd,
+    updatedAt: mejl.updatedAt,
     attachments: mejl.attachments,
-    client: mejl.client,
+    client: mejl.client ? { id: mejl.client.id, name: mejl.client.name, autoSendMode: mejl.client.autoSendMode as KlijentAutoSendMode } : null,
     invoice: mejl.invoice,
   };
 }

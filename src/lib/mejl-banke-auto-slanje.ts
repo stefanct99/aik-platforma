@@ -6,8 +6,8 @@
 // ceka_odobrenje), zato se ne ponovo proverava. Uslov "limit 10/sat" (stavka 5) zahteva bazu - u
 // mejl-banke-auto-slanje-db.ts.
 import { izracunajProdajuDeviza } from "./mejl-banke-dokumenti";
-import type { FxMode } from "./mejl-banke-podesavanja";
-import type { IstorijaStavka } from "./mejl-banke-odobri";
+import type { FxMode, UzrokAutoSlanja } from "./mejl-banke-podesavanja";
+import { izracunajPrilozi, type IstorijaStavka, type NazivPriloga } from "./mejl-banke-odobri";
 
 export const NAJVISE_AUTOMATSKIH_SLANJA_NA_SAT = 10;
 
@@ -79,12 +79,72 @@ export function izracunajFxProdajuAutomatski(
 // Istorija automatskog slanja (zadatak tačka B: "u Istoriji piše 'Poslato automatski'") - 3 stavke umesto
 // 4 iz izgradiIstoriju (mejl-banke-odobri.ts): nema ljudskog klika, zato nema "Ti si odobrio slanje", a
 // "Poslato na {adresa}" i "Poslato automatski" se spajaju u JEDNU stavku istog imena kao u zadatku.
-export function izgradiIstorijuAutomatski(ulaz: { receivedAt: Date; sada: Date }): IstorijaStavka[] {
+// Korak 6d, tačka 1: "uzrok" (opšte podešavanje / izuzetak klijenta) se ovde TRAJNO beleži na POSLEDNJOJ
+// stavci ("Poslato automatski", trenutak same odluke) - kasnija promena podešavanja klijenta NE menja ovaj
+// zapis (zadatak: "promena podešavanja posle slanja NE menja prikaz uzroka starog slanja"). Mb10/Mb11
+// detalj (mejl-banke-detalj-automatski.ts) čita OVO polje, sa padom na trenutno stanje klijenta za starije
+// redove koji ga nemaju.
+export function izgradiIstorijuAutomatski(ulaz: { receivedAt: Date; sada: Date; uzrok: UzrokAutoSlanja }): IstorijaStavka[] {
   return [
     { label: "Mejl banke je stigao", at: ulaz.receivedAt.toISOString() },
     { label: "Pripremio sam dokumenta", at: ulaz.receivedAt.toISOString() },
-    { label: "Poslato automatski", at: ulaz.sada.toISOString() },
+    { label: "Poslato automatski", at: ulaz.sada.toISOString(), uzrok: ulaz.uzrok },
   ];
+}
+
+// Spisak priloženih dokumenata u akuzativu ("fakturu", "raspored priliva", "nalog za prodaju deviza") -
+// za rečenice "Šta sam uradio" ispod (Korak 6d). Isti redosled/uslovi kao izracunajPrilozi (deljeno sa
+// ručnim odobravanjem) - samo drugačiji padež teksta (NAZIV_TABA u mejl-banke-odobri.ts je imenovanje taba
+// na ekranu, nominativ: "Faktura"/"Raspored priliva"/"Prodaja deviza").
+const NAZIV_AKUZATIV: Record<NazivPriloga, string> = {
+  faktura: "fakturu",
+  raspored: "raspored priliva",
+  prodaja: "nalog za prodaju deviza",
+};
+
+function nabrojiSpisak(stavke: string[]): string {
+  if (stavke.length === 0) return "";
+  if (stavke.length === 1) return stavke[0];
+  return `${stavke.slice(0, -1).join(", ")} i ${stavke[stavke.length - 1]}`;
+}
+
+export function spisakPrilogaTekst(ulaz: { invoiceNumber: string | null; fxProdatoAmount: number | null }): string {
+  return nabrojiSpisak(izracunajPrilozi(ulaz).map((vrsta) => NAZIV_AKUZATIV[vrsta]));
+}
+
+// "Šta sam uradio" pri AUTOMATSKOM slanju (Korak 6d, SADRŽAJ zadatka) - POSEBNA funkcija, NE deljena sa
+// dopuniStaSamUradio (mejl-banke-odobri.ts, ručno odobravanje) iako su slične: Mb10/Mb11 traže drugačiji i
+// BOGATIJI tekst za devizni priliv (dodatna rečenica "Pripremio sam {dokumenta}", i rečenica za prodaju
+// deviza koja NIKAD ne tvrdi da je prodaja izvršena niti pokazuje kurs - banka ga javlja kasnije, zadatak
+// tačka iznad "STANJE 'Prodaja deviza'"). Deljena dopuniStaSamUradio ostaje NEDIRNUTA (koristi je i dalje
+// ručno odobravanje, actions.ts, gde se - za razliku od automatskog slanja - kurs upisuje odmah).
+// Dinarski priliv NAMERNO nema "Poslao sam sve banci na adresu iz mejla" rečenicu - ni Mb10 frejm je nema,
+// ide direktno na "Prodaja deviza nije potrebna...".
+export function dopuniStaSamUradioAutomatski(ulaz: {
+  postojece: string[];
+  jeDinarski: boolean;
+  invoiceNumber: string | null;
+  fxProdatoAmount: number | null;
+  fxMode: FxMode;
+  fxProcenat: number | null;
+}): string[] {
+  const nove: string[] = [];
+  if (ulaz.jeDinarski) {
+    nove.push("Prodaja deviza nije potrebna, jer je priliv u dinarima.");
+    nove.push("Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.");
+  } else {
+    const spisak = spisakPrilogaTekst({ invoiceNumber: ulaz.invoiceNumber, fxProdatoAmount: ulaz.fxProdatoAmount });
+    nove.push(`Pripremio sam ${spisak}.`);
+    nove.push("Poslao sam sve banci na adresu iz mejla.");
+    if (ulaz.fxProdatoAmount != null) {
+      const koliko = ulaz.fxMode === "prodaj_sve" ? "ceo priliv" : `${Math.round(ulaz.fxProcenat ?? 0)}% priliva`;
+      nove.push(`Poslao sam banci nalog da proda ${koliko}. Dinare upisujem kad banka javi kurs.`);
+    } else {
+      nove.push("Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno.");
+      nove.push(`Faktura ${ulaz.invoiceNumber} je označena kao plaćena.`);
+    }
+  }
+  return [...ulaz.postojece, ...nove];
 }
 
 // Pomoćna f-ja za dopuniStaSamUradio (mejl-banke-odobri.ts) - isti procenat prodaje kao kod ručnog

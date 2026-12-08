@@ -74,7 +74,9 @@ test("ceka_odobrenje (Mb3) - 'Pregledaj dokumenta' je stvaran link na /odobri (K
   await expect(pregledaj).toHaveAttribute("href", `/mejlovi-banke/${id}/odobri`);
 
   await expect(desktop.getByText("Izmeni", { exact: false })).toContainText("Uskoro");
-  await expect(desktop.getByText("Promeni za ovog klijenta", { exact: false })).toContainText("Uskoro");
+  // Korak 6d: "Promeni za ovog klijenta" je sada STVARAN link (bez "Uskoro"), ali SAMO kad je klijent
+  // poznat - ovaj mejl nema klijenta (posiljaocNaziv, ne clientName), pa se link uopšte ne prikazuje.
+  await expect(desktop.getByText("Promeni za ovog klijenta")).toHaveCount(0);
 });
 
 test("poslato_dinarski BEZ povezane fakture (Mb10) - nema dugmeta 'Otvori fakturu'", async ({ page }) => {
@@ -131,10 +133,16 @@ test("poslato_dinarski SA povezanom fakturom (Mb10) - 'Otvori fakturu {broj}' je
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("poslato_devizni (Mb11) - 'Promeni podešavanje' OSTAJE 'Uskoro' čak i sa povezanom fakturom", async ({
+// Korak 6d (nekadašnji "privremeni prikaz" iz 6c, zamenjen pravom kompozicijom) - "Promeni podešavanje"
+// je sada STVARAN link (ne "Uskoro"), kad je uzrok automatskog slanja "izuzetak klijenta". Ovaj test ima
+// STARU istoriju bez zabeleženog uzroka (kao mejlovi poslati pre 6d) - uzrok se IZVODI iz trenutnog
+// Client.autoSendMode ("auto" ovde => izuzetak). Pun skup scenarija je u mejlovi-banke-detalj-automatski.spec.ts.
+test("poslato_devizni (Mb11) - 'Promeni podešavanje' je STVARAN link kad je uzrok izuzetak klijenta (uzrok izveden iz starе istorije bez zabeleženog uzroka)", async ({
   page,
 }) => {
   ociscenaBaza();
+  const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Acme" }) as { id: string };
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "auto" });
   const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
     klijent: "Acme",
     valuta: "EUR",
@@ -161,13 +169,14 @@ test("poslato_devizni (Mb11) - 'Promeni podešavanje' OSTAJE 'Uskoro' čak i sa 
 
   await page.goto(`/mejlovi-banke/${id}`);
   const desktop = page.getByTestId("mejl-detalj-desktop");
-  const dugme = desktop.getByRole("button", { name: /^Promeni podešavanje/ });
-  await expect(dugme).toBeDisabled();
-  await expect(dugme).toContainText("Uskoro");
+  const dugme = desktop.getByRole("link", { name: "Promeni podešavanje" });
+  await expect(dugme).toBeVisible();
+  await expect(dugme).toHaveAttribute("href", "/mejlovi-banke/podesavanja");
   await expect(desktop.getByRole("link", { name: /Otvori fakturu/ })).toHaveCount(0);
   await expect(desktop.getByText("117,20")).toBeVisible();
 
   e2eDb("delete-invoice", { id: fakturaId });
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "nasledi" });
 });
 
 // Ispravka (Korak "Mejlovi banke 5"): treba_pomoc BEZ iznosa/valute (AI nije prepoznao priliv) sada ima

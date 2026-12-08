@@ -1,0 +1,6 @@
+/* "Čeka banku" (Korak 6d) - kurs/dobijeno u dinarima dok banka još nije javila kurs, ista prigušena boja
+   kao kvKljuc (DetaljKartice.module.css), ali poravnanje ostaje desno kao i popunjena vrednost (kvVrednost). */
+.cekaBanku {
+  text-align: right;
+  color: var(--color-text-muted);
+}

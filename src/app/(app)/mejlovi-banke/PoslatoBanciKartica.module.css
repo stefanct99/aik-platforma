@@ -1,0 +1,14 @@
+/* Telefon (Korak 6d, PhMb10/PhMb11 CITAJ_ME.md: "u kartici 'Poslato banci' naziv je iznad vrednosti") -
+   SAMO ova kartica se slaže u kolonu na telefonu (za razliku od "Prodaja deviza", koja ostaje u istom redu
+   kao na desktopu - ProdajaDevizaKartica.tsx zato ostaje na deljenoj DetaljKartice.module.css bez izmene).
+   Lokalna klasa (ne diraj deljeni DetaljKartice.module.css) dodata UZ kartice.kvRed/kvVrednost. */
+@media (max-width: 1279px) {
+  .red {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .vrednost {
+    text-align: left;
+  }
+}

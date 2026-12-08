@@ -1,0 +1,273 @@
+// Mejlovi banke, Korak 6d ("detalj mejla u statusu 'Poslato automatski'", Mb10/Mb11/PhMb10/PhMb11) - e2e za
+// KOMPOZICIJU detalja (uzrok slanja, kartica "Slanje"/"Poslato banci"/"Prodaja deviza"/"Istorija", stanje
+// kursa, navigacija). Isti princip kao mejlovi-banke-auto-slanje.spec.ts (STVARAN prijem preko
+// api/prijem-mejla za scenarije koji prolaze kroz pravi tok), ali ovde je fokus na DETALJ EKRANU, ne na
+// uslovima automatskog slanja (ti su već pokriveni tamo).
+import { test, expect, type Page } from "@playwright/test";
+import { e2eDb } from "./db";
+import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
+
+test.describe.configure({ mode: "serial" });
+
+function ociscenaBaza() {
+  e2eDb("mejlovi-cisti");
+}
+
+test.beforeAll(() => ociscenaBaza());
+test.afterAll(() => ociscenaBaza());
+
+type Inbound = { inboundSlug: string; inboundCode: string };
+
+async function posaljiPriliv(page: Page, subject: string, iznosTekst: string, valuta: string, posiljalac: string) {
+  const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as Inbound;
+  const odgovor = await posaljiMejl(
+    page,
+    inboundSlug,
+    inboundCode,
+    osnovnoTelo({ subject, text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}` }),
+  );
+  return (await odgovor.json()) as { mejlBanke: { status: string; bankEmailId: string } };
+}
+
+test("opšti uzrok, dinarski - 'Otvori fakturu' (stvaran link), kartica 'Slanje', 'Poslato banci' sa dva priloga, Šta sam uradio", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
+  const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
+    klijent: "Dinarska",
+    valuta: "RSD",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 15,
+    cenaPara: 18_000_000,
+  }) as { id: string; broj: string };
+
+  const { mejlBanke } = await posaljiPriliv(page, "6d a) opšti uzrok dinarski", "180.000,00", "RSD", "Dinarska Firma (E2E)");
+  expect(mejlBanke.status).toBe("poslato_automatski");
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  const desktop = page.getByTestId("mejl-detalj-desktop");
+  const dugmeFaktura = desktop.getByRole("link", { name: `Otvori fakturu ${broj}` });
+  await expect(dugmeFaktura).toBeVisible();
+  expect(await dugmeFaktura.getAttribute("href")).toBe(`/fakture/${fakturaId}`);
+  await expect(desktop.getByRole("link", { name: "Promeni podešavanje" })).toHaveCount(0);
+
+  await expect(desktop.getByText("Slanje", { exact: true })).toBeVisible();
+  await expect(desktop.getByText("Za Dinarska Firma (E2E) šaljem automatski, bez pitanja.")).toBeVisible();
+
+  await expect(desktop.getByText(`Faktura ${broj.replace(/\//g, "-")}.pdf`)).toBeVisible();
+  await expect(desktop.getByText("Raspored priliva.pdf")).toBeVisible();
+
+  await expect(desktop.getByText("Prodaja deviza nije potrebna, jer je priliv u dinarima.")).toBeVisible();
+  await expect(desktop.getByText("Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.")).toBeVisible();
+
+  const mejl = e2eDb("get-bank-email", { id: mejlBanke.bankEmailId }) as { staSamUradio: string[] };
+  expect(mejl.staSamUradio).toEqual([
+    ...mejl.staSamUradio.slice(0, mejl.staSamUradio.length - 2),
+    "Prodaja deviza nije potrebna, jer je priliv u dinarima.",
+    "Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.",
+  ]);
+
+  e2eDb("delete-invoice", { id: fakturaId });
+});
+
+test("izuzetak klijenta, devizni sa prodajom, kurs NEPOZNAT - 'Promeni podešavanje', BEZ kartice 'Slanje', 'Čeka banku'/'Čekam kurs od banke'", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "prodaj_sve" });
+  const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Acme" }) as { id: string };
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "auto" });
+  const { id: fakturaId } = e2eDb("create-invoice-poslata", {
+    klijent: "Acme",
+    valuta: "EUR",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 7,
+    cenaPara: 240_000,
+  }) as { id: string };
+
+  const { mejlBanke } = await posaljiPriliv(page, "6d b) izuzetak devizni prodaja nepoznat kurs", "2.400,00", "EUR", "Acme Inc. (E2E)");
+  expect(mejlBanke.status).toBe("poslato_automatski");
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  const desktop = page.getByTestId("mejl-detalj-desktop");
+  await expect(desktop.getByRole("link", { name: "Promeni podešavanje" })).toBeVisible();
+  await expect(desktop.getByRole("link", { name: /Otvori fakturu/ })).toHaveCount(0);
+  await expect(desktop.getByText("Slanje", { exact: true })).toHaveCount(0);
+
+  await expect(desktop.getByText("Čeka banku")).toHaveCount(2); // Kurs + Dobijeno u dinarima
+  await expect(desktop.getByText("Poslato banci", { exact: true })).toBeVisible();
+  await expect(desktop.getByText("Čekam kurs od banke")).toBeVisible();
+  await expect(desktop.getByText("Devize prodate")).toHaveCount(0);
+
+  await expect(
+    desktop.getByText("Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs."),
+  ).toBeVisible();
+  // NE tvrdi da je prodaja izvršena, NE prikazuje kurs (zadatak) - "117" je nasumičan string koji se NE
+  // sme pojaviti ovde (nijedan kurs nije upisan).
+  await expect(desktop.getByText(/Prodao sam/)).toHaveCount(0);
+
+  e2eDb("delete-invoice", { id: fakturaId });
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "nasledi" });
+});
+
+test("devizni, fxMode 'proknjizi' (bez prodaje) - kartica 'Poslato banci', BEZ 'Prodaja deviza'/'Istorija', faktura plaćena", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
+  const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
+    klijent: "Acme",
+    valuta: "EUR",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 7,
+    cenaPara: 80_000,
+  }) as { id: string; broj: string };
+
+  const { mejlBanke } = await posaljiPriliv(page, "6d c) devizni proknjizi", "800,00", "EUR", "Acme Inc. (E2E)");
+  expect(mejlBanke.status).toBe("poslato_automatski");
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  const desktop = page.getByTestId("mejl-detalj-desktop");
+  await expect(desktop.getByText("Poslato banci", { exact: true })).toBeVisible();
+  await expect(desktop.getByText("Prodaja deviza", { exact: true })).toHaveCount(0);
+  await expect(desktop.getByText("Istorija", { exact: true })).toHaveCount(0);
+  await expect(
+    desktop.getByText("Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno."),
+  ).toBeVisible();
+  await expect(desktop.getByText(`Faktura ${broj} je označena kao plaćena.`)).toBeVisible();
+
+  e2eDb("delete-invoice", { id: fakturaId });
+});
+
+test("stanje sa POZNATIM kursom - 'Devize prodate' u Istoriji, stvaran kurs/iznos u 'Prodaja deviza'", async ({
+  page,
+}) => {
+  ociscenaBaza();
+  const sentAt = new Date();
+  const mejl = e2eDb("create-bank-email", {
+    subject: "6d d) poznat kurs",
+    body: "Nebitno.",
+    receivedAt: sentAt.toISOString(),
+    amount: 240_000,
+    currency: "EUR",
+    clientName: "Acme",
+    status: "poslato_automatski",
+    sentAt: sentAt.toISOString(),
+    staSamUradio: ["Pročitao sam mejl.", "Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs."],
+    istorija: [
+      { label: "Mejl banke je stigao", at: sentAt.toISOString() },
+      { label: "Pripremio sam dokumenta", at: sentAt.toISOString() },
+      { label: "Poslato automatski", at: sentAt.toISOString(), uzrok: "opste" },
+    ],
+    fxProdatoAmount: 240_000,
+    fxKurs: 117.2,
+    fxDobijenoRsd: 28_128_000,
+  }) as { id: string };
+
+  await page.goto(`/mejlovi-banke/${mejl.id}`);
+  const desktop = page.getByTestId("mejl-detalj-desktop");
+  await expect(desktop.getByText("Čeka banku")).toHaveCount(0);
+  await expect(desktop.getByText("117,20")).toBeVisible();
+  await expect(desktop.getByText("281.280,00 RSD")).toBeVisible();
+  await expect(desktop.getByText("Čekam kurs od banke")).toHaveCount(0);
+  await expect(desktop.getByText("Devize prodate")).toBeVisible();
+});
+
+test("sva tri linka vode gde treba (faktura, podešavanja, #klijent-{id} sa isticanjem)", async ({ page }) => {
+  ociscenaBaza();
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
+  const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Dinarska" }) as { id: string };
+  const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
+    klijent: "Dinarska",
+    valuta: "RSD",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 15,
+    cenaPara: 9_000_000,
+  }) as { id: string; broj: string };
+  const { mejlBanke } = await posaljiPriliv(page, "6d e) linkovi opšti uzrok", "90.000,00", "RSD", "Dinarska Firma (E2E)");
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  const desktop = page.getByTestId("mejl-detalj-desktop");
+  await desktop.getByRole("link", { name: `Otvori fakturu ${broj}` }).click();
+  await expect(page).toHaveURL(`/fakture/${fakturaId}`);
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  await desktop.getByRole("link", { name: "Promeni za ovog klijenta" }).click();
+  await expect(page).toHaveURL(`/mejlovi-banke/podesavanja#klijent-${clientId}`);
+  await expect(page.getByTestId("podesavanja-slanja-desktop").getByTestId(`izuzetak-${clientId}`)).toBeInViewport();
+
+  // "Promeni podešavanje" - drugačiji mejl (izuzetak klijenta), da dugme uopšte postoji.
+  const { id: clientId2 } = e2eDb("find-client-by-name", { clientName: "Acme" }) as { id: string };
+  e2eDb("set-client-autosend", { clientId: clientId2, autoSendMode: "auto" });
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "proknjizi" });
+  const { id: fakturaId2 } = e2eDb("create-invoice-poslata", {
+    klijent: "Acme",
+    valuta: "EUR",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 7,
+    cenaPara: 50_000,
+  }) as { id: string };
+  const { mejlBanke: mejlBanke2 } = await posaljiPriliv(page, "6d e) link podešavanja izuzetak", "500,00", "EUR", "Acme Inc. (E2E)");
+  await page.goto(`/mejlovi-banke/${mejlBanke2.bankEmailId}`);
+  await desktop.getByRole("link", { name: "Promeni podešavanje" }).click();
+  await expect(page).toHaveURL("/mejlovi-banke/podesavanja");
+
+  e2eDb("delete-invoice", { id: fakturaId });
+  e2eDb("delete-invoice", { id: fakturaId2 });
+  e2eDb("set-client-autosend", { clientId: clientId2, autoSendMode: "nasledi" });
+});
+
+test("promena podešavanja klijenta POSLE slanja NE menja prikaz uzroka starog slanja", async ({ page }) => {
+  ociscenaBaza();
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
+  const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Dinarska" }) as { id: string };
+  const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
+    klijent: "Dinarska",
+    valuta: "RSD",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 15,
+    cenaPara: 7_000_000,
+  }) as { id: string; broj: string };
+  const { mejlBanke } = await posaljiPriliv(page, "6d f) uzrok se ne menja retroaktivno", "70.000,00", "RSD", "Dinarska Firma (E2E)");
+
+  // Podešavanje klijenta se menja NA "auto" (bio bi "izuzetak" da je mejl poslat SADA) - stari mejl i dalje
+  // mora da prikazuje "opšte" (zabeleženo u trenutku slanja).
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "auto" });
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  const desktop = page.getByTestId("mejl-detalj-desktop");
+  await expect(desktop.getByRole("link", { name: `Otvori fakturu ${broj}` })).toBeVisible();
+  await expect(desktop.getByRole("link", { name: "Promeni podešavanje" })).toHaveCount(0);
+  await expect(desktop.getByText("Slanje", { exact: true })).toBeVisible();
+
+  e2eDb("delete-invoice", { id: fakturaId });
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "nasledi" });
+});
+
+test("telefon i tamna tema - detalj se prikazuje ispravno (izuzetak, devizni, kurs nepoznat)", async ({ page }) => {
+  ociscenaBaza();
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "prodaj_sve" });
+  const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Acme" }) as { id: string };
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "auto" });
+  const { id: fakturaId } = e2eDb("create-invoice-poslata", {
+    klijent: "Acme",
+    valuta: "EUR",
+    issueDateIso: new Date().toISOString(),
+    dueDays: 7,
+    cenaPara: 100_000,
+  }) as { id: string };
+  const { mejlBanke } = await posaljiPriliv(page, "6d g) telefon tamna tema", "1.000,00", "EUR", "Acme Inc. (E2E)");
+
+  await page.setViewportSize({ width: 365, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  const telefon = page.getByTestId("mejl-detalj-telefon");
+  await expect(telefon.getByRole("link", { name: "Promeni podešavanje" })).toBeVisible();
+  await expect(telefon.getByText("Poslato automatski")).toBeVisible();
+  await expect(telefon.getByText("Čeka banku")).toHaveCount(2);
+  await expect(telefon.getByText("Čekam kurs od banke")).toBeVisible();
+
+  e2eDb("delete-invoice", { id: fakturaId });
+  e2eDb("set-client-autosend", { clientId, autoSendMode: "nasledi" });
+});

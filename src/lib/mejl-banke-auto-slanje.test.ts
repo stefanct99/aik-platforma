@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { efektivnoAutoSendKlijenta } from "./mejl-banke-podesavanja";
 import {
   adreseSePoklapaju,
+  dopuniStaSamUradioAutomatski,
   izgradiIstorijuAutomatski,
   izracunajFxProdajuAutomatski,
   jedinstvenaAdresaIzTeksta,
   procenatProdaje,
   proveriUsloveAutoSlanja,
+  spisakPrilogaTekst,
 } from "./mejl-banke-auto-slanje";
 
 describe("jedinstvenaAdresaIzTeksta", () => {
@@ -144,11 +146,101 @@ describe("izgradiIstorijuAutomatski", () => {
   it("vraća tačno 3 stavke, poslednja je 'Poslato automatski'", () => {
     const receivedAt = new Date("2026-12-01T10:00:00.000Z");
     const sada = new Date("2026-12-01T10:05:00.000Z");
-    const istorija = izgradiIstorijuAutomatski({ receivedAt, sada });
+    const istorija = izgradiIstorijuAutomatski({ receivedAt, sada, uzrok: "opste" });
     expect(istorija).toHaveLength(3);
     expect(istorija[2].label).toBe("Poslato automatski");
     expect(istorija[2].at).toBe(sada.toISOString());
     expect(istorija[0].at).toBe(receivedAt.toISOString());
+  });
+
+  it("Korak 6d: uzrok se beleži SAMO na poslednjoj stavci", () => {
+    const receivedAt = new Date("2026-12-01T10:00:00.000Z");
+    const sada = new Date("2026-12-01T10:05:00.000Z");
+    const istorija = izgradiIstorijuAutomatski({ receivedAt, sada, uzrok: "izuzetak" });
+    expect(istorija[2].uzrok).toBe("izuzetak");
+    expect(istorija[0].uzrok).toBeUndefined();
+    expect(istorija[1].uzrok).toBeUndefined();
+  });
+});
+
+describe("spisakPrilogaTekst (Korak 6d)", () => {
+  it("dinarski (faktura + raspored) - dve stavke spojene sa 'i'", () => {
+    expect(spisakPrilogaTekst({ invoiceNumber: "25/26-09", fxProdatoAmount: null })).toBe("fakturu i raspored priliva");
+  });
+
+  it("devizni sa prodajom (faktura + raspored + prodaja) - tri stavke, zarez pa 'i'", () => {
+    expect(spisakPrilogaTekst({ invoiceNumber: "25/26-12", fxProdatoAmount: 120_000 })).toBe(
+      "fakturu, raspored priliva i nalog za prodaju deviza",
+    );
+  });
+});
+
+describe("dopuniStaSamUradioAutomatski (Korak 6d)", () => {
+  const postojece = ["Pročitao sam mejl: ...", "Povezao sam uplatu sa fakturom 25/26-09 (Studio Nova d.o.o.)."];
+
+  it("dinarski priliv - dve rečenice, BEZ 'poslao sam sve banci' (kao Mb10)", () => {
+    const stavke = dopuniStaSamUradioAutomatski({
+      postojece,
+      jeDinarski: true,
+      invoiceNumber: "25/26-09",
+      fxProdatoAmount: null,
+      fxMode: "proknjizi",
+      fxProcenat: null,
+    });
+    expect(stavke).toEqual([
+      ...postojece,
+      "Prodaja deviza nije potrebna, jer je priliv u dinarima.",
+      "Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.",
+    ]);
+  });
+
+  it("devizni, prodaj_sve (ceo priliv) - NE tvrdi da je prodaja izvršena, bez kursa", () => {
+    const stavke = dopuniStaSamUradioAutomatski({
+      postojece,
+      jeDinarski: false,
+      invoiceNumber: "25/26-12",
+      fxProdatoAmount: 120_000,
+      fxMode: "prodaj_sve",
+      fxProcenat: 100,
+    });
+    expect(stavke.slice(postojece.length)).toEqual([
+      "Pripremio sam fakturu, raspored priliva i nalog za prodaju deviza.",
+      "Poslao sam sve banci na adresu iz mejla.",
+      "Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs.",
+    ]);
+  });
+
+  it("devizni, prodaj_deo (40%) - koristi procenat u rečenici", () => {
+    const stavke = dopuniStaSamUradioAutomatski({
+      postojece: [],
+      jeDinarski: false,
+      invoiceNumber: "25/26-12",
+      fxProdatoAmount: 48_000,
+      fxMode: "prodaj_deo",
+      fxProcenat: 40,
+    });
+    expect(stavke).toEqual([
+      "Pripremio sam fakturu, raspored priliva i nalog za prodaju deviza.",
+      "Poslao sam sve banci na adresu iz mejla.",
+      "Poslao sam banci nalog da proda 40% priliva. Dinare upisujem kad banka javi kurs.",
+    ]);
+  });
+
+  it("devizni, proknjizi (bez prodaje) - priliv ostaje na deviznom računu, faktura plaćena", () => {
+    const stavke = dopuniStaSamUradioAutomatski({
+      postojece: [],
+      jeDinarski: false,
+      invoiceNumber: "25/26-12",
+      fxProdatoAmount: null,
+      fxMode: "proknjizi",
+      fxProcenat: null,
+    });
+    expect(stavke).toEqual([
+      "Pripremio sam fakturu i raspored priliva.",
+      "Poslao sam sve banci na adresu iz mejla.",
+      "Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno.",
+      "Faktura 25/26-12 je označena kao plaćena.",
+    ]);
   });
 });
 

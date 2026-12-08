@@ -19,6 +19,8 @@ import {
   podrazumevaniOdgovorBanci,
   tekstUpozorenjaPriliv,
 } from "@/lib/mejl-banke-pomoc";
+import { izracunajPrilozi, nazivFajlaPriloga } from "@/lib/mejl-banke-odobri";
+import { odrediKompozicijuAutomatskogSlanja } from "@/lib/mejl-banke-detalj-automatski";
 import { StatusPilula } from "./StatusPilula";
 import { DugmeUskoro } from "./DugmeUskoro";
 import { MejlBankeKartica } from "./MejlBankeKartica";
@@ -27,6 +29,7 @@ import { KomeVracamKartica } from "./KomeVracamKartica";
 import { SlanjeKartica } from "./SlanjeKartica";
 import { PoslatoBanciKartica } from "./PoslatoBanciKartica";
 import { IstorijaKartica } from "./IstorijaKartica";
+import { IstorijaProdajeDevizaKartica } from "./IstorijaProdajeDevizaKartica";
 import { ProdajaDevizaKartica } from "./ProdajaDevizaKartica";
 import { PrilivUpozorenjeBaner } from "./PrilivUpozorenjeBaner";
 import { StaDaUradimKartica } from "./StaDaUradimKartica";
@@ -55,6 +58,16 @@ export function DetaljMejlaDesktop({
   // "Nepoznat pošiljalac").
   const platilacNaslov = mejl.client?.name ?? mejl.posiljaocNaziv ?? null;
   const platilac = nazivPlatiocaIliZamena(mejl.kind, mejl.client?.name ?? null, mejl.posiljaocNaziv);
+  // Korak 6d: kompozicija SAMO za poslato_automatski - poslato_banci (ručno odobravanje) zadržava TAČNO
+  // staro ponašanje ispod (prikaz === "poslato_dinarski"/"poslato_devizni" grane, bez kompozicije).
+  const kompozicija =
+    mejl.status === "poslato_automatski"
+      ? odrediKompozicijuAutomatskogSlanja(mejl, mejl.client?.autoSendMode ?? "nasledi")
+      : null;
+  const poslatoBanciPrilozi = izracunajPrilozi({
+    invoiceNumber: mejl.invoice?.number ?? null,
+    fxProdatoAmount: mejl.fxProdatoAmount,
+  }).map((vrsta) => nazivFajlaPriloga(vrsta, mejl.invoice?.number ?? null));
 
   return (
     <div className={styles.desktop} data-testid="mejl-detalj-desktop">
@@ -88,7 +101,7 @@ export function DetaljMejlaDesktop({
               </Link>
             </>
           )}
-          {prikaz === "poslato_dinarski" && mejl.status !== "poslato_banci" && mejl.invoice && (
+          {kompozicija && kompozicija.uzrok === "opste" && mejl.invoice && (
             <Link
               href={`/fakture/${mejl.invoice.id}`}
               className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
@@ -96,8 +109,10 @@ export function DetaljMejlaDesktop({
               Otvori fakturu {mejl.invoice.number}
             </Link>
           )}
-          {prikaz === "poslato_devizni" && mejl.status !== "poslato_banci" && (
-            <DugmeUskoro varijanta="sekundarno">Promeni podešavanje</DugmeUskoro>
+          {kompozicija && kompozicija.uzrok === "izuzetak" && (
+            <Link href="/mejlovi-banke/podesavanja" className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
+              Promeni podešavanje
+            </Link>
           )}
         </div>
       </div>
@@ -113,27 +128,54 @@ export function DetaljMejlaDesktop({
             replyTo={mejl.replyTo}
             attachments={mejl.attachments}
           />
-          {prikaz === "poslato_devizni" && mejl.istorija && <IstorijaKartica stavke={mejl.istorija} />}
+          {prikaz === "poslato_devizni" && mejl.status === "poslato_banci" && mejl.istorija && (
+            <IstorijaKartica stavke={mejl.istorija} />
+          )}
+          {kompozicija && kompozicija.imaFxProdaju && mejl.sentAt && (
+            <IstorijaProdajeDevizaKartica
+              sentAt={mejl.sentAt}
+              kursPoznat={kompozicija.kursPoznat}
+              kursZabelezenAt={mejl.updatedAt}
+            />
+          )}
         </div>
         <div className={styles.desno}>
           {mejl.staSamUradio.length > 0 && <StaSamUradioKartica stavke={mejl.staSamUradio} />}
           {prikaz === "ceka" && (
             <>
               <KomeVracamKartica replyTo={mejl.replyTo} senderEmail={mejl.senderEmail} />
-              <SlanjeKartica cekaOdobrenje platilac={platilac} />
+              <SlanjeKartica cekaOdobrenje platilac={platilac} clientId={mejl.client?.id} />
             </>
           )}
-          {prikaz === "poslato_dinarski" && mejl.sentAt && (
+          {prikaz === "poslato_dinarski" && mejl.status === "poslato_banci" && mejl.sentAt && (
             <>
               <PoslatoBanciKartica
                 replyTo={mejl.replyTo}
-                invoiceNumber={mejl.invoice?.number ?? null}
+                prilozi={mejl.invoice ? [`Faktura ${mejl.invoice.number.replace(/\//g, "-")}.pdf`] : []}
                 sentAt={mejl.sentAt}
               />
-              <SlanjeKartica cekaOdobrenje={false} platilac={platilac} />
+              <SlanjeKartica cekaOdobrenje={false} platilac={platilac} clientId={mejl.client?.id} />
             </>
           )}
-          {prikaz === "poslato_devizni" && mejl.fxProdatoAmount != null && mejl.fxKurs != null && mejl.fxDobijenoRsd != null && (
+          {kompozicija && !kompozicija.imaFxProdaju && mejl.sentAt && (
+            <PoslatoBanciKartica replyTo={mejl.replyTo} prilozi={poslatoBanciPrilozi} sentAt={mejl.sentAt} />
+          )}
+          {kompozicija?.prikaziSlanjeKarticu && (
+            <SlanjeKartica cekaOdobrenje={false} platilac={platilac} clientId={mejl.client?.id} />
+          )}
+          {prikaz === "poslato_devizni" &&
+            mejl.status === "poslato_banci" &&
+            mejl.fxProdatoAmount != null &&
+            mejl.fxKurs != null &&
+            mejl.fxDobijenoRsd != null && (
+              <ProdajaDevizaKartica
+                prodatoAmount={mejl.fxProdatoAmount}
+                prodatoValuta={mejl.currency ?? "EUR"}
+                kurs={mejl.fxKurs}
+                dobijenoRsd={mejl.fxDobijenoRsd}
+              />
+            )}
+          {kompozicija && kompozicija.imaFxProdaju && mejl.fxProdatoAmount != null && (
             <ProdajaDevizaKartica
               prodatoAmount={mejl.fxProdatoAmount}
               prodatoValuta={mejl.currency ?? "EUR"}
@@ -179,7 +221,7 @@ export function DetaljMejlaDesktop({
             <p className={styles.opis}>Obeleženo je da ovo nije tvoj priliv. Ništa nije poslato banci.</p>
           )}
           {prikaz === "poslato_dokument" && mejl.sentAt && (
-            <PoslatoBanciKartica replyTo={mejl.replyTo} invoiceNumber={null} sentAt={mejl.sentAt} />
+            <PoslatoBanciKartica replyTo={mejl.replyTo} prilozi={[]} sentAt={mejl.sentAt} />
           )}
           {prikaz === "neopisano" && (
             <p className={styles.opis}>Detalji za ovaj status dolaze u sledećem koraku.</p>

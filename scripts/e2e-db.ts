@@ -77,6 +77,14 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "delete-client": {
+      // Korak 6c dopuna (e2e/mejlovi-banke-auto-slanje.spec.ts) - čišćenje klijenata napravljenih SAMO za
+      // taj fajl (npr. marker-klijent za simulaciju greške obaveštenja), isti princip kao "delete-invoice".
+      // BankEmail.clientId je onDelete:SetNull (schema.prisma) - brisanje klijenta ne ruši povezane mejlove.
+      await prisma.client.deleteMany({ where: { id: argumenti.id } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "create-client": {
       // Korak "Mejlovi banke 5" (e2e/mejlovi-banke-pomoc.spec.ts) - minimalan klijent za A1 (postojeći
       // klijent, isto ime kao pošiljalac mejla) i A2 (klijent čija faktura se ponudi/poveže) fixture.
@@ -985,6 +993,54 @@ async function main() {
       console.log(JSON.stringify({ autoSendMode: klijent.autoSendMode }));
       break;
     }
+    case "set-podesavanja-slanja": {
+      // Korak 6c dopuna (e2e/mejlovi-banke-auto-slanje.spec.ts) - DIREKTAN upis Business.autoSendMode/
+      // fxMode/fxSellPercent, bez prolaska kroz prozor Mb9/ekran Mb8 (ti tokovi su već pokriveni u
+      // mejlovi-banke-odluka.spec.ts/mejlovi-banke-podesavanja.spec.ts) - ovde test samo priprema stanje
+      // pre STVARNOG prijema mejla (api/prijem-mejla).
+      const a = argumenti as {
+        businessId?: string;
+        autoSendMode: string;
+        fxMode: string;
+        fxSellPercent?: number | null;
+      };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.business.update({
+        where: { id: biznis.id },
+        data: { autoSendMode: a.autoSendMode, fxMode: a.fxMode, fxSellPercent: a.fxSellPercent ?? null },
+      });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "set-client-autosend": {
+      // Korak 6c dopuna - DIREKTAN upis Client.autoSendMode (izuzetak po klijentu), isto obrazloženje kao
+      // "set-podesavanja-slanja" iznad. "clientName" je "contains" (isti princip kao "create-bank-email"
+      // clientName), "clientId" kad test već ima tačan id.
+      const a = argumenti as { businessId?: string; clientId?: string; clientName?: string; autoSendMode: string };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = a.clientId
+        ? { id: a.clientId }
+        : await prisma.client.findFirstOrThrow({ where: { businessId: biznis.id, name: { contains: a.clientName } } });
+      await prisma.client.update({ where: { id: klijent.id }, data: { autoSendMode: a.autoSendMode } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "count-poslato-automatski": {
+      // Korak 6c dopuna - brojač za scenario "istovremena dva poziva" (banci ode tačno jednom) i za pripremu
+      // scenarija "limit 10/sat" (klizeći prozor po sentAt, isti princip kao brojMejlovaBankeUPoslednjemSatu
+      // u mejl-banke-auto-slanje-db.ts).
+      const a = argumenti as { businessId?: string };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const broj = await prisma.bankEmail.count({ where: { businessId: biznis.id, status: "poslato_automatski" } });
+      console.log(JSON.stringify({ broj }));
+      break;
+    }
     case "create-bank-email": {
       // Korak "Mejlovi banke 1" (Playwright fixture) - pravi BankEmail DIREKTNO (ne preko UI-a, "prijem
       // mejlova" ostaje nedirnut u ovom koraku), isti princip kao "create-calendar-event". "clientName"/
@@ -1079,6 +1135,10 @@ async function main() {
           staSamUradio: mejl.staSamUradio,
           replyTo: mejl.replyTo,
           fxProdatoAmount: mejl.fxProdatoAmount,
+          // Korak 6c dopuna (e2e/mejlovi-banke-auto-slanje.spec.ts) - oba ostaju null dok se kurs ne sazna
+          // (zadatak tačka C, nije deo ovog koraka), postojeći pozivaoci ova dva polja samo ignorišu.
+          fxKurs: mejl.fxKurs,
+          fxDobijenoRsd: mejl.fxDobijenoRsd,
           istorija: mejl.istorija,
           sentAt: mejl.sentAt ? mejl.sentAt.toISOString() : null,
           attachments: mejl.attachments,

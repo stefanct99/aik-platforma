@@ -11,6 +11,7 @@ import { izracunajUkupno } from "./invoice-status";
 import { parsirajIznosRucnogUnosa } from "./porez-resenje";
 import { izvuciMejlAdresu } from "./inbound-mail";
 import { procitajMejlBanke } from "./mejl-banke-citanje";
+import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
 import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
 
 // Namerno NE uvozi TeloPrijemaMejla iz prijem-mejla-db.ts (koji uvozi OVU datoteku za obradiMejlBanke) -
@@ -136,7 +137,7 @@ type PodaciZaCuvanje = {
   dedupeKey: string;
 };
 
-async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise<{ id: string }> {
+async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise<{ id: string; receivedAt: Date }> {
   return prisma.bankEmail.create({
     data: {
       businessId,
@@ -160,7 +161,7 @@ async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise
         ? { create: p.attachmentNames.map((naziv) => ({ naziv })) }
         : undefined,
     },
-    select: { id: true },
+    select: { id: true, receivedAt: true },
   });
 }
 
@@ -281,10 +282,14 @@ export async function obradiMejlBanke(
   // drugom slučaju (klijent nenađen/dvosmislen, ili tip je "nepoznato") treba_pomoc.
   const status: BankEmailStatus = r.tip === "priliv" && klijent ? "ceka_odobrenje" : "treba_pomoc";
 
+  const posiljaocNazivZaCuvanje = r.posiljaocPriliva?.trim() || null;
+  const replyTo = r.odgovoriNa?.trim() || posiljaocAdresa;
+  const staSamUradioZaCuvanje = [...sanitizujStaSamUradio(r.staSamUradio), ...dodatneStavke];
+
   const mejl = await sacuvajMejlBanke(biznis.id, {
     senderName,
     senderEmail: posiljaocAdresa,
-    posiljaocNaziv: r.posiljaocPriliva?.trim() || null,
+    posiljaocNaziv: posiljaocNazivZaCuvanje,
     subject: telo.subject,
     body: telo.text ?? "",
     kind: "priliv",
@@ -293,12 +298,34 @@ export async function obradiMejlBanke(
     clientId: klijent?.id ?? null,
     invoiceId: faktura?.id ?? null,
     status,
-    replyTo: r.odgovoriNa?.trim() || posiljaocAdresa,
-    staSamUradio: [...sanitizujStaSamUradio(r.staSamUradio), ...dodatneStavke],
+    replyTo,
+    staSamUradio: staSamUradioZaCuvanje,
     attachmentNames: imenaPriloga,
     dedupeKey,
   });
-  return { ishod: "sacuvano", bankEmailId: mejl.id, status };
+
+  // Korak 6c, zadatak tačka F: "odmah posle obrade pristiglog mejla... BEZ cron-a" - ovde, i NIGDE drugde
+  // (nikad retroaktivno za mejlove koji su VEĆ ceka_odobrenje od ranije).
+  const konacniStatus: BankEmailStatus =
+    status === "ceka_odobrenje"
+      ? await pokusajAutomatskoSlanje({
+          businessId: biznis.id,
+          bankEmailId: mejl.id,
+          clientId: klijent!.id,
+          subject: telo.subject,
+          amount: amountPara,
+          currency: valuta,
+          invoiceId: faktura?.id ?? null,
+          invoiceNumber: faktura?.number ?? null,
+          posiljaocNaziv: posiljaocNazivZaCuvanje,
+          replyTo,
+          senderEmail: posiljaocAdresa,
+          receivedAt: mejl.receivedAt,
+          staSamUradio: staSamUradioZaCuvanje,
+        })
+      : status;
+
+  return { ishod: "sacuvano", bankEmailId: mejl.id, status: konacniStatus };
 }
 
 // parsirajIznosRucnogUnosa (porez-resenje.ts) je napisana za dinarske iznose ručnog unosa, ali format

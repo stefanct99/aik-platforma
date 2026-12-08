@@ -436,3 +436,142 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
     expect(ishod.ishod).toBe("sacuvano");
   });
 });
+
+// Korak 6c ("automatska obrada (srž)", zadatak tačka F): hook se poziva ODMAH unutar obradiMejlBanke, čim
+// status postane ceka_odobrenje - "./mail" NIJE mock-ovan ovde (posaljiMejlBanci/posaljiRazvojniMejl su
+// console.log stubovi, podrobniji testovi pokušaja/blokada/FX su u mejl-banke-auto-slanje-db.test.ts, koji
+// TO mock-uje).
+describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak 6c tačka F)", () => {
+  it("firma u režimu 'auto', faktura se poklapa - ishod.status je ODMAH poslato_automatski", async () => {
+    const { biznis } = await napraviFirmu("Obrada Auto Firma 1");
+    await prisma.business.update({ where: { id: biznis.id }, data: { autoSendMode: "auto" } });
+    const klijent = await createClient(biznis.ownerId, {
+      name: "Delta Trade",
+      address: "Negde 20",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-01-01"),
+      dueDays: 15,
+      items: [{ desc: "Usluga", qty: 1, price: 120_000 }],
+      status: "poslata",
+      sentAt: new Date("2026-01-01"),
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "1.200,00",
+        valuta: "EUR",
+        posiljaocPriliva: "Delta Trade",
+        odgovoriNa: null,
+        staSamUradio: [],
+      },
+    });
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("poslato_automatski");
+
+    const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+    expect(mejl.status).toBe("poslato_automatski");
+    expect(mejl.sentAt).not.toBeNull();
+  });
+
+  it("firma u režimu 'ask' (podrazumevano) - ostaje ceka_odobrenje, kao i pre Koraka 6c", async () => {
+    const { biznis } = await napraviFirmu("Obrada Ask Firma 1");
+    const klijent = await createClient(biznis.ownerId, {
+      name: "Epsilon Trade",
+      address: "Negde 21",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-01-01"),
+      dueDays: 15,
+      items: [{ desc: "Usluga", qty: 1, price: 50_000 }],
+      status: "poslata",
+      sentAt: new Date("2026-01-01"),
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "500,00",
+        valuta: "EUR",
+        posiljaocPriliva: "Epsilon Trade",
+        odgovoriNa: null,
+        staSamUradio: [],
+      },
+    });
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("ceka_odobrenje");
+  });
+
+  it("nema retroaktivnog slanja - mejl već ceka_odobrenje od RANIJE se ne pokreće kad firma kasnije prebaci na 'auto'", async () => {
+    const { biznis } = await napraviFirmu("Obrada Bez Retroaktive");
+    const klijent = await createClient(biznis.ownerId, {
+      name: "Zeta Trade",
+      address: "Negde 22",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    const faktura = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-01-01"),
+      dueDays: 15,
+      items: [{ desc: "Usluga", qty: 1, price: 80_000 }],
+      status: "poslata",
+      sentAt: new Date("2026-01-01"),
+    });
+    // Mejl je nastao DOK je firma bila u režimu "ask" (podrazumevano) - ostaje ceka_odobrenje, isto kao
+    // test iznad ("ostaje ceka_odobrenje, kao i pre Koraka 6c").
+    const stari = await prisma.bankEmail.create({
+      data: {
+        businessId: biznis.id,
+        senderName: "Erste Bank",
+        senderEmail: "obavestenja@erstebank.rs",
+        subject: "Priliv 800,00 EUR (stari mejl)",
+        body: "",
+        receivedAt: new Date("2026-01-02"),
+        kind: "priliv",
+        amount: 80_000,
+        currency: "EUR",
+        clientId: klijent.id,
+        invoiceId: faktura.id,
+        status: "ceka_odobrenje",
+        replyTo: "obavestenja@erstebank.rs",
+        staSamUradio: [],
+      },
+    });
+
+    // Korisnik tek SADA uključuje automatsku obradu - obradiMejlBanke se NE poziva ponovo za stari mejl
+    // (jedini pozivalac hooka), ništa periodično ne skenira ceka_odobrenje redove (zadatak tačka F).
+    await prisma.business.update({ where: { id: biznis.id }, data: { autoSendMode: "auto" } });
+
+    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: stari.id } });
+    expect(posle.status).toBe("ceka_odobrenje");
+    expect(posle.sentAt).toBeNull();
+  });
+});

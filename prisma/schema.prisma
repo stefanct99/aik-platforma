@@ -302,8 +302,10 @@ model Client {
   defaultItemDesc   String?
   defaultItemAmount Int?
 
-  // Mejlovi banke za ovog klijenta (Korak 8a, tačka 5): SAMO polja koja se čuvaju, bez ikakvog dejstva
-  // dok ne gradimo tab Mejlovi banke. "nasledi" = "Kao u opštim podešavanjima" (frejm Fak28).
+  // Mejlovi banke za ovog klijenta (Korak 8a, tačka 5): u 8a SAMO polje koje se čuva, bez dejstva.
+  // autoSendMode dobija stvarno dejstvo u Koraku 6c (mejl-banke-auto-slanje-db.ts, efektivnoAutoSendKlijenta) -
+  // fxMode na Client NIJE korišćen tamo (6c tačka C eksplicitno koristi samo Business.fxMode), i dalje bez
+  // dejstva. "nasledi" = "Kao u opštim podešavanjima" (frejm Fak28).
   autoSendMode String @default("nasledi") // "nasledi" | "ask" | "auto"
   fxMode       String @default("proknjizi") // "proknjizi" | "prodaj_deo" | "prodaj_sve"
 

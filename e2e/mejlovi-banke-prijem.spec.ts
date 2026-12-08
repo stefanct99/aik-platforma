@@ -18,27 +18,11 @@ function ociscenaBaza() {
 test.beforeAll(() => ociscenaBaza());
 test.afterAll(() => ociscenaBaza());
 
-function osnovnoTelo(telo: Partial<{ from: string; subject: string; text: string; messageId: string }>) {
-  return {
-    from: "Erste Bank <obavestenja@erstebank.rs>",
-    subject: "Priliv na račun",
-    text: "Nebitan tekst.",
-    attachments: [] as unknown[],
-    ...telo,
-  };
-}
-
-async function posaljiMejl(
-  page: import("@playwright/test").Page,
-  inboundSlug: string,
-  inboundCode: string,
-  telo: ReturnType<typeof osnovnoTelo>,
-) {
-  return page.request.post("/api/prijem-mejla", {
-    headers: { "x-inbound-secret": TAJNA ?? "" },
-    data: { to: composeInboundAddress(inboundSlug, inboundCode), ...telo },
-  });
-}
+// Premešteno u mejlovi-banke-prijem-posaljiMejl.ts (Korak 6c dopuna) - e2e/mejlovi-banke-auto-slanje.spec.ts
+// ponovo koristi ISTE dve funkcije (zadatak: "iskoristi pomoćne funkcije iz ovog fajla"). Uvoz .spec.ts
+// fajla iz drugog .spec.ts fajla bi naterao Playwright da PONOVO registruje testove odavde unutar tog
+// drugog fajla - zato su premeštene u obično (ne .spec.ts) telo, oba fajla ga uvoze.
+import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
 
 test("priliv sa JASNIM klijentom (Acme Inc. (E2E)) - ceka_odobrenje, prikazuje se na listi/detalju", async ({
   page,

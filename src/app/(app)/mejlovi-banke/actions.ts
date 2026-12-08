@@ -10,6 +10,8 @@ import { auth } from "@/lib/auth";
 import { ucitajDetaljMejla } from "@/lib/bank-emails-db";
 import { azurirajIznosProdaje, oznaciMejlPoslatim } from "@/lib/bank-emails-odobri-db";
 import { ignorisiMejl, poveziSaPostojecomFakturom, posaljiOdgovorBanci } from "@/lib/bank-emails-pomoc-db";
+import { resiOdlukuAutoSend } from "@/lib/bank-emails-podesavanja-db";
+import type { GreskePodesavanjaSlanja } from "@/lib/mejl-banke-podesavanja";
 import {
   dopuniStaSamUradio,
   izgradiIstoriju,
@@ -250,4 +252,33 @@ export async function posaljiOdgovorBanciAction(mejlId: string, formData: FormDa
   revalidatePath("/mejlovi-banke");
   revalidatePath(`/mejlovi-banke/${mejlId}`);
   return { ok: true };
+}
+
+// Korak 6b (Mb9/PhMb9, prozor "Kako da obrađujem mejlove banke?") - useActionState (isti obrazac kao
+// sacuvajPodesavanjaSlanjaAction, podesavanja/actions.ts). "zatvoreno" postaje true posle BILO KOG uspešnog
+// klika (i "Uključi" i "Ostavi") - pozivalac to koristi da sakrije prozor bez čekanja na router.refresh.
+export type OdlukaStanje = {
+  greske: GreskePodesavanjaSlanja;
+  zatvoreno: boolean;
+};
+
+export async function odluciAutoSendAction(_prethodnoStanje: OdlukaStanje, formData: FormData): Promise<OdlukaStanje> {
+  const userId = await userIdIliNull();
+  if (!userId) redirect("/prijava");
+
+  const akcija = String(formData.get("akcija") || "");
+
+  const rezultat =
+    akcija === "ukljuci"
+      ? await resiOdlukuAutoSend(userId, {
+          akcija: "ukljuci",
+          autoSendMode: String(formData.get("autoSendMode") || ""),
+          fxMode: String(formData.get("fxMode") || ""),
+        })
+      : await resiOdlukuAutoSend(userId, { akcija: "ostavi" });
+
+  if (!rezultat.ok) return { greske: rezultat.greske, zatvoreno: false };
+
+  revalidatePath("/mejlovi-banke");
+  return { greske: {}, zatvoreno: true };
 }

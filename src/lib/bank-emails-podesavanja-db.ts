@@ -1,6 +1,8 @@
 // Mejlovi banke, Korak 6a ("Podešavanja slanja") - DB sloj za ekran Mb8, odvojen od ostalih mejlovi-banke
 // DB fajlova (isti princip izolacije kao bank-emails-odobri-db.ts/bank-emails-pomoc-db.ts). Čuva SAMO -
-// ovaj ekran nema nikakav efekat na obradu mejlova (zadatak tačka 4), to dolazi u Koraku 6b.
+// ovaj ekran nema nikakav efekat na obradu mejlova (zadatak tačka 4). Korak 6b (prozor "Kako da
+// obrađujem mejlove banke?", Mb9/PhMb9) je ispod, u istom fajlu - ista "podešavanja slanja" oblast,
+// isti biznis, ponovo koristi istu validaciju.
 import { getBusinessForUser } from "./business";
 import { composeInboundAddress } from "./inbound-mail";
 import { prisma } from "./prisma";
@@ -100,5 +102,58 @@ export async function sacuvajPodesavanjaSlanja(userId: string, ulaz: UlazCuvanja
     ),
   ]);
 
+  return { ok: true };
+}
+
+// Korak 6b (Mb9/PhMb9, prozor "Kako da obrađujem mejlove banke?") - da li ga treba prikazati pri ulasku u
+// /mejlovi-banke. Samo prikazuje, NE menja ništa (zato poseban poziv od ucitajPodesavanjaSlanja - lista
+// mejlova ne učitava klijente/izuzetke koji su ovoj proveri nepotrebni).
+export async function ucitajOdlukuAutoSend(userId: string): Promise<{ prikaziProzor: boolean } | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  return { prikaziProzor: biznis.autoSendOdlukaDonetaAt === null };
+}
+
+export type UlazOdluke =
+  | { akcija: "ostavi" }
+  | { akcija: "ukljuci"; autoSendMode: string; fxMode: string };
+
+export type RezultatOdluke =
+  | { ok: true }
+  | { ok: false; greske: ReturnType<typeof validirajPodesavanjaSlanja> };
+
+// "Uključi automatsku obradu" upisuje TAČNO ono što je izabrano u prozoru (zadatak), "Ostavi odobravanje"
+// ne dira autoSendMode/fxMode - u oba slučaja autoSendOdlukaDonetaAt ide na sada. updateMany sa uslovom
+// autoSendOdlukaDonetaAt:null (ne prisma.business.update po id) čini ovo atomski i idempotentno: dupli
+// klik ili drugi tab jednostavno pogodi 0 redova drugi put (odluka je VEĆ doneta), ne greška - vraća se
+// { ok: true } jer je željeno krajnje stanje (odluka postoji) već tačno.
+export async function resiOdlukuAutoSend(userId: string, ulaz: UlazOdluke): Promise<RezultatOdluke> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ok: false, greske: { autoSendMode: "Firma ne postoji." } };
+
+  if (ulaz.akcija === "ostavi") {
+    await prisma.business.updateMany({
+      where: { id: biznis.id, autoSendOdlukaDonetaAt: null },
+      data: { autoSendOdlukaDonetaAt: new Date() },
+    });
+    return { ok: true };
+  }
+
+  const greske = validirajPodesavanjaSlanja({
+    autoSendMode: ulaz.autoSendMode,
+    fxMode: ulaz.fxMode,
+    fxSellPercent: null,
+  });
+  if (Object.keys(greske).length > 0) return { ok: false, greske };
+
+  await prisma.business.updateMany({
+    where: { id: biznis.id, autoSendOdlukaDonetaAt: null },
+    data: {
+      autoSendMode: ulaz.autoSendMode,
+      fxMode: ulaz.fxMode,
+      fxSellPercent: null,
+      autoSendOdlukaDonetaAt: new Date(),
+    },
+  });
   return { ok: true };
 }

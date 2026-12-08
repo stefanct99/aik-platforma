@@ -932,13 +932,29 @@ async function main() {
       // Korak 6a (e2e/mejlovi-banke-podesavanja.spec.ts): ISTO mesto resetuje i podešavanja slanja (Business
       // autoSendMode/fxMode/fxSellPercent) na podrazumevano, da ne bi "procurela" u sledeći test u ovom
       // fajlu ili u bilo koji drugi mejlovi-banke test koji poziva ovu istu funkciju.
+      // Korak 6b: autoSendOdlukaDonetaAt se OVDE resetuje na "VEĆ doneta" (ne null) - ovo je opšte čišćenje
+      // koje koriste SVI mejlovi-banke testovi (lista/detalj/prijem/odobri/pomoc/vizuelno), od kojih nijedan
+      // ne očekuje prozor "Kako da obrađujem mejlove banke?" da iskoči na /mejlovi-banke. Samo
+      // e2e/mejlovi-banke-odluka.spec.ts namerno postavlja null preko "set-odluka-doneta" za svoje scenarije.
       const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       await prisma.bankEmail.deleteMany({ where: { businessId: biznis.id } });
       await prisma.business.update({
         where: { id: biznis.id },
-        data: { autoSendMode: "ask", fxMode: "proknjizi", fxSellPercent: null },
+        data: { autoSendMode: "ask", fxMode: "proknjizi", fxSellPercent: null, autoSendOdlukaDonetaAt: new Date() },
       });
       await prisma.client.updateMany({ where: { businessId: biznis.id }, data: { autoSendMode: "nasledi" } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "set-odluka-doneta": {
+      // Korak 6b (e2e/mejlovi-banke-odluka.spec.ts) - postavlja autoSendOdlukaDonetaAt DIREKTNO (ne preko
+      // prozora), nezavisno od "mejlovi-cisti" opšteg reseta (koji ga ostavlja "VEĆ doneta" - videti
+      // komentar tamo). "doneta:false" -> null (prozor treba da se prikaže), "doneta:true" -> sada.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.business.update({
+        where: { id: biznis.id },
+        data: { autoSendOdlukaDonetaAt: (argumenti.doneta as boolean) ? new Date() : null },
+      });
       console.log(JSON.stringify({ ok: true }));
       break;
     }
@@ -954,6 +970,10 @@ async function main() {
           autoSendMode: biznis.autoSendMode,
           fxMode: biznis.fxMode,
           fxSellPercent: biznis.fxSellPercent,
+          // Korak 6b: dodato polje (postojeći pozivaoci ga ignorišu) - true/false umesto sirovog Date-a,
+          // dovoljno za e2e/mejlovi-banke-odluka.spec.ts provere ("Ostavi" ne menja ostala polja, ali OVO
+          // mora da postane true).
+          odlukaDoneta: biznis.autoSendOdlukaDonetaAt !== null,
         }),
       );
       break;

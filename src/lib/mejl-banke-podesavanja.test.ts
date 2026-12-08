@@ -4,6 +4,7 @@ import {
   efektivnoAutoSendKlijenta,
   ocisciFxSellPercent,
   tekstEfektivnogStanja,
+  tekstPregledaOdluke,
   validirajPodesavanjaSlanja,
 } from "./mejl-banke-podesavanja";
 
@@ -87,5 +88,24 @@ describe("tekstEfektivnogStanja", () => {
   });
   it("false -> 'Tražim odobrenje'", () => {
     expect(tekstEfektivnogStanja(false)).toBe("Tražim odobrenje");
+  });
+});
+
+describe("tekstPregledaOdluke", () => {
+  it("auto + prodaj_sve (podrazumevano u prozoru, Mb9 raw HTML)", () => {
+    expect(tekstPregledaOdluke("auto", "prodaj_sve")).toBe(
+      "Kad banka javi priliv u evrima, pošaljem joj sva dokumenta i prodam ceo iznos. Dinarski račun se popuni odmah, a ti dobiješ mejl.",
+    );
+  });
+  it("sve 4 kombinacije daju različit, neprazan tekst", () => {
+    const kombinacije = [
+      ["ask", "proknjizi"],
+      ["ask", "prodaj_sve"],
+      ["auto", "proknjizi"],
+      ["auto", "prodaj_sve"],
+    ] as const;
+    const tekstovi = kombinacije.map(([a, f]) => tekstPregledaOdluke(a, f));
+    for (const t of tekstovi) expect(t.length).toBeGreaterThan(0);
+    expect(new Set(tekstovi).size).toBe(4);
   });
 });

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { brojeviPoFilteru, filterZaStatus, parsirajMejloviFilter } from "@/lib/bank-emails";
 import { ucitajListuMejlova, ucitajVremePoslednjegMejla } from "@/lib/bank-emails-db";
+import { ucitajOdlukuAutoSend } from "@/lib/bank-emails-podesavanja-db";
 import { MejloviBankeEkran } from "./MejloviBankeEkran";
 
 export const instant = false;
@@ -21,9 +22,10 @@ export default async function MejloviBankePage({
   const aktivanFilter = parsirajMejloviFilter(filter);
   const sada = new Date();
 
-  const [lista, poslednjiMejl] = await Promise.all([
+  const [lista, poslednjiMejl, odluka] = await Promise.all([
     ucitajListuMejlova(session.user.id),
     ucitajVremePoslednjegMejla(session.user.id),
+    ucitajOdlukuAutoSend(session.user.id),
   ]);
   if (!lista) redirect("/pocetna");
 
@@ -40,6 +42,7 @@ export default async function MejloviBankePage({
       aktivanFilter={aktivanFilter}
       brojevi={brojevi}
       sada={sada}
+      prikaziOdlukuProzor={odluka?.prikaziProzor ?? false}
     />
   );
 }

@@ -1,0 +1,143 @@
+/* Mejlovi banke, Korak 6b ("Kako da obrađujem mejlove banke?", Mb9/PhMb9) - telefon: ceo ekran preko
+   gornje/donje trake (z-index iznad BottomNav-a, rešenje:var(--color-bg) puna pozadina, BEZ senke/
+   zaobljenja - isto ponašanje kao svaki drugi "pun ekran" prikaz na telefonu u ovoj aplikaciji, ne
+   plutajuća kartica). Desktop (>=1280px): centrirana kartica preko zatamnjene pozadine (ista boja
+   zatamnjenja kao src/components/ui/Modal.module.css ".senka" - frejm (raw HTML) crta samo ravnu boju
+   pozadine stranice jer alat za izvoz ne zna da iscrta pravu listu ispod, videti izveštaj). */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--color-bg);
+  overflow-y: auto;
+}
+@media (min-width: 1280px) {
+  .overlay {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+    background: rgba(15, 42, 34, 0.62);
+  }
+}
+
+.kartica {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 100%;
+  padding: 24px 16px 16px;
+  outline: none;
+}
+@media (min-width: 1280px) {
+  .kartica {
+    min-height: 0;
+    width: auto;
+    max-width: 1040px;
+    max-height: calc(100vh - 64px);
+    overflow-y: auto;
+    padding: 40px;
+    background: var(--color-surface);
+    border-radius: 16px;
+    border: 1px solid var(--color-border);
+    box-shadow: var(--shadow-overlay);
+  }
+}
+
+.forma {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.naslovGrupa {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.naslov {
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.opis {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.greska {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+}
+
+.kolone {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (min-width: 1280px) {
+  .kolone {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+.kolona {
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 1280px) {
+  .kolona {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+/* Mb9/PhMb9 raw HTML: isti gap:12px na desktopu kao Mb8 (videti Korak 6a izveštaj - deljeni
+   DetaljKartice.module.css i dalje ima 16px tamo, ovde isto lokalna ispravka, ne diram deljeni fajl). */
+.kartica6b.kartica6b {
+  gap: 12px;
+}
+
+.pregled {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--color-subnav-bg-active);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.pregledNapomena {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.dugmadDesktop {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .dugmadDesktop {
+    display: flex;
+    justify-content: flex-end;
+    gap: 12px;
+  }
+}
+
+.dugmadTelefon {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (min-width: 1280px) {
+  .dugmadTelefon {
+    display: none;
+  }
+}
+/* Isto odstupanje od Button.module.css standardnih 44px kao PodesavanjaSlanjaTelefon.module.css
+   ".sacuvajDugme" (PhMb6/PhMb8 presedan) - PhMb9 dugmad su height:48px. */
+.dugmeTelefon.dugmeTelefon {
+  min-height: 48px;
+}

@@ -60,3 +60,20 @@ export function efektivnoAutoSendKlijenta(opsteAutoSendMode: AutoSendMode, klije
 export function tekstEfektivnogStanja(efektivnoUkljuceno: boolean): string {
   return efektivnoUkljuceno ? "Šaljem automatski" : "Tražim odobrenje";
 }
+
+// Mejlovi banke, Korak 6b (Mb9/PhMb9, prozor "Kako da obrađujem mejlove banke?") - rečenica pregleda u
+// istaknutoj kutiji, ŽIVO prati trenutni izbor u prozoru (frejm crta samo podrazumevanu kombinaciju
+// auto+prodaj_sve - ostale 3 kombinacije su ovde napisane u istom tonu, videti izveštaj). Prozor NE nudi
+// "prodaj_deo" (zadatak - nema polja za procenat u prozoru), zato uži tip od FxMode.
+export function tekstPregledaOdluke(autoSendMode: AutoSendMode, fxMode: Exclude<FxMode, "prodaj_deo">): string {
+  if (autoSendMode === "auto" && fxMode === "prodaj_sve") {
+    return "Kad banka javi priliv u evrima, pošaljem joj sva dokumenta i prodam ceo iznos. Dinarski račun se popuni odmah, a ti dobiješ mejl.";
+  }
+  if (autoSendMode === "auto" && fxMode === "proknjizi") {
+    return "Kad banka javi priliv, sam pripremim i pošaljem dokumenta banci. Devizni priliv ostaje na računu, a ti dobiješ mejl kad je gotovo.";
+  }
+  if (autoSendMode === "ask" && fxMode === "prodaj_sve") {
+    return "Kad banka javi priliv u evrima, pripremim dokumenta i sačekam tvoje odobrenje. Čim odobriš, prodam ceo iznos i dinarski račun se odmah popuni.";
+  }
+  return "Kad banka javi priliv, pripremim dokumenta i sačekam tvoje odobrenje. Devizni priliv ostaje na računu dok ne odlučiš da li i koliko prodaješ.";
+}

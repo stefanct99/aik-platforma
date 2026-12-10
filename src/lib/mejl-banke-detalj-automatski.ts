@@ -90,15 +90,26 @@ export type IstorijaProdajeDevizaStavka = {
 // ne iz zamrznutog zapisa, pošto se kurs saznaje NAKNADNO (van ovog koraka, bilo da je slanje bilo ručno
 // ili automatsko). "Devize prodate" koristi kursZabelezenAt (BankEmail.updatedAt - najbliža stvarna
 // oznaka vremena bez nove migracije, videti izveštaj) kad je kurs poznat.
+//
+// Korak 7b: bankaOdgovorilaAt (opciono, pročitano iz mejl.istorija - vidi
+// mejl-banke-odgovor-banke.ts/pronadjiBankaOdgovorilaAt) ubacuje treći, srednji korak "Banka odgovorila"
+// kad je bankin odgovor uparen sa ovim nalogom - kurs i dalje može biti nepoznat (7c), zato "Čekam kurs od
+// banke" ostaje POSLEDNJI korak dok kurs stvarno ne stigne (zadatak: "detalj i dalje pokazuje 'Čeka
+// banku'").
 export function istorijaProdajeDeviza(ulaz: {
   sentAt: Date;
   kursPoznat: boolean;
   kursZabelezenAt: Date;
+  bankaOdgovorilaAt?: string | null;
 }): IstorijaProdajeDevizaStavka[] {
-  return [
-    { label: "Poslato banci", at: ulaz.sentAt.toISOString(), popunjeno: true },
+  const stavke: IstorijaProdajeDevizaStavka[] = [{ label: "Poslato banci", at: ulaz.sentAt.toISOString(), popunjeno: true }];
+  if (ulaz.bankaOdgovorilaAt) {
+    stavke.push({ label: "Banka odgovorila", at: ulaz.bankaOdgovorilaAt, popunjeno: true });
+  }
+  stavke.push(
     ulaz.kursPoznat
       ? { label: "Devize prodate", at: ulaz.kursZabelezenAt.toISOString(), popunjeno: true }
       : { label: "Čekam kurs od banke", at: null, popunjeno: false },
-  ];
+  );
+  return stavke;
 }

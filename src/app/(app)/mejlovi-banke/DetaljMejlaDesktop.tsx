@@ -11,16 +11,21 @@ import { formatNovacPunoKod } from "@/lib/money";
 import type { DetaljMejla } from "@/lib/bank-emails-db";
 import type { NeplacenaFaktura } from "@/lib/invoices";
 import {
+  DETALJ_IGNORISANO_ODGOVOR_BANKE_NEUPAREN,
+  DETALJ_IGNORISANO_ODGOVOR_BANKE_UPAREN,
   DETALJ_UPOZORENJA_DODATNI_DOKUMENT,
   DETALJ_UPOZORENJA_NEPOZNATO,
+  DETALJ_UPOZORENJA_ODGOVOR_BANKE,
   NASLOV_UPOZORENJA_DODATNI_DOKUMENT,
   NASLOV_UPOZORENJA_NEPOZNATO,
+  NASLOV_UPOZORENJA_ODGOVOR_BANKE,
   NASLOV_UPOZORENJA_PRILIV,
   podrazumevaniOdgovorBanci,
   tekstUpozorenjaPriliv,
 } from "@/lib/mejl-banke-pomoc";
 import { izracunajPrilozi, nazivFajlaPriloga } from "@/lib/mejl-banke-odobri";
 import { odrediKompozicijuAutomatskogSlanja, odrediKompozicijuProdajeDeviza } from "@/lib/mejl-banke-detalj-automatski";
+import { pronadjiBankaOdgovorilaAt, recenicaUparen } from "@/lib/mejl-banke-odgovor-banke";
 import { StatusPilula } from "./StatusPilula";
 import { DugmeUskoro } from "./DugmeUskoro";
 import { MejlBankeKartica } from "./MejlBankeKartica";
@@ -67,6 +72,7 @@ export function DetaljMejlaDesktop({
       : null;
   const kompozicijaProdaje =
     prikaz === "poslato_devizni" && mejl.status === "poslato_banci" ? odrediKompozicijuProdajeDeviza(mejl) : null;
+  const bankaOdgovorilaAt = pronadjiBankaOdgovorilaAt(mejl.istorija);
   const poslatoBanciPrilozi = izracunajPrilozi({
     invoiceNumber: mejl.invoice?.number ?? null,
     fxProdatoAmount: mejl.fxProdatoAmount,
@@ -136,6 +142,7 @@ export function DetaljMejlaDesktop({
               sentAt={mejl.sentAt}
               kursPoznat={kompozicijaProdaje.kursPoznat}
               kursZabelezenAt={mejl.updatedAt}
+              bankaOdgovorilaAt={bankaOdgovorilaAt}
             />
           )}
           {kompozicija && kompozicija.imaFxProdaju && mejl.sentAt && (
@@ -143,6 +150,7 @@ export function DetaljMejlaDesktop({
               sentAt={mejl.sentAt}
               kursPoznat={kompozicija.kursPoznat}
               kursZabelezenAt={mejl.updatedAt}
+              bankaOdgovorilaAt={bankaOdgovorilaAt}
             />
           )}
         </div>
@@ -207,6 +215,15 @@ export function DetaljMejlaDesktop({
               <IgnorisiMejlKartica mejlId={mejl.id} />
             </>
           )}
+          {prikaz === "treba_pomoc_odgovor_banke" && (
+            <>
+              <PrilivUpozorenjeBaner
+                naslov={NASLOV_UPOZORENJA_ODGOVOR_BANKE}
+                detalj={DETALJ_UPOZORENJA_ODGOVOR_BANKE}
+              />
+              <IgnorisiMejlKartica mejlId={mejl.id} />
+            </>
+          )}
           {prikaz === "treba_pomoc_dokument" && (
             <>
               <PrilivUpozorenjeBaner
@@ -221,7 +238,13 @@ export function DetaljMejlaDesktop({
             </>
           )}
           {prikaz === "ignorisano" && (
-            <p className={styles.opis}>Obeleženo je da ovo nije tvoj priliv. Ništa nije poslato banci.</p>
+            <p className={styles.opis}>
+              {mejl.kind === "odgovor_na_prodaju"
+                ? mejl.staSamUradio.includes(recenicaUparen())
+                  ? DETALJ_IGNORISANO_ODGOVOR_BANKE_UPAREN
+                  : DETALJ_IGNORISANO_ODGOVOR_BANKE_NEUPAREN
+                : "Obeleženo je da ovo nije tvoj priliv. Ništa nije poslato banci."}
+            </p>
           )}
           {prikaz === "poslato_dokument" && mejl.sentAt && (
             <PoslatoBanciKartica replyTo={mejl.replyTo} prilozi={[]} sentAt={mejl.sentAt} />

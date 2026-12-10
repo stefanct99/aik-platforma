@@ -11,12 +11,14 @@ export function IstorijaProdajeDevizaKartica({
   sentAt,
   kursPoznat,
   kursZabelezenAt,
+  bankaOdgovorilaAt,
 }: {
   sentAt: Date;
   kursPoznat: boolean;
   kursZabelezenAt: Date;
+  bankaOdgovorilaAt?: string | null;
 }) {
-  const stavke = istorijaProdajeDeviza({ sentAt, kursPoznat, kursZabelezenAt });
+  const stavke = istorijaProdajeDeviza({ sentAt, kursPoznat, kursZabelezenAt, bankaOdgovorilaAt });
   return (
     <div className={kartice.kartica}>
       <span className={kartice.naslov}>Istorija</span>

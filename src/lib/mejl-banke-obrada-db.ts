@@ -15,6 +15,12 @@ import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
 import { izracunajFxProdajuAutomatski } from "./mejl-banke-auto-slanje";
 import type { FxMode } from "./mejl-banke-podesavanja";
 import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
+import { upariOdgovorBanke, RECENICA_PREPOZNAO_ODGOVOR, recenicaUparen } from "./mejl-banke-odgovor-banke";
+import {
+  pronadjiKandidateZaUparivanje,
+  pokusajVezivanjeOdgovora,
+  ispraviNaTrebaPomoc,
+} from "./mejl-banke-odgovor-banke-db";
 
 // Namerno NE uvozi TeloPrijemaMejla iz prijem-mejla-db.ts (koji uvozi OVU datoteku za obradiMejlBanke) -
 // krug uvoza bi inače postojao samo zbog JEDNOG tipa. Pozivalac (prijem-mejla-db.ts) već seče priloge na
@@ -260,6 +266,58 @@ export async function obradiMejlBanke(
       fxProdatoAmount: null,
     });
     return { ishod: "sacuvano", bankEmailId: mejl.id, status: "treba_pomoc" };
+  }
+
+  // Korak 7b: odgovor banke na RANIJE poslat nalog za prodaju deviza - uparivanje je DETERMINISTIČKO
+  // (upariOdgovorBanke, bez AI odluke), AI je samo klasifikovao TIP. Kurs i iznos u dinarima se OVDE NE
+  // čitaju (7c) - cilj je samo vezivanje. REPLY mejl se čuva u SVAKOM slučaju (nikad se tiho ne gubi):
+  // "ignorisano" (postojeći status, bez novog - zadatak) kad je upareno, "treba_pomoc" kad nije (ide na
+  // postojeći ekran "Nepoznat tip" sa prilagođenim upozorenjem, bank-emails.ts/odrediPrikazDetalja).
+  if (r.tip === "odgovor_na_prodaju") {
+    const kandidati = await pronadjiKandidateZaUparivanje(biznis.id);
+    const uparivanje = upariOdgovorBanke(kandidati, posiljaocAdresa);
+    const statusOdgovora: BankEmailStatus = uparivanje.ishod === "upareno" ? "ignorisano" : "treba_pomoc";
+    const staSamUradioOdgovora = [
+      ...sanitizujStaSamUradio(r.staSamUradio),
+      RECENICA_PREPOZNAO_ODGOVOR,
+      uparivanje.ishod === "upareno" ? recenicaUparen() : uparivanje.razlog,
+    ];
+
+    const mejlOdgovora = await sacuvajMejlBanke(biznis.id, {
+      senderName,
+      senderEmail: posiljaocAdresa,
+      posiljaocNaziv: null,
+      subject: telo.subject,
+      body: telo.text ?? "",
+      kind: "odgovor_na_prodaju",
+      amount: null,
+      currency: null,
+      clientId: null,
+      invoiceId: null,
+      status: statusOdgovora,
+      replyTo: r.odgovoriNa?.trim() || posiljaocAdresa,
+      staSamUradio: staSamUradioOdgovora,
+      attachmentNames: imenaPriloga,
+      dedupeKey,
+      fxProdatoAmount: null,
+    });
+
+    let konacniStatusOdgovora = statusOdgovora;
+    if (uparivanje.ishod === "upareno") {
+      const vezano = await pokusajVezivanjeOdgovora(uparivanje.nalogId, mejlOdgovora.id, new Date());
+      if (!vezano) {
+        // Trka izgubljena (nalog promenjen između uparivanja i upisa, npr. kurs već stigao u
+        // međuvremenu) - mejl odgovora SE NE GUBI, samo se ispravlja na treba_pomoc.
+        const ispravljenaStaSamUradio = [
+          ...sanitizujStaSamUradio(r.staSamUradio),
+          RECENICA_PREPOZNAO_ODGOVOR,
+          "Nalog je u međuvremenu promenjen (npr. kurs već upisan) - odgovor nije povezan.",
+        ];
+        await ispraviNaTrebaPomoc(mejlOdgovora.id, ispravljenaStaSamUradio);
+        konacniStatusOdgovora = "treba_pomoc";
+      }
+    }
+    return { ishod: "sacuvano", bankEmailId: mejlOdgovora.id, status: konacniStatusOdgovora };
   }
 
   // r.tip === "priliv" | "nepoznato" - oba mapiraju na kind "priliv" (šema nema treći kind za

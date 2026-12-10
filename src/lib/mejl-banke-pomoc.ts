@@ -34,6 +34,28 @@ export const NASLOV_UPOZORENJA_NEPOZNATO = "Ne znam o kakvom je prilivu reč";
 export const DETALJ_UPOZORENJA_NEPOZNATO =
   "Iznos i valuta nisu prepoznati. Pogledaj mejl banke ispod i, ako ti ne treba, ignoriši ga.";
 
+// Upozorenje "Nepoznat tip" za odgovor banke koji LIČI na odgovor na nalog za prodaju deviza ali ne može
+// sigurno da se poveže (Korak 7b: nula ili više kandidata, ili domen pošiljaoca se ne poklapa sa adresom
+// na koju je nalog poslat) - ISTA kompozicija kao NASLOV_UPOZORENJA_NEPOZNATO (baner + "Ignoriši mejl"),
+// samo prilagođen tekst (zadatak: "bez novog frejma").
+export const NASLOV_UPOZORENJA_ODGOVOR_BANKE = "Ne mogu sigurno da povežem ovaj odgovor banke";
+export const DETALJ_UPOZORENJA_ODGOVOR_BANKE =
+  "Ovo liči na odgovor banke na nalog za prodaju deviza, ali ne mogu sigurno da odredim na koji. Pogledaj mejl ispod i, ako ti ne treba, ignoriši ga.";
+
+// Rečenica za detalj REPLY mejla kad je odgovor banke USPEŠNO uparen sa nalogom (Korak 7b) - mejl odgovora
+// dobija status "ignorisano" (postojeći obrazac, bez novog statusa), ali ta reč bi inače pogrešno
+// sugerisala "nije tvoj priliv" (tekst ispod u DetaljMejlaDesktop/Telefon.tsx) - ovde je tačan tekst za
+// SLUČAJ kind="odgovor_na_prodaju" (uparen), razlikuje se od generičkog "ignorisano" teksta.
+export const DETALJ_IGNORISANO_ODGOVOR_BANKE_UPAREN =
+  "Ovo je odgovor banke na nalog za prodaju deviza - povezan je sa tim nalogom (vidi Istoriju na nalogu).";
+
+// Isti status "ignorisano", ali OVAJ odgovor NIKAD nije bio uparen sa nalogom (korisnik ga je ručno
+// ignorisao sa ekrana "Nepoznat tip" - IgnorisiMejlKartica/ignorisiMejl, ista akcija kao za
+// treba_pomoc_nepoznato) - razlikuje se od UPAREN teksta iznad (provera u DetaljMejlaDesktop/Telefon.tsx:
+// staSamUradio sadrži recenicaUparen() SAMO kad je stvarno uparen pri prijemu).
+export const DETALJ_IGNORISANO_ODGOVOR_BANKE_NEUPAREN =
+  "Ignorisano je. Nije sigurno povezan sa nijednim nalogom za prodaju deviza.";
+
 // Upozorenje "Ovo nije standardan obrazac" (Mb7/PhMb7, zadatak tačka B) - naslov je tačan tekst iz frejma.
 // Frejm prikazuje PRIMER detalja sa izdvojenim rokom/dokumentom, ali šema BankEmail (Korak 1) ne čuva
 // takva izdvojena polja (samo subject/body) - zato je detalj ovde SAMO opšti deo, tačno kao što zadatak

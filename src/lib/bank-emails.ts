@@ -8,7 +8,10 @@ export type BankEmailStatus =
   | "poslato_banci"
   | "treba_pomoc"
   | "ignorisano";
-export type BankEmailKind = "priliv" | "zahtev_dodatni_dokument";
+// "odgovor_na_prodaju" (Korak "Mejlovi banke 7b") - mejl banke koji je PREPOZNAT kao odgovor na RANIJE
+// poslat nalog za prodaju deviza (potvrda/obaveštenje), ne nov priliv niti zahtev za dokument - vidi
+// mejl-banke-odgovor-banke.ts za uparivanje sa nalogom.
+export type BankEmailKind = "priliv" | "zahtev_dodatni_dokument" | "odgovor_na_prodaju";
 export type MejloviFilter = "sve" | "ceka" | "obradjeno" | "problem";
 
 // Mapiranje tačno po zadatku: Čeka tebe = ceka_odobrenje, Obrađeno = poslato_automatski + poslato_banci,
@@ -59,7 +62,7 @@ export function nazivPlatiocaIliZamena(
 ): string {
   if (clientNaziv) return clientNaziv;
   if (posiljaocNaziv) return posiljaocNaziv;
-  return kind === "zahtev_dodatni_dokument" ? "Bez klijenta" : "Nepoznat pošiljalac";
+  return kind === "zahtev_dodatni_dokument" || kind === "odgovor_na_prodaju" ? "Bez klijenta" : "Nepoznat pošiljalac";
 }
 
 // Naslov detalja (Mb3/Mb10/Mb11 h1, PhMb3): "Priliv {iznos} od {platilac}" - BEZ platioca za
@@ -75,6 +78,7 @@ export function naslovDetalja(
   subject: string,
 ): string {
   if (kind === "zahtev_dodatni_dokument") return "Zahtev za dodatni dokument";
+  if (kind === "odgovor_na_prodaju") return "Odgovor banke na nalog za prodaju deviza";
   if (!iznosTekst) return subject;
   return platilac ? `Priliv ${iznosTekst} od ${platilac}` : `Priliv ${iznosTekst}`;
 }
@@ -160,6 +164,10 @@ export function formatStigloMeta(vreme: Date): string {
 // - ignorisano: korisnik je odabrao "Nije moj priliv" - samo za čitanje.
 // - poslato_dokument: odgovor banci (deo B) je već poslat - samo za čitanje, isti princip kao
 //   poslato_dinarski/devizni (nema fakture/prihoda da se prikaže, samo "Odgovor poslat banci" kartica).
+// - treba_pomoc_odgovor_banke (Korak 7b): kind="odgovor_na_prodaju" ali NIJE upareno sa tačno jednim
+//   nalogom za prodaju deviza (nula/više kandidata ili domen se ne poklapa) - ISTA kompozicija kao
+//   treba_pomoc_nepoznato (upozorenje + "Ignoriši mejl"), samo prilagođen tekst (zadatak: "bez novog
+//   frejma").
 export type PrikazDetalja =
   | "ceka"
   | "poslato_dinarski"
@@ -167,6 +175,7 @@ export type PrikazDetalja =
   | "treba_pomoc_priliv"
   | "treba_pomoc_dokument"
   | "treba_pomoc_nepoznato"
+  | "treba_pomoc_odgovor_banke"
   | "ignorisano"
   | "poslato_dokument"
   | "neopisano";
@@ -186,6 +195,7 @@ export function odrediPrikazDetalja(mejl: {
   if (mejl.status === "ignorisano") return "ignorisano";
   if (mejl.status === "treba_pomoc") {
     if (mejl.kind === "zahtev_dodatni_dokument") return "treba_pomoc_dokument";
+    if (mejl.kind === "odgovor_na_prodaju") return "treba_pomoc_odgovor_banke";
     return mejl.amount != null && mejl.currency != null ? "treba_pomoc_priliv" : "treba_pomoc_nepoznato";
   }
   return "neopisano";
@@ -205,6 +215,7 @@ export function recenicaSlanja(cekaOdobrenje: boolean, platilac: string): string
 // (subjekat umesto "Priliv null") kao naslovDetalja iznad.
 export function naslovKratak(kind: BankEmailKind, iznosTekst: string | null, subject: string): string {
   if (kind === "zahtev_dodatni_dokument") return "Zahtev za dodatni dokument";
+  if (kind === "odgovor_na_prodaju") return "Odgovor banke";
   return iznosTekst ? `Priliv ${iznosTekst}` : subject;
 }
 

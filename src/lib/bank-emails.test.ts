@@ -78,6 +78,9 @@ describe("nazivPlatiocaIliZamena", () => {
   it("zahtev_dodatni_dokument bez klijenta -> 'Bez klijenta'", () => {
     expect(nazivPlatiocaIliZamena("zahtev_dodatni_dokument", null, null)).toBe("Bez klijenta");
   });
+  it("odgovor_na_prodaju bez klijenta -> 'Bez klijenta' (Korak 7b)", () => {
+    expect(nazivPlatiocaIliZamena("odgovor_na_prodaju", null, null)).toBe("Bez klijenta");
+  });
 });
 
 describe("naslovDetalja", () => {
@@ -91,6 +94,11 @@ describe("naslovDetalja", () => {
   });
   it("zahtev_dodatni_dokument ignoriše iznos/platioca/subjekat", () => {
     expect(naslovDetalja("zahtev_dodatni_dokument", null, null, "Subjekat")).toBe("Zahtev za dodatni dokument");
+  });
+  it("odgovor_na_prodaju ignoriše iznos/platioca/subjekat (Korak 7b)", () => {
+    expect(naslovDetalja("odgovor_na_prodaju", null, null, "Subjekat")).toBe(
+      "Odgovor banke na nalog za prodaju deviza",
+    );
   });
   // Ispravka (korisnikova prijava, Korak "Mejlovi banke 2" tačka 3): priliv BEZ iznosa (AI nije
   // prepoznao iznos/valutu) ranije je davalo doslovno "Priliv null" - sad je naslov subjekat mejla.
@@ -160,6 +168,9 @@ describe("naslovKratak", () => {
   });
   it("zahtev_dodatni_dokument", () => {
     expect(naslovKratak("zahtev_dodatni_dokument", null, "Subjekat")).toBe("Zahtev za dodatni dokument");
+  });
+  it("odgovor_na_prodaju (Korak 7b)", () => {
+    expect(naslovKratak("odgovor_na_prodaju", null, "Subjekat")).toBe("Odgovor banke");
   });
   it("priliv BEZ iznosa (iznosTekst null) - naslov je subjekat mejla, NIKAD 'Priliv null'", () => {
     expect(naslovKratak("priliv", null, "Obaveštenje o prilivu na račun")).toBe(
@@ -241,6 +252,11 @@ describe("odrediPrikazDetalja", () => {
   });
   it("ignorisano -> ignorisano, samo za čitanje", () => {
     expect(odrediPrikazDetalja(mejlZa({ status: "ignorisano" }))).toBe("ignorisano");
+  });
+  it("treba_pomoc, kind=odgovor_na_prodaju -> treba_pomoc_odgovor_banke (Korak 7b)", () => {
+    expect(odrediPrikazDetalja(mejlZa({ status: "treba_pomoc", kind: "odgovor_na_prodaju" }))).toBe(
+      "treba_pomoc_odgovor_banke",
+    );
   });
 });
 

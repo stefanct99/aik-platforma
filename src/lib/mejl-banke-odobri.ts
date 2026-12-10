@@ -98,7 +98,10 @@ export function tekstPotvrde(ulaz: { amount: number | null; currency: string | n
 // mejl-banke-auto-slanje.ts), nikad na ručnom odobravanju (izgradiIstoriju ispod) - Json kolona, zato bez
 // migracije. Stariji redovi (poslati pre Koraka 6d) ga nemaju - prikaz tad pada na TRENUTNO stanje
 // klijenta (odrediUzrokPrikaza, mejl-banke-detalj-automatski.ts).
-export type IstorijaStavka = { label: string; at: string; uzrok?: UzrokAutoSlanja };
+// mejlOdgovoraId (Korak 7b, opciono) - zabeležen SAMO na stavci "Banka odgovorila" (vidi
+// mejl-banke-odgovor-banke.ts) - referenca (id) na BankEmail odgovora banke, forenzika bez ličnih
+// podataka. Json kolona, zato bez migracije - isti princip kao "uzrok" iznad.
+export type IstorijaStavka = { label: string; at: string; uzrok?: UzrokAutoSlanja; mejlOdgovoraId?: string };
 
 // Istorija (zadatak tačka 2) - tačno četiri događaja, tim redosledom, u trenutku slanja. "Mejl banke je
 // stigao" i "Pripremio sam dokumenta" koriste receivedAt (dokumenta su u ovoj aplikaciji "pripremljena"

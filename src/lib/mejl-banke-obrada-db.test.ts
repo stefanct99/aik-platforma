@@ -7,6 +7,7 @@ import { saveOnboardingStep1 } from "./business";
 import { createClient } from "./clients";
 import { createInvoiceWithHistory } from "./invoices";
 import { izracunajFxProdajuAutomatski } from "./mejl-banke-auto-slanje";
+import { recenicaUparen } from "./mejl-banke-odgovor-banke";
 
 const mockProcitajMejlBanke = vi.fn();
 vi.mock("./mejl-banke-citanje", async (importOriginal) => {
@@ -797,5 +798,189 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
       const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
       expect(mejl.fxProdatoAmount).toBeNull();
     });
+  });
+});
+
+// Korak 7b: prepoznavanje odgovora banke na nalog za prodaju deviza - integracioni DB testovi (atomsko
+// vezivanje, dupli odgovor). Uparivanje samo (bez baze) je testirano u mejl-banke-odgovor-banke.test.ts.
+async function napraviNalogZaProdaju(
+  businessId: string,
+  delimicno?: Partial<{ status: string; fxProdatoAmount: number | null; fxKurs: number | null; replyTo: string }>,
+): Promise<string> {
+  const mejl = await prisma.bankEmail.create({
+    data: {
+      businessId,
+      senderName: "Erste Bank",
+      senderEmail: "obavestenja@erstebank.rs",
+      subject: "Priliv na račun",
+      body: "",
+      receivedAt: new Date(),
+      kind: "priliv",
+      amount: 120_000,
+      currency: "EUR",
+      status: "poslato_banci",
+      replyTo: "devizni.dokumenta@erstebank.rs",
+      staSamUradio: [],
+      sentAt: new Date(),
+      fxProdatoAmount: 120_000,
+      fxKurs: null,
+      istorija: [{ label: "Mejl stigao", at: new Date().toISOString() }],
+      ...delimicno,
+    },
+  });
+  return mejl.id;
+}
+
+const TELO_ODGOVOR_PRODAJA = (telo?: Partial<{ from: string; subject: string; text: string; messageId: string }>) => ({
+  from: "Erste Bank <devizni.dokumenta@erstebank.rs>",
+  subject: "Re: Nalog za prodaju deviza",
+  text: "Vaš nalog za prodaju deviza je primljen.",
+  attachments: [] as { fileName: string }[],
+  ...telo,
+});
+
+function mockOdgovorNaProdaju() {
+  mockProcitajMejlBanke.mockResolvedValueOnce({
+    ok: true,
+    rezultat: {
+      banka: "Erste Bank",
+      tip: "odgovor_na_prodaju",
+      iznosTekst: null,
+      valuta: null,
+      posiljaocPriliva: null,
+      odgovoriNa: null,
+      staSamUradio: ["Pročitao sam mejl.", "Prepoznao sam odgovor na nalog za prodaju deviza."],
+    },
+  });
+}
+
+describe("obradiMejlBanke - Korak 7b (odgovor banke na nalog za prodaju deviza)", () => {
+  it("tačno jedan kandidat - uparuje se: nalog dobija 'Banka odgovorila' u Istoriji, odgovor je ignorisano", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7b Jedan Kandidat");
+    const nalogId = await napraviNalogZaProdaju(biznis.id);
+    mockOdgovorNaProdaju();
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("ignorisano");
+
+    const odgovor = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+    expect(odgovor.kind).toBe("odgovor_na_prodaju");
+    expect(odgovor.status).toBe("ignorisano");
+    // Razlikuje "upareno" od "korisnik ručno ignorisao" za ekran (DetaljMejlaDesktop/Telefon.tsx).
+    expect(odgovor.staSamUradio).toContain(recenicaUparen());
+
+    const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
+    expect(nalog.fxKurs).toBeNull(); // 7b NE čita kurs (7c)
+    expect(nalog.status).toBe("poslato_banci"); // status naloga se ne menja
+    const istorija = nalog.istorija as { label: string; at: string; mejlOdgovoraId?: string }[];
+    const dogadjaj = istorija.find((s) => s.label === "Banka odgovorila");
+    expect(dogadjaj).toBeDefined();
+    expect(dogadjaj?.mejlOdgovoraId).toBe(odgovor.id);
+  });
+
+  it("nula kandidata - odgovor ide na treba_pomoc (Nepoznat tip)", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7b Nula Kandidata");
+    mockOdgovorNaProdaju();
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+
+    const odgovor = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+    expect(odgovor.staSamUradio).not.toContain(recenicaUparen());
+  });
+
+  it("dva kandidata (isti domen) - odgovor ide na treba_pomoc, nijedan nalog nije vezan", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7b Dva Kandidata");
+    const nalog1 = await napraviNalogZaProdaju(biznis.id);
+    const nalog2 = await napraviNalogZaProdaju(biznis.id);
+    mockOdgovorNaProdaju();
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+
+    for (const id of [nalog1, nalog2]) {
+      const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id } });
+      const istorija = nalog.istorija as { label: string }[];
+      expect(istorija.find((s) => s.label === "Banka odgovorila")).toBeUndefined();
+    }
+  });
+
+  it("domen pošiljaoca se ne poklapa (lookalike) - odgovor ide na treba_pomoc", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7b Pogresan Domen");
+    await napraviNalogZaProdaju(biznis.id);
+    mockOdgovorNaProdaju();
+
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      TELO_ODGOVOR_PRODAJA({ from: "Lažna banka <devizni.dokumenta@erstebank.rs.evil.com>" }),
+    );
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+  });
+
+  it("kandidat sa već upisanim kursom se ne računa - odgovor ide na treba_pomoc", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7b Kurs Vec Upisan");
+    await napraviNalogZaProdaju(biznis.id, { fxKurs: 117.5 });
+    mockOdgovorNaProdaju();
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+  });
+
+  it("dinarski priliv (fxProdatoAmount null) se ne računa - odgovor ide na treba_pomoc", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7b Dinarski");
+    await napraviNalogZaProdaju(biznis.id, { fxProdatoAmount: null });
+    mockOdgovorNaProdaju();
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+  });
+
+  it("replay - identičan odgovor (isti messageId) se ne duplira, nalog dobija SAMO JEDAN događaj", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7b Replay");
+    const nalogId = await napraviNalogZaProdaju(biznis.id);
+    const telo = TELO_ODGOVOR_PRODAJA({ messageId: "<ponovljen-odgovor@erstebank.rs>" });
+    mockOdgovorNaProdaju();
+
+    const prvi = await obradiMejlBanke({ id: biznis.id }, telo);
+    expect(prvi.ishod).toBe("sacuvano");
+
+    // Ponovna isporuka (webhook retry) ISTOG mejla - dedup provera (dedupeKey) je PRE AI poziva, zato
+    // mockProcitajMejlBanke ne mora da se ponovo postavi (ne bi ni bio pozvan).
+    const drugi = await obradiMejlBanke({ id: biznis.id }, telo);
+    expect(drugi.ishod).toBe("duplikat");
+    if (prvi.ishod !== "sacuvano" || drugi.ishod !== "duplikat") return;
+    expect(drugi.bankEmailId).toBe(prvi.bankEmailId);
+
+    const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
+    const istorija = nalog.istorija as { label: string }[];
+    expect(istorija.filter((s) => s.label === "Banka odgovorila")).toHaveLength(1);
+  });
+
+  it("atomsko vezivanje: pokusajVezivanjeOdgovora vraća false (i NE upisuje događaj) ako je nalog u međuvremenu promenjen", async () => {
+    const { pokusajVezivanjeOdgovora } = await import("./mejl-banke-odgovor-banke-db");
+    const { biznis } = await napraviFirmu("Obrada 7b Izgubljena Trka");
+    const nalogId = await napraviNalogZaProdaju(biznis.id);
+
+    // Simulira konkurentnu promenu (npr. 7c je u međuvremenu upisao kurs) IZMEĐU uparivanja i atomskog upisa.
+    await prisma.bankEmail.update({ where: { id: nalogId }, data: { fxKurs: 117.5 } });
+
+    const uspeh = await pokusajVezivanjeOdgovora(nalogId, "mejl-fiktivan-id", new Date());
+    expect(uspeh).toBe(false);
+
+    const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
+    const istorija = nalog.istorija as { label: string }[];
+    expect(istorija.find((s) => s.label === "Banka odgovorila")).toBeUndefined();
   });
 });

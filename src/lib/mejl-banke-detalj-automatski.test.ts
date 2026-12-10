@@ -101,4 +101,32 @@ describe("istorijaProdajeDeviza", () => {
       { label: "Devize prodate", at: kursAt.toISOString(), popunjeno: true },
     ]);
   });
+
+  // Korak 7b: "Banka odgovorila" ubačeno kao SREDNJI korak kad je bankaOdgovorilaAt zadato - kurs i dalje
+  // može biti nepoznat (7c), zato "Čekam kurs od banke" ostaje POSLEDNJI korak (zadatak: "detalj i dalje
+  // pokazuje 'Čeka banku'").
+  it("banka odgovorila, kurs i dalje nepoznat - tri koraka, 'Čekam kurs od banke' ostaje poslednji", () => {
+    const odgovorioAt = "2026-11-15T12:00:00.000Z";
+    const stavke = istorijaProdajeDeviza({ sentAt, kursPoznat: false, kursZabelezenAt: kursAt, bankaOdgovorilaAt: odgovorioAt });
+    expect(stavke).toEqual([
+      { label: "Poslato banci", at: sentAt.toISOString(), popunjeno: true },
+      { label: "Banka odgovorila", at: odgovorioAt, popunjeno: true },
+      { label: "Čekam kurs od banke", at: null, popunjeno: false },
+    ]);
+  });
+
+  it("banka odgovorila, kurs KASNIJE poznat - tri koraka, 'Devize prodate' poslednji", () => {
+    const odgovorioAt = "2026-11-15T12:00:00.000Z";
+    const stavke = istorijaProdajeDeviza({ sentAt, kursPoznat: true, kursZabelezenAt: kursAt, bankaOdgovorilaAt: odgovorioAt });
+    expect(stavke).toEqual([
+      { label: "Poslato banci", at: sentAt.toISOString(), popunjeno: true },
+      { label: "Banka odgovorila", at: odgovorioAt, popunjeno: true },
+      { label: "Devize prodate", at: kursAt.toISOString(), popunjeno: true },
+    ]);
+  });
+
+  it("bankaOdgovorilaAt izostavljen - ponašanje IDENTIČNO starom (bez trećeg koraka)", () => {
+    const stavke = istorijaProdajeDeviza({ sentAt, kursPoznat: false, kursZabelezenAt: kursAt });
+    expect(stavke).toHaveLength(2);
+  });
 });

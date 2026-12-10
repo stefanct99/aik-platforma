@@ -28,8 +28,16 @@ export const NAJVECA_VELICINA_TELA_ZA_AI = 8_000;
 
 export const ROK_CITANJA_MEJLA_BANKE_MS = 30_000;
 
-export type TipMejlaBanke = "priliv" | "dodatni_dokument" | "nepoznato";
-const TIPOVI_MEJLA_BANKE: readonly TipMejlaBanke[] = ["priliv", "dodatni_dokument", "nepoznato"];
+// "odgovor_na_prodaju" (Korak 7b) - SAMO klasifikacija (zadatak: "AI samo kaže da je to odgovor na
+// prodaju", uparivanje sa nalogom je DETERMINISTIČKO, vidi mejl-banke-odgovor-banke.ts). Čist
+// TypeScript/API-šema tip (enum u JSON šemi modela), BEZ baze iza njega - dodavanje ne traži migraciju.
+export type TipMejlaBanke = "priliv" | "dodatni_dokument" | "nepoznato" | "odgovor_na_prodaju";
+const TIPOVI_MEJLA_BANKE: readonly TipMejlaBanke[] = [
+  "priliv",
+  "dodatni_dokument",
+  "nepoznato",
+  "odgovor_na_prodaju",
+];
 
 export type ProcitanMejlBanke = {
   banka: string | null;
@@ -62,7 +70,7 @@ const SEMA_ODGOVORA = {
       type: "string",
       enum: TIPOVI_MEJLA_BANKE,
       description:
-        "'priliv' ako mejl obaveštava o uplati/prilivu na račun firme; 'dodatni_dokument' ako banka traži dodatnu dokumentaciju (npr. potvrdu o poreklu sredstava, fakturu, ugovor, raspored priliva) a NE prijavljuje priliv; 'nepoznato' ako se iz sadržaja ne može sigurno odrediti ni jedno ni drugo.",
+        "'priliv' ako mejl obaveštava o uplati/prilivu na račun firme; 'dodatni_dokument' ako banka traži dodatnu dokumentaciju (npr. potvrdu o poreklu sredstava, fakturu, ugovor, raspored priliva) a NE prijavljuje priliv; 'odgovor_na_prodaju' ako mejl izgleda kao odgovor banke na RANIJE POSLAT nalog za prodaju deviza (npr. potvrda prijema naloga, obaveštenje o izvršenju ili o kursu) - čak i ako iznos/kurs nisu navedeni, samo prepoznavanje da je ovo odgovor na takav nalog; 'nepoznato' ako se iz sadržaja ne može sigurno odrediti nijedno od prethodnog.",
     },
     iznosTekst: {
       type: ["string", "null"],
@@ -99,7 +107,7 @@ const PROMPT_PRE_TEKST = `Sledi sadržaj mejla koji je neko (banka ili bilo ko d
 
 Popuni TAČNO sledeća polja, na osnovu sadržaja mejla:
 - banka: naziv banke koja je poslala mejl.
-- tip: "priliv" ako mejl obaveštava o uplati na račun; "dodatni_dokument" ako banka traži dodatnu dokumentaciju (a ne prijavljuje priliv); "nepoznato" ako nije sigurno ni jedno ni drugo.
+- tip: "priliv" ako mejl obaveštava o uplati na račun; "dodatni_dokument" ako banka traži dodatnu dokumentaciju (a ne prijavljuje priliv); "odgovor_na_prodaju" ako je mejl odgovor banke na RANIJE poslat nalog za prodaju deviza (potvrda prijema/izvršenja/kursa); "nepoznato" ako nije sigurno nijedno od prethodnog.
 - iznosTekst i valuta: samo kad je tip "priliv", tačno kako su napisani u mejlu.
 - posiljaocPriliva: naziv pošiljaoca priliva (platioca), NE banka.
 - odgovoriNa: mejl adresa za odgovor/slanje dokumentacije, SAMO ako tekst to jasno traži.
@@ -268,6 +276,24 @@ function lazniRezultatCitanjaMejlaBanke(ulaz: UlazCitanjaMejlaBanke): RezultatCi
         posiljaocPriliva: null,
         odgovoriNa,
         staSamUradio: ["Pročitao sam mejl.", "Prepoznao sam zahtev za dodatni dokument."],
+      },
+    };
+  }
+
+  // E2E_MB_ODGOVOR_PRODAJA (Korak 7b) - simulira klasifikaciju "odgovor na nalog za prodaju deviza".
+  // Uparivanje sa nalogom je DETERMINISTIČKO (mejl-banke-odgovor-banke.ts) - ovaj marker samo bira TIP,
+  // ne utiče na ishod uparivanja (taj zavisi od stvarnih redova u bazi test-fixture-a).
+  if (sadrzaj.includes("E2E_MB_ODGOVOR_PRODAJA")) {
+    return {
+      ok: true,
+      rezultat: {
+        banka: "E2E Banka",
+        tip: "odgovor_na_prodaju",
+        iznosTekst: null,
+        valuta: null,
+        posiljaocPriliva: null,
+        odgovoriNa,
+        staSamUradio: ["Pročitao sam mejl.", "Prepoznao sam odgovor na nalog za prodaju deviza."],
       },
     };
   }

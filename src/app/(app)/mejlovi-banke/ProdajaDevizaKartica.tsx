@@ -3,10 +3,9 @@ import { formatNovacPunoKod } from "@/lib/money";
 import kartice from "./DetaljKartice.module.css";
 import styles from "./ProdajaDevizaKartica.module.css";
 
-// Korak 6d: kurs/dobijenoRsd su null DOK automatsko slanje čeka da banka javi kurs (uvek stanje odmah
-// posle slanja u ovom koraku) - "Čeka banku" (prigušena boja), umesto da se vrednost izmisli ili sakrije
-// ceo red. Ručno odobravanje i dalje UVEK prosleđuje oba broja (kurs se tamo upisuje odmah), pa za taj
-// poziv ovo ponaša se identično kao pre.
+// Korak 6d (i od Koraka 7a i za ručno odobravanje): kurs/dobijenoRsd su null DOK se čeka da banka javi
+// kurs (uvek stanje odmah posle slanja, bilo automatskog bilo ručnog) - "Čeka banku" (prigušena boja),
+// umesto da se vrednost izmisli ili sakrije ceo red.
 export function ProdajaDevizaKartica({
   prodatoAmount,
   prodatoValuta,

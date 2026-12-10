@@ -12,6 +12,8 @@ import { parsirajIznosRucnogUnosa } from "./porez-resenje";
 import { izvuciMejlAdresu } from "./inbound-mail";
 import { procitajMejlBanke } from "./mejl-banke-citanje";
 import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
+import { izracunajFxProdajuAutomatski } from "./mejl-banke-auto-slanje";
+import type { FxMode } from "./mejl-banke-podesavanja";
 import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
 
 // Namerno NE uvozi TeloPrijemaMejla iz prijem-mejla-db.ts (koji uvozi OVU datoteku za obradiMejlBanke) -
@@ -135,6 +137,7 @@ type PodaciZaCuvanje = {
   staSamUradio: string[];
   attachmentNames: string[];
   dedupeKey: string;
+  fxProdatoAmount: number | null;
 };
 
 async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise<{ id: string; receivedAt: Date }> {
@@ -157,6 +160,7 @@ async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise
       staSamUradio: p.staSamUradio,
       istorija: [{ label: "Mejl stigao", at: new Date().toISOString() }],
       dedupeKey: p.dedupeKey,
+      fxProdatoAmount: p.fxProdatoAmount,
       attachments: p.attachmentNames.length
         ? { create: p.attachmentNames.map((naziv) => ({ naziv })) }
         : undefined,
@@ -169,7 +173,11 @@ async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise
 // NIKAD ne baca - AI pad/neispravan izlaz se čuva kao treba_pomoc (zadatak tačka 4: mejl se NIKAD tiho ne
 // gubi), isto kao i svaki drugi ishod čitanja.
 export async function obradiMejlBanke(
-  biznis: { id: string },
+  // fxMode/fxSellPercent OPCIONI (Korak 7a) - podrazumevaju "proknjizi"/null kad pozivalac ne prosledi
+  // (postojeći testovi i svaki budući poziv koji ne zanima prodaja deviza) - isto ponašanje kao DANAS
+  // (fxProdatoAmount ostaje null). Stvaran poziv (prijem-mejla-db.ts) prosleđuje CEO Business red
+  // (getBusinessByInboundAddress), gde ova polja već postoje - bez dodatnog upita ovde.
+  biznis: { id: string; fxMode?: string; fxSellPercent?: number | null },
   telo: UlazniMejlBanke,
 ): Promise<IshodMejlaBanke> {
   const posiljaocAdresa = normalizujMejl(izvuciMejlAdresu(telo.from));
@@ -222,6 +230,7 @@ export async function obradiMejlBanke(
       staSamUradio: ["Nisam uspeo da pročitam mejl."],
       attachmentNames: imenaPriloga,
       dedupeKey,
+      fxProdatoAmount: null,
     });
     return { ishod: "sacuvano", bankEmailId: mejl.id, status: "treba_pomoc" };
   }
@@ -248,6 +257,7 @@ export async function obradiMejlBanke(
       staSamUradio: sanitizujStaSamUradio(r.staSamUradio),
       attachmentNames: imenaPriloga,
       dedupeKey,
+      fxProdatoAmount: null,
     });
     return { ishod: "sacuvano", bankEmailId: mejl.id, status: "treba_pomoc" };
   }
@@ -286,6 +296,16 @@ export async function obradiMejlBanke(
   const replyTo = r.odgovoriNa?.trim() || posiljaocAdresa;
   const staSamUradioZaCuvanje = [...sanitizujStaSamUradio(r.staSamUradio), ...dodatneStavke];
 
+  // Korak 7a (odluka vlasnika): podrazumevana prodaja deviza se postavlja TAČNO OVDE, TAČNO JEDNOM - kad
+  // mejl stvarno ulazi u ceka_odobrenje (ne za treba_pomoc) - ISTOM funkcijom i ISTIM Business.fxMode/
+  // fxSellPercent koje koristi automatski put (pokusajAutomatskoSlanje ispod), jedan izvor istine za oba
+  // puta (dokazano testom "isti rezultat za ručni i automatski put"). Pošto se ovo izvršava samo pri
+  // prijemu, kasnija izmena podešavanja NIKAD ne menja već sačuvan red (nema retroaktivnosti, zadatak).
+  const fxProdatoAmount =
+    status === "ceka_odobrenje" && amountPara != null && valuta
+      ? izracunajFxProdajuAutomatski((biznis.fxMode ?? "proknjizi") as FxMode, biznis.fxSellPercent ?? null, amountPara, valuta)
+      : null;
+
   const mejl = await sacuvajMejlBanke(biznis.id, {
     senderName,
     senderEmail: posiljaocAdresa,
@@ -302,6 +322,7 @@ export async function obradiMejlBanke(
     staSamUradio: staSamUradioZaCuvanje,
     attachmentNames: imenaPriloga,
     dedupeKey,
+    fxProdatoAmount,
   });
 
   // Korak 6c, zadatak tačka F: "odmah posle obrade pristiglog mejla... BEZ cron-a" - ovde, i NIGDE drugde

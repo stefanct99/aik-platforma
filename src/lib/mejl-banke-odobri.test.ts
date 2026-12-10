@@ -145,6 +145,7 @@ describe("dopuniStaSamUradio", () => {
     const rezultat = dopuniStaSamUradio({
       postojece: ["Pročitao sam mejl."],
       jeDinarski: true,
+      amount: 120_000,
       fxProdatoAmount: null,
       fxProcenat: null,
     });
@@ -155,23 +156,42 @@ describe("dopuniStaSamUradio", () => {
     const rezultat = dopuniStaSamUradio({
       postojece: ["Pročitao sam mejl."],
       jeDinarski: false,
+      amount: 120_000,
       fxProdatoAmount: null,
       fxProcenat: null,
     });
     expect(rezultat).toEqual(["Pročitao sam mejl.", "Poslao sam sve banci na adresu iz mejla."]);
   });
 
-  it("devizni sa prodajom: dodaje i rečenicu o procentu prodaje", () => {
+  // Korak 7a, ispravka: NE tvrdi da je prodaja već izvršena (kurs se saznaje kasnije, od banke) - isti
+  // obrazac teksta kao automatski put (dopuniStaSamUradioAutomatski).
+  it("devizni sa delimičnom prodajom: 'nalog da proda X% priliva', bez tvrdnje da su dinari već stigli", () => {
     const rezultat = dopuniStaSamUradio({
       postojece: ["Pročitao sam mejl."],
       jeDinarski: false,
+      amount: 120_000,
       fxProdatoAmount: 60_000,
       fxProcenat: 50,
     });
     expect(rezultat).toEqual([
       "Pročitao sam mejl.",
       "Poslao sam sve banci na adresu iz mejla.",
-      "Prodao sam 50% priliva, a dinari su na tvom računu.",
+      "Poslao sam banci nalog da proda 50% priliva. Dinare upisujem kad banka javi kurs.",
+    ]);
+  });
+
+  it("devizni sa prodajom CELOG priliva (fxProdatoAmount === amount): 'nalog da proda ceo priliv'", () => {
+    const rezultat = dopuniStaSamUradio({
+      postojece: ["Pročitao sam mejl."],
+      jeDinarski: false,
+      amount: 120_000,
+      fxProdatoAmount: 120_000,
+      fxProcenat: 100,
+    });
+    expect(rezultat).toEqual([
+      "Pročitao sam mejl.",
+      "Poslao sam sve banci na adresu iz mejla.",
+      "Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs.",
     ]);
   });
 });

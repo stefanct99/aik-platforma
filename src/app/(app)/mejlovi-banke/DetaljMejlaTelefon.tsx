@@ -20,14 +20,13 @@ import {
   tekstUpozorenjaPriliv,
 } from "@/lib/mejl-banke-pomoc";
 import { izracunajPrilozi, nazivFajlaPriloga } from "@/lib/mejl-banke-odobri";
-import { odrediKompozicijuAutomatskogSlanja } from "@/lib/mejl-banke-detalj-automatski";
+import { odrediKompozicijuAutomatskogSlanja, odrediKompozicijuProdajeDeviza } from "@/lib/mejl-banke-detalj-automatski";
 import { StatusPilula } from "./StatusPilula";
 import { MejlBankeKartica } from "./MejlBankeKartica";
 import { StaSamUradioKartica } from "./StaSamUradioKartica";
 import { KomeVracamKartica } from "./KomeVracamKartica";
 import { SlanjeKartica } from "./SlanjeKartica";
 import { PoslatoBanciKartica } from "./PoslatoBanciKartica";
-import { IstorijaKartica } from "./IstorijaKartica";
 import { IstorijaProdajeDevizaKartica } from "./IstorijaProdajeDevizaKartica";
 import { ProdajaDevizaKartica } from "./ProdajaDevizaKartica";
 import { PrilivUpozorenjeBaner } from "./PrilivUpozorenjeBaner";
@@ -62,6 +61,10 @@ export function DetaljMejlaTelefon({
     mejl.status === "poslato_automatski"
       ? odrediKompozicijuAutomatskogSlanja(mejl, mejl.client?.autoSendMode ?? "nasledi")
       : null;
+  // Korak 7a: poslato_banci sa fxProdatoAmount (prikaz "poslato_devizni") koristi istu "Prodaja deviza"
+  // kompoziciju kao automatski - kurs nikad nije poznat u trenutku slanja ni tu ni tamo.
+  const kompozicijaProdaje =
+    prikaz === "poslato_devizni" && mejl.status === "poslato_banci" ? odrediKompozicijuProdajeDeviza(mejl) : null;
   const poslatoBanciPrilozi = izracunajPrilozi({
     invoiceNumber: mejl.invoice?.number ?? null,
     fxProdatoAmount: mejl.fxProdatoAmount,
@@ -176,20 +179,20 @@ export function DetaljMejlaTelefon({
         {prikaz === "poslato_dokument" && mejl.sentAt && (
           <PoslatoBanciKartica replyTo={mejl.replyTo} prilozi={[]} sentAt={mejl.sentAt} />
         )}
-        {prikaz === "poslato_devizni" &&
-          mejl.status === "poslato_banci" &&
-          mejl.fxProdatoAmount != null &&
-          mejl.fxKurs != null &&
-          mejl.fxDobijenoRsd != null && (
-            <ProdajaDevizaKartica
-              prodatoAmount={mejl.fxProdatoAmount}
-              prodatoValuta={mejl.currency ?? "EUR"}
-              kurs={mejl.fxKurs}
-              dobijenoRsd={mejl.fxDobijenoRsd}
-            />
-          )}
-        {prikaz === "poslato_devizni" && mejl.status === "poslato_banci" && mejl.istorija && (
-          <IstorijaKartica stavke={mejl.istorija} />
+        {kompozicijaProdaje && mejl.fxProdatoAmount != null && (
+          <ProdajaDevizaKartica
+            prodatoAmount={mejl.fxProdatoAmount}
+            prodatoValuta={mejl.currency ?? "EUR"}
+            kurs={mejl.fxKurs}
+            dobijenoRsd={mejl.fxDobijenoRsd}
+          />
+        )}
+        {kompozicijaProdaje && mejl.sentAt && (
+          <IstorijaProdajeDevizaKartica
+            sentAt={mejl.sentAt}
+            kursPoznat={kompozicijaProdaje.kursPoznat}
+            kursZabelezenAt={mejl.updatedAt}
+          />
         )}
         {kompozicija && kompozicija.imaFxProdaju && mejl.fxProdatoAmount != null && (
           <ProdajaDevizaKartica

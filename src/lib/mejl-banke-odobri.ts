@@ -117,9 +117,18 @@ export function izgradiIstoriju(ulaz: { receivedAt: Date; sada: Date; adresa: st
 // Dopuna "Šta sam uradio" pri slanju (zadatak tačka 2) - postojeće stavke (upisane kad je mejl stigao,
 // videti mejl-banke-obrada-db.ts) OSTAJU, ovo se samo DODAJE na kraj, isti ton kao postojeće rečenice
 // (prototip SentDetail.whatIDid, prilagođeno stvarnim poljima ove aplikacije).
+//
+// Korak 7a, ispravka: rečenica o prodaji deviza VIŠE ne tvrdi da je prodaja već izvršena ("dinari su na
+// tvom računu") - ručno odobravanje NIKAD nije upisivalo kurs odmah (fxKurs/fxDobijenoRsd ostaju null dok
+// banka ne javi, isto kao automatski put), to je bila greška u tekstu, ne u ponašanju. Tekst je sad ISTI
+// obrazac kao dopuniStaSamUradioAutomatski (mejl-banke-auto-slanje.ts): "Poslao sam banci nalog da proda
+// {ceo priliv | X% priliva}. Dinare upisujem kad banka javi kurs." "Ceo priliv" se određuje poređenjem
+// fxProdatoAmount sa UKUPNIM iznosom priliva (amount), NE sa fxMode - "Promeni iznos" (Mb12) može ručno
+// postaviti isti efekat (100%) i nezavisno od toga koji je fxMode podrazumevan za firmu/klijenta.
 export function dopuniStaSamUradio(ulaz: {
   postojece: string[];
   jeDinarski: boolean;
+  amount: number | null;
   fxProdatoAmount: number | null;
   fxProcenat: number | null;
 }): string[] {
@@ -129,7 +138,8 @@ export function dopuniStaSamUradio(ulaz: {
   } else {
     nove.push("Poslao sam sve banci na adresu iz mejla.");
     if (ulaz.fxProdatoAmount != null && ulaz.fxProcenat != null) {
-      nove.push(`Prodao sam ${Math.round(ulaz.fxProcenat)}% priliva, a dinari su na tvom računu.`);
+      const koliko = ulaz.fxProdatoAmount === ulaz.amount ? "ceo priliv" : `${Math.round(ulaz.fxProcenat)}% priliva`;
+      nove.push(`Poslao sam banci nalog da proda ${koliko}. Dinare upisujem kad banka javi kurs.`);
     }
   }
   return [...ulaz.postojece, ...nove];

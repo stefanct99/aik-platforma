@@ -3,9 +3,10 @@ import { istorijaProdajeDeviza } from "@/lib/mejl-banke-detalj-automatski";
 import kartice from "./DetaljKartice.module.css";
 import styles from "./IstorijaProdajeDevizaKartica.module.css";
 
-// "Istorija" kartica kad je naložena prodaja deviza (Korak 6d, Mb11) - POSEBNA od IstorijaKartica.tsx
-// (deljena sa ručnim odobravanjem, ne dirana ovde): dok kurs nije poznat (uvek odmah posle automatskog
-// slanja), druga stavka ima PRAZAN (neispunjen) kružić i bez vremena ("Čekam kurs od banke").
+// "Istorija" kartica kad je naložena prodaja deviza (Korak 6d, Mb11; od Koraka 7a i za ručno
+// odobravanje) - POSEBNA od IstorijaKartica.tsx (ta ostaje za Mb5 "Dokumenta su poslata banci" i za
+// detalj BEZ prodaje deviza): dok kurs nije poznat (uvek odmah posle slanja, automatskog ili ručnog),
+// druga stavka ima PRAZAN (neispunjen) kružić i bez vremena ("Čekam kurs od banke").
 export function IstorijaProdajeDevizaKartica({
   sentAt,
   kursPoznat,

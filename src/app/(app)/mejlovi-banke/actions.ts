@@ -112,6 +112,7 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
     staSamUradio: dopuniStaSamUradio({
       postojece: mejl.staSamUradio,
       jeDinarski,
+      amount: mejl.amount,
       fxProdatoAmount: mejl.fxProdatoAmount,
       fxProcenat: proracun?.procenat ?? null,
     }),

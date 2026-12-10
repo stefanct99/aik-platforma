@@ -20,7 +20,7 @@ import {
   tekstUpozorenjaPriliv,
 } from "@/lib/mejl-banke-pomoc";
 import { izracunajPrilozi, nazivFajlaPriloga } from "@/lib/mejl-banke-odobri";
-import { odrediKompozicijuAutomatskogSlanja } from "@/lib/mejl-banke-detalj-automatski";
+import { odrediKompozicijuAutomatskogSlanja, odrediKompozicijuProdajeDeviza } from "@/lib/mejl-banke-detalj-automatski";
 import { StatusPilula } from "./StatusPilula";
 import { DugmeUskoro } from "./DugmeUskoro";
 import { MejlBankeKartica } from "./MejlBankeKartica";
@@ -28,7 +28,6 @@ import { StaSamUradioKartica } from "./StaSamUradioKartica";
 import { KomeVracamKartica } from "./KomeVracamKartica";
 import { SlanjeKartica } from "./SlanjeKartica";
 import { PoslatoBanciKartica } from "./PoslatoBanciKartica";
-import { IstorijaKartica } from "./IstorijaKartica";
 import { IstorijaProdajeDevizaKartica } from "./IstorijaProdajeDevizaKartica";
 import { ProdajaDevizaKartica } from "./ProdajaDevizaKartica";
 import { PrilivUpozorenjeBaner } from "./PrilivUpozorenjeBaner";
@@ -58,12 +57,16 @@ export function DetaljMejlaDesktop({
   // "Nepoznat pošiljalac").
   const platilacNaslov = mejl.client?.name ?? mejl.posiljaocNaziv ?? null;
   const platilac = nazivPlatiocaIliZamena(mejl.kind, mejl.client?.name ?? null, mejl.posiljaocNaziv);
-  // Korak 6d: kompozicija SAMO za poslato_automatski - poslato_banci (ručno odobravanje) zadržava TAČNO
-  // staro ponašanje ispod (prikaz === "poslato_dinarski"/"poslato_devizni" grane, bez kompozicije).
+  // Korak 6d: kompozicija (uzrok/"Slanje" kartica) SAMO za poslato_automatski - ručno odobravanje nema
+  // "uzrok" (korisnik je sam kliknuo). Korak 7a: deo "Prodaja deviza" VIŠE NIJE ekskluzivno automatski -
+  // poslato_banci sa fxProdatoAmount (prikaz "poslato_devizni") koristi ISTU kompoziciju ispod
+  // (kompozicijaProdaje), jer kurs nikad nije poznat u trenutku slanja ni tu ni tamo.
   const kompozicija =
     mejl.status === "poslato_automatski"
       ? odrediKompozicijuAutomatskogSlanja(mejl, mejl.client?.autoSendMode ?? "nasledi")
       : null;
+  const kompozicijaProdaje =
+    prikaz === "poslato_devizni" && mejl.status === "poslato_banci" ? odrediKompozicijuProdajeDeviza(mejl) : null;
   const poslatoBanciPrilozi = izracunajPrilozi({
     invoiceNumber: mejl.invoice?.number ?? null,
     fxProdatoAmount: mejl.fxProdatoAmount,
@@ -128,8 +131,12 @@ export function DetaljMejlaDesktop({
             replyTo={mejl.replyTo}
             attachments={mejl.attachments}
           />
-          {prikaz === "poslato_devizni" && mejl.status === "poslato_banci" && mejl.istorija && (
-            <IstorijaKartica stavke={mejl.istorija} />
+          {kompozicijaProdaje && mejl.sentAt && (
+            <IstorijaProdajeDevizaKartica
+              sentAt={mejl.sentAt}
+              kursPoznat={kompozicijaProdaje.kursPoznat}
+              kursZabelezenAt={mejl.updatedAt}
+            />
           )}
           {kompozicija && kompozicija.imaFxProdaju && mejl.sentAt && (
             <IstorijaProdajeDevizaKartica
@@ -163,18 +170,14 @@ export function DetaljMejlaDesktop({
           {kompozicija?.prikaziSlanjeKarticu && (
             <SlanjeKartica cekaOdobrenje={false} platilac={platilac} clientId={mejl.client?.id} />
           )}
-          {prikaz === "poslato_devizni" &&
-            mejl.status === "poslato_banci" &&
-            mejl.fxProdatoAmount != null &&
-            mejl.fxKurs != null &&
-            mejl.fxDobijenoRsd != null && (
-              <ProdajaDevizaKartica
-                prodatoAmount={mejl.fxProdatoAmount}
-                prodatoValuta={mejl.currency ?? "EUR"}
-                kurs={mejl.fxKurs}
-                dobijenoRsd={mejl.fxDobijenoRsd}
-              />
-            )}
+          {kompozicijaProdaje && mejl.fxProdatoAmount != null && (
+            <ProdajaDevizaKartica
+              prodatoAmount={mejl.fxProdatoAmount}
+              prodatoValuta={mejl.currency ?? "EUR"}
+              kurs={mejl.fxKurs}
+              dobijenoRsd={mejl.fxDobijenoRsd}
+            />
+          )}
           {kompozicija && kompozicija.imaFxProdaju && mejl.fxProdatoAmount != null && (
             <ProdajaDevizaKartica
               prodatoAmount={mejl.fxProdatoAmount}

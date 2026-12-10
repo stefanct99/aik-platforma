@@ -1,8 +1,12 @@
 // Mejlovi banke, Korak 6d ("detalj mejla u statusu 'Poslato automatski'", Mb10/Mb11/PhMb10/PhMb11) - čista
 // logika (bez baze, bez React-a) za KOMPOZICIJU prikaza kad je mejl poslat AUTOMATSKI: koje kartice/dugme
 // se prikazuju (zavisi od UZROKA slanja i da li je naložena prodaja deviza) i stanje kartice "Prodaja
-// deviza"/Istorije dok kurs još nije poznat. Zamenjuje privremeni prikaz iz Koraka 6c (deljen sa ručnim
-// odobravanjem, poslato_banci - taj ostaje nepromenjen). Testirano u mejl-banke-detalj-automatski.test.ts.
+// deviza"/Istorije dok kurs još nije poznat. Testirano u mejl-banke-detalj-automatski.test.ts.
+//
+// Korak 7a: deo "Prodaja deviza" (odrediKompozicijuProdajeDeviza/istorijaProdajeDeviza ispod) VIŠE NIJE
+// ekskluzivno automatski - ručno odobravanje (poslato_banci) ga sad koristi isto (videti
+// DetaljMejlaDesktop/Telefon.tsx) jer kurs NIKAD nije poznat u trenutku slanja, ni tu ni tamo. "Uzrok"/
+// "prikaziSlanjeKarticu" ostaju ISKLJUČIVO automatski koncept (ručno odobravanje nema "uzrok").
 import { odrediUzrokAutoSlanja, type KlijentAutoSendMode, type UzrokAutoSlanja } from "./mejl-banke-podesavanja";
 import type { IstorijaStavka } from "./mejl-banke-odobri";
 
@@ -26,16 +30,34 @@ export function odrediUzrokPrikaza(
   return { uzrok: odrediUzrokAutoSlanja(trenutniKlijentMode), izveden: true };
 }
 
-export type KompozicijaAutomatskogSlanja = {
+export type KompozicijaProdajeDeviza = {
+  // Kartica "Prodaja deviza" + stavka "Devize prodate" u Istoriji - SAMO kad je prodaja naložena (tačka 2).
+  imaFxProdaju: boolean;
+  // Relevantno SAMO kad imaFxProdaju - da li su fxKurs/fxDobijenoRsd već upisani (STANJE kartice ispod).
+  kursPoznat: boolean;
+};
+
+// Deo "Prodaja deviza" kompozicije (Korak 6d) - IZVUČENO zasebno (Korak 7a, zadatak: "koristi iste
+// komponente, ne dupliraj") jer VAŽI ISTO za oba puta slanja (automatski i ručno) - za razliku od
+// "uzrok"/"prikaziSlanjeKarticu" ispod, koji su koncept ISKLJUČIVO automatskog puta (ručno odobravanje
+// nema "uzrok", korisnik ga je sam kliknuo).
+export function odrediKompozicijuProdajeDeviza(mejl: {
+  fxProdatoAmount: number | null;
+  fxKurs: number | null;
+  fxDobijenoRsd: number | null;
+}): KompozicijaProdajeDeviza {
+  return {
+    imaFxProdaju: mejl.fxProdatoAmount != null,
+    kursPoznat: mejl.fxKurs != null && mejl.fxDobijenoRsd != null,
+  };
+}
+
+export type KompozicijaAutomatskogSlanja = KompozicijaProdajeDeviza & {
   uzrok: UzrokAutoSlanja;
   uzrokIzveden: boolean;
   // Kartica "Slanje" (gore dugme je odvojeno - uvek postoji, samo menja tekst/href) - SAMO za opšte
   // podešavanje (zadatak tačka 1).
   prikaziSlanjeKarticu: boolean;
-  // Kartica "Prodaja deviza" + stavka "Devize prodate" u Istoriji - SAMO kad je prodaja naložena (tačka 2).
-  imaFxProdaju: boolean;
-  // Relevantno SAMO kad imaFxProdaju - da li su fxKurs/fxDobijenoRsd već upisani (STANJE kartice ispod).
-  kursPoznat: boolean;
 };
 
 export function odrediKompozicijuAutomatskogSlanja(
@@ -52,8 +74,7 @@ export function odrediKompozicijuAutomatskogSlanja(
     uzrok,
     uzrokIzveden: izveden,
     prikaziSlanjeKarticu: uzrok === "opste",
-    imaFxProdaju: mejl.fxProdatoAmount != null,
-    kursPoznat: mejl.fxKurs != null && mejl.fxDobijenoRsd != null,
+    ...odrediKompozicijuProdajeDeviza(mejl),
   };
 }
 
@@ -63,11 +84,12 @@ export type IstorijaProdajeDevizaStavka = {
   popunjeno: boolean; // false = prazan (neispunjen) kružić
 };
 
-// Istorija kartice "Prodaja deviza" (Korak 6d) - POSEBNA od generičke IstorijaKartica/mejl.istorija
-// (ta ostaje nepromenjena za ručno odobravanje, gde je kurs već poznat u trenutku slanja) - ovde se
-// RAČUNA pri svakom prikazu iz trenutnog stanja (fxKurs/fxDobijenoRsd), ne iz zamrznutog zapisa, pošto se
-// kurs saznaje NAKNADNO (van ovog koraka). "Devize prodate" koristi kursZabelezenAt (BankEmail.updatedAt -
-// najbliža stvarna oznaka vremena bez nove migracije, videti izveštaj) kad je kurs poznat.
+// Istorija kartice "Prodaja deviza" (Korak 6d, od Koraka 7a i za ručno odobravanje) - POSEBNA od
+// generičke IstorijaKartica/mejl.istorija (ta se i dalje koristi SAMO kad nema prodaje deviza - dinarski
+// priliv ili "proknjizi") - ovde se RAČUNA pri svakom prikazu iz trenutnog stanja (fxKurs/fxDobijenoRsd),
+// ne iz zamrznutog zapisa, pošto se kurs saznaje NAKNADNO (van ovog koraka, bilo da je slanje bilo ručno
+// ili automatsko). "Devize prodate" koristi kursZabelezenAt (BankEmail.updatedAt - najbliža stvarna
+// oznaka vremena bez nove migracije, videti izveštaj) kad je kurs poznat.
 export function istorijaProdajeDeviza(ulaz: {
   sentAt: Date;
   kursPoznat: boolean;

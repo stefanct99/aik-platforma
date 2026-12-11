@@ -10,7 +10,8 @@ import { prisma } from "./prisma";
 import { izracunajUkupno } from "./invoice-status";
 import { parsirajIznosRucnogUnosa } from "./porez-resenje";
 import { izvuciMejlAdresu } from "./inbound-mail";
-import { procitajMejlBanke } from "./mejl-banke-citanje";
+import { procitajMejlBanke, NAJVISE_PDF_PRILOGA_ZA_CITANJE } from "./mejl-banke-citanje";
+import { prepoznajTipFajla } from "./file-type";
 import { procitajKursIzOdgovora } from "./mejl-banke-citanje-kursa";
 import { odrediProcitaneVrednosti } from "./mejl-banke-potvrda-kursa";
 import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
@@ -26,15 +27,46 @@ import {
 
 // Namerno NE uvozi TeloPrijemaMejla iz prijem-mejla-db.ts (koji uvozi OVU datoteku za obradiMejlBanke) -
 // krug uvoza bi inače postojao samo zbog JEDNOG tipa. Pozivalac (prijem-mejla-db.ts) već seče priloge na
-// NAJVISE_PRILOGA_PO_MEJLU PRE poziva ove funkcije - ovde se prima SAMO fileName (sadržaj priloga se u
-// ovom koraku ne koristi, isto kao pravilo "samo imena" iz zadatka).
+// NAJVISE_PRILOGA_PO_MEJLU PRE poziva ove funkcije. Oblik je OVDE ponovljen (ne uvezen) iz istog razloga -
+// strukturno je identičan PrilogMejla. Korak 8b: attachments nosi i contentBase64 (ranije SAMO fileName) -
+// bajtovi PRAVIH (byte-sniffed) PDF priloga se prosleđuju AI čitanju u memoriji, NIKAD se ne čuvaju u bazi
+// (zadatak tačka 1 - BankEmailAttachment ima samo naziv/veličinu, provereno, nema drugog skladišta).
+// mimeType/contentBase64 su OPCIONI (ne samo zbog PrilogMejla - zadatak ne traži da SVAKI pozivalac/test
+// mora da nosi bajtove) - izostavljena/prazna vrednost se u izvuciPdfBajtove ispod jednostavno preskače,
+// isto ponašanje kao pre Koraka 8b (čita se samo telo mejla).
 export type UlazniMejlBanke = {
   from: string;
   subject: string;
   text?: string;
   messageId?: string;
-  attachments: { fileName: string }[];
+  attachments: { fileName: string; mimeType?: string; contentBase64?: string }[];
 };
+
+// Korak 8b: izdvaja bajtove do NAJVISE_PDF_PRILOGA_ZA_CITANJE STVARNIH PDF priloga (byte-sniffing preko
+// prepoznajTipFajla - isti princip kao oznaciPrilogeZaObradu u prijem-mejla-db.ts, nezavisno od toga šta
+// mejl KLIJENT tvrdi da je mimeType). Prilog koji se ne prepozna kao PDF (ili nema sadržaj) se preskače -
+// ide dalje samo kroz imenaPriloga/attachmentNames kao i do sada, ne i kroz AI čitanje.
+// Ispravka posle prvog stvarnog testa 8b: bankin PDF datum ume da VEĆ ima tačku na kraju (format
+// "07.12.2026." - svaki broj u datumu, uključujući godinu, praćen tačkom) - bez ovoga bi se dobila
+// dvostruka tačka na kraju rečenice ("07.12.2026.."). Skida SVE tačke sa kraja pa dodaje TAČNO jednu.
+function recenicaDatumValute(sirovoDatumValute: string): string {
+  const bezTacke = sirovoDatumValute.replace(/\.+$/, "");
+  return `Datum valute: ${bezTacke}.`;
+}
+
+function izvuciPdfBajtove(attachments: UlazniMejlBanke["attachments"]): Buffer[] {
+  const bajtoviPoPrilogu: Buffer[] = [];
+  for (const prilog of attachments) {
+    if (bajtoviPoPrilogu.length >= NAJVISE_PDF_PRILOGA_ZA_CITANJE) break;
+    if (!prilog.contentBase64) continue;
+    const bajtovi = Buffer.from(prilog.contentBase64, "base64");
+    const prepoznat = prepoznajTipFajla(bajtovi);
+    if (prepoznat.ok && prepoznat.tip === "pdf") {
+      bajtoviPoPrilogu.push(bajtovi);
+    }
+  }
+  return bajtoviPoPrilogu;
+}
 
 export type IshodMejlaBanke =
   | { ishod: "sacuvano"; bankEmailId: string; status: BankEmailStatus }
@@ -146,9 +178,16 @@ type PodaciZaCuvanje = {
   attachmentNames: string[];
   dedupeKey: string;
   fxProdatoAmount: number | null;
+  // Korak 8b, zadatak tačka 4: forenzička napomena BEZ ličnih podataka, upisana u istoriju SAMO kad su
+  // telo mejla i PDF naveli različit iznos/valutu (r.neslaganjeIznosValuta). null u svakom drugom slučaju.
+  napomenaForenzike?: string | null;
 };
 
 async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise<{ id: string; receivedAt: Date }> {
+  const istorija = [{ label: "Mejl stigao", at: new Date().toISOString() }];
+  if (p.napomenaForenzike) {
+    istorija.push({ label: p.napomenaForenzike, at: new Date().toISOString() });
+  }
   return prisma.bankEmail.create({
     data: {
       businessId,
@@ -166,7 +205,7 @@ async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise
       status: p.status,
       replyTo: p.replyTo,
       staSamUradio: p.staSamUradio,
-      istorija: [{ label: "Mejl stigao", at: new Date().toISOString() }],
+      istorija,
       dedupeKey: p.dedupeKey,
       fxProdatoAmount: p.fxProdatoAmount,
       attachments: p.attachmentNames.length
@@ -190,10 +229,12 @@ export async function obradiMejlBanke(
 ): Promise<IshodMejlaBanke> {
   const posiljaocAdresa = normalizujMejl(izvuciMejlAdresu(telo.from));
   const posiljaocIme = izvuciImeIzOd(telo.from);
-  // Broj priloga je VEĆ ograničen na NAJVISE_PRILOGA_PO_MEJLU od pozivaoca (prijem-mejla-db.ts, pre
-  // poziva ove funkcije) - samo IMENA fajlova idu u prompt i u BankEmailAttachment, SADRŽAJ priloga se u
-  // ovom koraku ne čuva.
+  // Broj priloga je VEĆ ograničen na NAJVISE_PRILOGA_PO_MEJLU od pozivaoca (prijem-mejla-db.ts, pre poziva
+  // ove funkcije). SAMO imena idu u BankEmailAttachment (zadatak tačka 1 - sadržaj priloga se NE čuva u
+  // bazi). Korak 8b: bajtovi STVARNIH PDF priloga (do NAJVISE_PDF_PRILOGA_ZA_CITANJE) idu AI čitanju u
+  // memoriji, odvojeno od imenaPriloga ispod.
   const imenaPriloga = telo.attachments.map((p) => p.fileName);
+  const pdfBajtovi = izvuciPdfBajtove(telo.attachments);
 
   // Zaštita (zadatak tačka 4): sprečavanje dupliranja istog mejla - provera PRE AI poziva (nema smisla
   // trošiti AI poziv na mejl koji se već jednom sačuvao, npr. webhook ponovni pokušaj isporuke).
@@ -217,6 +258,7 @@ export async function obradiMejlBanke(
     from: telo.from,
     body: telo.text ?? "",
     attachmentFileNames: imenaPriloga,
+    pdfPrilozi: pdfBajtovi,
   });
 
   // AI poziv nije uspeo ILI je vratio neispravan oblik (zadatak tačka 4): mejl se I TADA snima, status
@@ -246,6 +288,26 @@ export async function obradiMejlBanke(
   const r = citanje.rezultat;
   const senderName = r.banka ?? posiljaocIme ?? "Nepoznata banka";
 
+  // Korak 8b, zadatak tačka 5 (idempotentnost preko oznake transakcije): DRUGA provera duplikata, POSLE
+  // AI čitanja - kad je PDF naveo pouzdanu oznaku transakcije (REF/kod tipa FT...), ona je POUZDANIJI
+  // ključ nego heš pošiljalac+naslov+telo iznad (dva mejla banke o ISTOJ transakciji mogu imati blago
+  // različito telo, npr. ako banka doda red teksta - oznaka transakcije se ne menja). NE ZAMENJUJE proveru
+  // iznad (ta i dalje hvata identičnu webhook ponovnu isporuku BEZ trošenja AI poziva) - nadograđuje je
+  // (zadatak: "uz postojeći mehanizam"). Kad je oznaka pročitana, ONA (ne heš) postaje dedupeKey ovog reda
+  // - sledeća isporuka ISTOG priliva (čak i ako se telo blago razlikuje) će AI ponovo pročitati istu oznaku
+  // i ovde biti prepoznata kao duplikat, nikad se ne gubi ni jedan AI poziv u NOVI red.
+  let dedupeKeyZaCuvanje = dedupeKey;
+  if (r.oznakaTransakcije && r.oznakaTransakcije.trim()) {
+    const kljucOznake = `oznaka:${createHash("sha256").update(r.oznakaTransakcije.trim().toLowerCase()).digest("hex")}`;
+    const postojeciPoOznaci = await prisma.bankEmail.findFirst({
+      where: { businessId: biznis.id, dedupeKey: kljucOznake },
+    });
+    if (postojeciPoOznaci) {
+      return { ishod: "duplikat", bankEmailId: postojeciPoOznaci.id };
+    }
+    dedupeKeyZaCuvanje = kljucOznake;
+  }
+
   // Tip "dodatni_dokument" je UVEK treba_pomoc (zadatak tačka 3) - nema pokušaja povezivanja sa klijentom/
   // fakturom (banka traži dokument, ne prijavljuje priliv - veza sa klijentom tu nema smisla u ovom koraku).
   if (r.tip === "dodatni_dokument") {
@@ -261,10 +323,10 @@ export async function obradiMejlBanke(
       clientId: null,
       invoiceId: null,
       status: "treba_pomoc",
-      replyTo: r.odgovoriNa?.trim() || posiljaocAdresa,
+      replyTo: r.adresaZaOdgovor?.trim() || posiljaocAdresa,
       staSamUradio: sanitizujStaSamUradio(r.staSamUradio),
       attachmentNames: imenaPriloga,
-      dedupeKey,
+      dedupeKey: dedupeKeyZaCuvanje,
       fxProdatoAmount: null,
     });
     return { ishod: "sacuvano", bankEmailId: mejl.id, status: "treba_pomoc" };
@@ -319,10 +381,10 @@ export async function obradiMejlBanke(
       clientId: null,
       invoiceId: null,
       status: statusOdgovora,
-      replyTo: r.odgovoriNa?.trim() || posiljaocAdresa,
+      replyTo: r.adresaZaOdgovor?.trim() || posiljaocAdresa,
       staSamUradio: staSamUradioOdgovora,
       attachmentNames: imenaPriloga,
-      dedupeKey,
+      dedupeKey: dedupeKeyZaCuvanje,
       fxProdatoAmount: null,
     });
 
@@ -366,6 +428,18 @@ export async function obradiMejlBanke(
     } else {
       dodatneStavke.push("Nisam sigurno pronašao klijenta za ovaj priliv.");
     }
+    // Korak 8b, zadatak tačka 5: PROLAZNI podaci iz PDF-a (datum valute/oznaka transakcije/broj deviznog
+    // računa) NEMAJU sopstvenu kolonu ni pogodno JSON polje (provereno - istorija ima fiksan {label,at}
+    // oblik) - zadatak dozvoljava "ako nema, ne čuvaj ih, proslediti dalje samo kad su potrebni": surovaju
+    // se OVDE, u već postojeći staSamUradio (isti mehanizam kojim se svaka druga pročitana činjenica u
+    // ovoj datoteci prikazuje čoveku), bez nove trajne kolone/migracije.
+    if (r.datumValute?.trim()) dodatneStavke.push(recenicaDatumValute(r.datumValute.trim()));
+    if (r.oznakaTransakcije?.trim()) dodatneStavke.push(`Oznaka transakcije: ${r.oznakaTransakcije.trim()}.`);
+    // Korak 8b, ispravka posle prvog stvarnog testa: REF broj je ODVOJEN od oznakaTransakcije (ne ulazi u
+    // dedupe - vidi kljucOznake iznad, koji koristi ISKLJUČIVO r.oznakaTransakcije) - prikazuje se u
+    // SOPSTVENOM redu ako postoji, nikad spojen sa oznakom.
+    if (r.brojReferentni?.trim()) dodatneStavke.push(`REF: ${r.brojReferentni.trim()}.`);
+    if (r.brojDeviznogRacuna?.trim()) dodatneStavke.push(`Broj deviznog računa: ${r.brojDeviznogRacuna.trim()}.`);
   } else {
     dodatneStavke.push("Nisam sigurno prepoznao o čemu je mejl.");
   }
@@ -375,8 +449,13 @@ export async function obradiMejlBanke(
   const status: BankEmailStatus = r.tip === "priliv" && klijent ? "ceka_odobrenje" : "treba_pomoc";
 
   const posiljaocNazivZaCuvanje = r.posiljaocPriliva?.trim() || null;
-  const replyTo = r.odgovoriNa?.trim() || posiljaocAdresa;
+  const replyTo = r.adresaZaOdgovor?.trim() || posiljaocAdresa;
   const staSamUradioZaCuvanje = [...sanitizujStaSamUradio(r.staSamUradio), ...dodatneStavke];
+  // Korak 8b, zadatak tačka 4: forenzička napomena BEZ ličnih/konkretnih vrednosti - upisuje se u istoriju
+  // SAMO kad su telo mejla i PDF naveli različit iznos/valutu (iznosTekst/valuta iznad su već iz PDF-a).
+  const napomenaForenzike = r.neslaganjeIznosValuta
+    ? "Iznos/valuta iz PDF-a i tela mejla se razlikuju - uzeta je vrednost iz PDF-a."
+    : null;
 
   // Korak 7a (odluka vlasnika): podrazumevana prodaja deviza se postavlja TAČNO OVDE, TAČNO JEDNOM - kad
   // mejl stvarno ulazi u ceka_odobrenje (ne za treba_pomoc) - ISTOM funkcijom i ISTIM Business.fxMode/
@@ -403,8 +482,9 @@ export async function obradiMejlBanke(
     replyTo,
     staSamUradio: staSamUradioZaCuvanje,
     attachmentNames: imenaPriloga,
-    dedupeKey,
+    dedupeKey: dedupeKeyZaCuvanje,
     fxProdatoAmount,
+    napomenaForenzike,
   });
 
   // Korak 6c, zadatak tačka F: "odmah posle obrade pristiglog mejla... BEZ cron-a" - ovde, i NIGDE drugde

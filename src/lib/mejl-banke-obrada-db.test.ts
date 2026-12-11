@@ -119,7 +119,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: "500,00",
         valuta: "EUR",
         posiljaocPriliva: "  acme INC.  ", // razlika velikih/malih slova i razmaka - i dalje poklapanje.
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: ["Pročitao sam mejl."],
       },
     });
@@ -167,7 +167,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: "1.200,00",
         valuta: "eur", // mala slova - poređenje valute je case-insensitive.
         posiljaocPriliva: "Beta Trade",
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -192,7 +192,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: "500,00",
         valuta: "EUR",
         posiljaocPriliva: "Nepostojeća Firma DOO",
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -233,7 +233,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: "500,00",
         valuta: "EUR",
         posiljaocPriliva: "Gama d.o.o.",
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -257,7 +257,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        odgovoriNa: "dokumenta@erstebank.rs",
+        adresaZaOdgovor: "dokumenta@erstebank.rs",
         staSamUradio: ["Pročitao sam mejl.", "Prepoznao sam zahtev za dodatni dokument."],
       },
     });
@@ -282,7 +282,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -316,7 +316,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: "500,00",
         valuta: "EUR",
         posiljaocPriliva: null,
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -343,7 +343,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -373,7 +373,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -402,7 +402,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -440,7 +440,7 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -484,7 +484,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
         iznosTekst: "1.200,00",
         valuta: "EUR",
         posiljaocPriliva: "Delta Trade",
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -527,7 +527,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
         iznosTekst: "500,00",
         valuta: "EUR",
         posiljaocPriliva: "Epsilon Trade",
-        odgovoriNa: null,
+        adresaZaOdgovor: null,
         staSamUradio: [],
       },
     });
@@ -622,7 +622,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
           iznosTekst: "1.200,00",
           valuta: "EUR",
           posiljaocPriliva: "Prodaj Sve Trade",
-          odgovoriNa: null,
+          adresaZaOdgovor: null,
           staSamUradio: [],
         },
       });
@@ -668,7 +668,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
           iznosTekst: "1.000,00",
           valuta: "EUR",
           posiljaocPriliva: "Prodaj Deo Trade",
-          odgovoriNa: null,
+          adresaZaOdgovor: null,
           staSamUradio: [],
         },
       });
@@ -712,7 +712,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
           iznosTekst: "700,00",
           valuta: "EUR",
           posiljaocPriliva: "Proknjizi Trade",
-          odgovoriNa: null,
+          adresaZaOdgovor: null,
           staSamUradio: [],
         },
       });
@@ -754,7 +754,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
           iznosTekst: "18.000,00",
           valuta: "RSD",
           posiljaocPriliva: "Rsd Trade",
-          odgovoriNa: null,
+          adresaZaOdgovor: null,
           staSamUradio: [],
         },
       });
@@ -796,7 +796,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
           iznosTekst: "900,00",
           valuta: "EUR",
           posiljaocPriliva: "Dvosmislena Firma",
-          odgovoriNa: null,
+          adresaZaOdgovor: null,
           staSamUradio: [],
         },
       });
@@ -859,7 +859,7 @@ function mockOdgovorNaProdaju() {
       iznosTekst: null,
       valuta: null,
       posiljaocPriliva: null,
-      odgovoriNa: null,
+      adresaZaOdgovor: null,
       staSamUradio: ["Pročitao sam mejl.", "Prepoznao sam odgovor na nalog za prodaju deviza."],
     },
   });
@@ -1098,5 +1098,289 @@ describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)",
     if (ishod.ishod !== "sacuvano") return;
     expect(ishod.status).toBe("treba_pomoc");
     expect(mockProcitajKursIzOdgovora).not.toHaveBeenCalled();
+  });
+
+  // Korak 8b: PDF prilog (plumbing do AI čitanja), dedupe po oznaci transakcije, forenzička napomena -
+  // AI čitanje je i ovde MOCK-ovano (isto kao sve iznad), zato se ovde provera svodi na: (1) da
+  // obradiMejlBanke stvarno PROSLEĐUJE bajtove STVARNOG (byte-sniffed) PDF priloga procitajMejlBanke, (2)
+  // da DB sloj ispravno koristi nova polja iz (mock) AI rezultata.
+  describe("Korak 8b - PDF prilog, dedupe po oznaci, forenzika", () => {
+    const PRAVI_PDF_BASE64 = Buffer.from("%PDF-1.4\nprobno obaveštenje\n%%EOF").toString("base64");
+
+    it("prilog koji je STVARAN PDF (byte-sniffing) se prosleđuje procitajMejlBanke kao pdfPrilozi", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b PDF prilog");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          staSamUradio: [],
+        },
+      });
+
+      await obradiMejlBanke(
+        { id: biznis.id },
+        {
+          ...TELO_PRILIV({ subject: "Priliv sa PDF prilogom" }),
+          attachments: [{ fileName: "obavestenje.pdf", mimeType: "application/pdf", contentBase64: PRAVI_PDF_BASE64 }],
+        },
+      );
+
+      const poziv = mockProcitajMejlBanke.mock.calls[0][0];
+      expect(poziv.pdfPrilozi).toHaveLength(1);
+      expect(Buffer.isBuffer(poziv.pdfPrilozi[0])).toBe(true);
+      expect(poziv.pdfPrilozi[0].toString("latin1")).toContain("%PDF-");
+    });
+
+    it("prilog koji NIJE pravi PDF (ne prolazi byte-sniffing) se NE prosleđuje kao pdfPrilozi", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b lazan PDF prilog");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          staSamUradio: [],
+        },
+      });
+
+      await obradiMejlBanke(
+        { id: biznis.id },
+        {
+          ...TELO_PRILIV({ subject: "Priliv sa lažnim PDF prilogom" }),
+          attachments: [
+            {
+              fileName: "obavestenje.pdf",
+              mimeType: "application/pdf",
+              contentBase64: Buffer.from("ovo nije pdf, samo tekst").toString("base64"),
+            },
+          ],
+        },
+      );
+
+      const poziv = mockProcitajMejlBanke.mock.calls[0][0];
+      expect(poziv.pdfPrilozi).toEqual([]);
+    });
+
+    it("oznakaTransakcije pročitana iz (mock) PDF-a - drugi mejl SA ISTOM oznakom je duplikat, ne pravi nov red", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b dedupe oznaka");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          oznakaTransakcije: "FT123456",
+          staSamUradio: [],
+        },
+      });
+      const prvi = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV({ subject: "Prvi mejl o prilivu" }));
+      expect(prvi.ishod).toBe("sacuvano");
+      if (prvi.ishod !== "sacuvano") return;
+
+      // Telo DRUGOG mejla je namerno RAZLIČITO (drugačiji heš-dedupe gore ne bi uhvatio duplikat), ali AI
+      // čitanje (mock) prepoznaje ISTU oznaku transakcije - mora i dalje biti prepoznato kao duplikat.
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          oznakaTransakcije: "FT123456",
+          staSamUradio: [],
+        },
+      });
+      const drugi = await obradiMejlBanke(
+        { id: biznis.id },
+        TELO_PRILIV({ subject: "Drugi mejl, blago drugačiji tekst, ISTA oznaka" }),
+      );
+      expect(drugi).toEqual({ ishod: "duplikat", bankEmailId: prvi.bankEmailId });
+    });
+
+    it("neslaganje iznosa/valute (PDF vs. telo) - jedan red u istoriji BEZ ličnih podataka, iznos je IZ PDF-a", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b neslaganje");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00", // "iz PDF-a" (simulirano) - citanje.ts garantuje da je PDF vrednost kad se razlikuje.
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          neslaganjeIznosValuta: true,
+          staSamUradio: [],
+        },
+      });
+
+      const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+      expect(ishod.ishod).toBe("sacuvano");
+      if (ishod.ishod !== "sacuvano") return;
+
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+      const istorija = mejl.istorija as { label: string; at: string }[];
+      expect(istorija).toHaveLength(2);
+      expect(istorija[1].label).toBe(
+        "Iznos/valuta iz PDF-a i tela mejla se razlikuju - uzeta je vrednost iz PDF-a.",
+      );
+      expect(mejl.amount).toBe(50_000);
+      expect(mejl.currency).toBe("EUR");
+    });
+
+    it("bez neslaganja - istorija ima SAMO jedan red ('Mejl stigao'), kao pre Koraka 8b", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b bez neslaganja");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          neslaganjeIznosValuta: false,
+          staSamUradio: [],
+        },
+      });
+
+      const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+      expect(ishod.ishod).toBe("sacuvano");
+      if (ishod.ishod !== "sacuvano") return;
+
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+      expect(mejl.istorija).toHaveLength(1);
+    });
+
+    it("datumValute/oznakaTransakcije/brojReferentni/brojDeviznogRacuna iz (mock) PDF-a se surovaju u staSamUradio (nema trajne kolone)", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b prolazni podaci");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          // Bankin PDF datum VEĆ ima tačku na kraju (ispravka posle prvog stvarnog testa - bez
+          // recenicaDatumValute ovo bi dalo dvostruku tačku "11.12.2026..").
+          datumValute: "11.12.2026.",
+          oznakaTransakcije: "FT999TEST",
+          brojReferentni: "123",
+          brojDeviznogRacuna: "908-5500000",
+          staSamUradio: [],
+        },
+      });
+
+      const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+      expect(ishod.ishod).toBe("sacuvano");
+      if (ishod.ishod !== "sacuvano") return;
+
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+      expect(mejl.staSamUradio).toContain("Datum valute: 11.12.2026.");
+      expect(mejl.staSamUradio).not.toContain("Datum valute: 11.12.2026..");
+      expect(mejl.staSamUradio).toContain("Oznaka transakcije: FT999TEST.");
+      expect(mejl.staSamUradio).toContain("REF: 123.");
+      expect(mejl.staSamUradio).toContain("Broj deviznog računa: 908-5500000.");
+    });
+
+    it("datumValute BEZ tačke na kraju ne dobija dve tačke (recenicaDatumValute dodaje tačno jednu)", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b datum bez tacke");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          datumValute: "11.12.2026",
+          staSamUradio: [],
+        },
+      });
+
+      const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+      expect(ishod.ishod).toBe("sacuvano");
+      if (ishod.ishod !== "sacuvano") return;
+
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+      expect(mejl.staSamUradio).toContain("Datum valute: 11.12.2026.");
+    });
+
+    it("REF broj NE ulazi u dedupe - drugi mejl sa ISTOM oznakom ali RAZLIČITIM REF je i dalje duplikat", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b REF ne ulazi u dedupe");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          oznakaTransakcije: "FT555REF",
+          brojReferentni: "111",
+          staSamUradio: [],
+        },
+      });
+      const prvi = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV({ subject: "Prvi mejl, REF 111" }));
+      expect(prvi.ishod).toBe("sacuvano");
+      if (prvi.ishod !== "sacuvano") return;
+
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: null,
+          oznakaTransakcije: "FT555REF",
+          brojReferentni: "999",
+          staSamUradio: [],
+        },
+      });
+      const drugi = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV({ subject: "Drugi mejl, REF 999, ISTA oznaka" }));
+      expect(drugi).toEqual({ ishod: "duplikat", bankEmailId: prvi.bankEmailId });
+    });
+
+    it("adresaZaOdgovor (NE adresaZaKonsultacije) postaje replyTo - konsultaciona adresa se nikad ne koristi za slanje", async () => {
+      const { biznis } = await napraviFirmu("Obrada 8b dve adrese");
+      mockProcitajMejlBanke.mockResolvedValueOnce({
+        ok: true,
+        rezultat: {
+          banka: "Erste Bank",
+          tip: "priliv",
+          iznosTekst: "500,00",
+          valuta: "EUR",
+          posiljaocPriliva: "Nepostojeća Firma DOO",
+          adresaZaOdgovor: "dokumentacija@erstebank.rs",
+          adresaZaKonsultacije: "kurs@erstebank.rs",
+          staSamUradio: [],
+        },
+      });
+
+      const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+      expect(ishod.ishod).toBe("sacuvano");
+      if (ishod.ishod !== "sacuvano") return;
+
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+      expect(mejl.replyTo).toBe("dokumentacija@erstebank.rs");
+    });
   });
 });

@@ -5,7 +5,7 @@
 import type { ReactNode } from "react";
 import { Wordmark } from "@/components/ui/Wordmark";
 import { ThemeTogglePill } from "./ThemeTogglePill";
-import { ID_AUTH_SHELL, SKRIPTA_BEZ_TREPERENJA } from "./tema-prijava";
+import { ID_AUTH_SHELL } from "./tema-prijava";
 import styles from "./AuthShell.module.css";
 
 export function AuthShell({
@@ -17,7 +17,6 @@ export function AuthShell({
 }) {
   return (
     <div id={ID_AUTH_SHELL} className={`appShell ${styles.omot}`} suppressHydrationWarning>
-      <script dangerouslySetInnerHTML={{ __html: SKRIPTA_BEZ_TREPERENJA }} />
       <div className={styles.zaglavlje}>
         <Wordmark />
         {zaglavljeDesno && <span className={styles.zaglavljeDesnoDesktop}>{zaglavljeDesno}</span>}

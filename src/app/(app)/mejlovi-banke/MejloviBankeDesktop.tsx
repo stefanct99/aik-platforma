@@ -64,7 +64,10 @@ export function MejloviBankeDesktop({
                     <span className={styles.redBanka}>{m.senderName}</span>
                   </div>
                   <div className={styles.redKlijent}>
-                    <span className={styles.redKlijentNaziv}>
+                    <span
+                      className={styles.redKlijentNaziv}
+                      title={nazivPlatiocaIliZamena(m.kind, m.clientNaziv, m.posiljaocNaziv)}
+                    >
                       {nazivPlatiocaIliZamena(m.kind, m.clientNaziv, m.posiljaocNaziv)}
                     </span>
                     <span className={styles.redIznos}>

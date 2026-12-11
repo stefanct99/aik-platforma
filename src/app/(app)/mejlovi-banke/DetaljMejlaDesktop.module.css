@@ -20,16 +20,17 @@
   color: var(--color-text);
 }
 
-/* Ispravka (korisnikov pregled snimaka, tačka 7): naslov+pilula NIKAD ne sme da se razdvoji u dva reda -
-   "pilula" je deo h1 teksta (inline span), pa ako se red smanji dovoljno da mora da prelomi, prelama se
-   NA KRAJU teksta (pilula pada u novi red, tačno prijavljeni bag). Izmereno (DevTools): dugmad sa "Uskoro"
-   oznakom (tačka 3) zauzimaju ~169px više nego u frejmu (frejm uopšte nema to stanje), pa za IDENTIČAN
-   tekst naslova kao u frejmu (Mb3, tačka 6 fixture) red ne stane za svega ~6px od 1100px ukupno. Rešeno u
-   dva sloja: (1) gap smanjen sa 24/12 na 16/8 (vraća ~12px, dovoljno da frejmov tekst opet stane u JEDAN
-   red, identično frejmu), (2) ".glava" sme ipak da prelomi CEO red dugmadi ispod naslova kao bezbednosna
-   mreža za duže stvarne naslove (duži klijent/iznos) koje gap sam ne može da pokrije - ali ".glavaTekst"
-   (naslov+pilula) se NIKAD ne skuplja niti prelama, uvek ostaje zajedno. Videti izveštaj (otvoreno pitanje
-   - da li je smanjenje gap-a 24->16/12->8 prihvatljivo odstupanje od frejma). */
+/* Ispravka posle prvog stvarnog testa 8b: ZAMENJUJE raniju odluku da naslov+pilula NIKAD ne prelama red
+   (ta odluka je bila za KRATKE naslove iz frejma - stvaran bankin naslov/nalogodavac ume da bude znatno
+   duži). Novo pravilo (korisnikov zahtev): naslov se lomi u više redova kao običan naslov (h1 nema
+   nowrap), a oznaka statusa (pilula) je deo INLINE sadržaja h1-a (span na kraju teksta) - prelama se KAO
+   CELINA (nikad se ne seče/skraćuje, white-space:nowrap u StatusPilula.module.css) na sledeći red ako ne
+   stane u red sa tekstom koji je ispred nje, tačno traženo ponašanje "ako ne staje u red, ide ispod
+   naslova". Da bi h1 UOPŠTE mogao da prelama (umesto da preliva red i pravi horizontalni skrol),
+   ".glavaTekst" mora da SME da se skuplja - "flex: 1 1 auto; min-width: 0" umesto ranijeg "flex: none"
+   (koje je sprečavalo i skupljanje i prelamanje). ".akcije" ostaje "flex: none" (dugmad ne menjaju
+   veličinu), a ".glava" i dalje sme da prelomi CEO red dugmadi ispod naslova (flex-wrap: wrap) kao
+   dodatna bezbednosna mreža. */
 .glava {
   display: flex;
   align-items: flex-end;
@@ -41,13 +42,16 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .naslov {
   margin: 0;
   font-size: 2rem;
   font-weight: 400;
   letter-spacing: -0.025em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 .pilula {
   vertical-align: middle;

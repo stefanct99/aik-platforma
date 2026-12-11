@@ -96,12 +96,19 @@
 }
 .redKlijent {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
+/* Ispravka posle prvog stvarnog testa 8b: dugačak naziv klijenta (red tabele nikad ne sme da se lomi,
+   pravilo projekta) - ISTI obrazac ellipsis/nowrap kao .redSubjekat iznad, puno ime ide u title atribut
+   (MejloviBankeDesktop.tsx). */
 .redKlijentNaziv {
   font-size: 1rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .redIznos {
   color: var(--color-text-muted);

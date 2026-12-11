@@ -57,3 +57,7 @@ next-env.d.ts
 
 # Ručno sačuvani screenshotovi (npr. za proveru dizajna pre commit-a) - nikad u git-u.
 /screenshots
+
+# Dev alat za simulaciju dolaznih mejlova banke (scripts/simuliraj-mejl-banke.ts) - primeri mejlova i
+# lokalni manifest probnih redova, nikad u git-u (ceo folder, zadatak).
+/test-mejlovi

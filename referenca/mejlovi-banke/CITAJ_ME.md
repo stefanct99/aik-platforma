@@ -15,11 +15,17 @@ Svaki .dc.html sadrzi OBE teme (svetlu i tamnu) jednog ekrana, jednu pored druge
 - Mb10: detalj, "Poslato automatski", dinarski priliv
 - Mb11: detalj, "Poslato automatski", devizni priliv sa prodajom deviza
 - Mb12: odobravanje sa prodajom deviza (KORAK 4, ne sada)
+- Mb13: detalj naloga, banka je javila kurs, kartica "Prodaja deviza" u rezimu potvrde (KORAK 7c)
+- Mb14: isti detalj posle potvrde, kurs i dinari upisani, Istorija ima "Kurs upisan" (KORAK 7c)
+- Mb15: banka je odgovorila ali AI nije procitao kurs, prazna polja za rucni unos, dugme "Potvrdi i upisi" neaktivno (KORAK 7c)
+- Svi desktop frejmovi su visine 1040 px (najveca potrebna, Mb13 do Mb15). Mb1 do Mb12 su podignuti sa 1010 samo radi ujednacavanja, sadrzaj im je isti.
 
 ## Telefon
 - PhMb1: lista, PhMb2: prazno stanje, PhMb3: detalj "Ceka tvoje odobrenje"
 - PhMb4: "Odobri i posalji banci" (KORAK 4), PhMb12: isto sa prodajom deviza (KORAK 4), PhMb5: potvrda "Dokumenta su poslata banci" (KORAK 4)
-- Svi telefonski frejmovi su visine 1950 px (najveca potrebna, PhMb12). PhMb1 do PhMb3 su podignuti sa svojih ranijih visina samo radi ujednacavanja, sadrzaj im je isti.
+- Svi telefonski frejmovi su visine 2200 px (najveca potrebna, PhMb13 do PhMb15). Ostali su podignuti sa 1950 samo radi ujednacavanja, sadrzaj im je isti.
+- PhMb13, PhMb14, PhMb15: isto kao Mb13 do Mb15 na telefonu (KORAK 7c). Polja Kurs i Dobijeno u dinarima su jedno ispod drugog (visina 44 px), dugmad su pune sirine visine 48 px.
+- Mb11 i PhMb11: stara recenica "Prodao sam ceo priliv, a dinari su na tvom racunu" zamenjena sa "Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs." (usklađeno sa aplikacijom od koraka 7a).
 - PhMb6: detalj "Treba mi tvoja pomoc" (nepoznat posiljalac, KORAK 5), PhMb7: detalj "Zahtev za dodatni dokument" (KORAK 5). Napomena: u PhMb6 se naziv klijenta u izboru skracuje tri tacke, dugmad su pune sirine visine 48 px.
 - PhMb8: Podesavanja slanja (KORAK 6), PhMb9: prozor "Kako da obradjujem mejlove banke?" (KORAK 6, na telefonu ceo ekran bez gornje i donje trake i bez spoljne kartice), PhMb10: "Poslato automatski", dinarski priliv, PhMb11: "Poslato automatski", devizni priliv sa prodajom deviza.
 - Napomene za PhMb8 do PhMb11: kartice na PhMb8 idu redom stigne mejl, devizni priliv, izuzeci po klijentu, adresa za prijem; adresa za prijem se skracuje tri tacke; u kartici "Poslato banci" naziv je iznad vrednosti (adresa banke je preduga za isti red), a u "Prodaja deviza" naziv i vrednost su u istom redu.

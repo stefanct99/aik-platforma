@@ -146,6 +146,13 @@ export function formatKurs(kurs: number): string {
   return kurs.toLocaleString("sr-RS", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// "Kurs" (Korak mejlovi7c, Mb13/Mb14/Mb15 "Prodaja deviza") - kao formatKurs iznad, ali do 4 decimale (ne
+// uvek tačno 2) - kurs koji je korisnik potvrdio može imati do 4 decimale (zadatak tačka 2), zaokruživanje
+// na 2 bi tiho izgubilo preciznost u prikazu potvrđene/upisane vrednosti.
+export function formatKursPuno(kurs: number): string {
+  return kurs.toLocaleString("sr-RS", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
 // "Stiglo:"/"Poslato:" u kartici "Mejl banke"/"Poslato banci" (Mb3/Mb10 raw HTML: "Stiglo: 15.11.2026 u
 // 10:12", "Poslato: 15.11.2026 u 11:49") - UVEK puni datum sa godinom, BEZ "danas/juče" (za razliku od
 // formatStigloDetalj iznad, koji je za h1 podnaslov) - ovo je formalni meta-podatak mejla/naloga, ne

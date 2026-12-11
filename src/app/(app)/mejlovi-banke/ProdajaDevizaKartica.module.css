@@ -4,3 +4,160 @@
   text-align: right;
   color: var(--color-text-muted);
 }
+
+/* Korak 7c (Mb13/Mb15, raw HTML) - pilula "Čeka potvrdu": ISTE boje kao StatusPilula.module.css
+   .cekaOdobrenje (--color-badge-warning-*, poklopljeno heksom sa frejmom), ne uvozi se odande jer ta
+   datoteka mapira BankEmailStatus (drugi koncept) - ovde je dovoljna jedna klasa bez mape. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-badge-warning-bg);
+  color: var(--color-badge-warning-text);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.opis {
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+/* "Prodato" red u stanju potvrde (Mb13/Mb15) - BEZ gornje linije/padding-a kvRed-a (DetaljKartice.module.css)
+   - raw HTML frejm nema razdvojnik ovde (razlika od flat prikaza u Mb11/Mb14, koji i dalje koristi kvRed). */
+.prodatoRed {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 1rem;
+}
+
+.poljaRed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (min-width: 1280px) {
+  .poljaRed {
+    flex-direction: row;
+  }
+}
+
+.poljeOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.poljeLabela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* Polje Kurs (bez sufiksa, obično polje) - Mb13/Mb15 raw HTML: height 44px, radius 8px,
+   border rgba(22,26,23,.18) - isto na telefonu i desktopu (frejmovi se ne razlikuju po visini polja,
+   samo po pravcu reda iznad). */
+.polje {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+}
+.polje::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* Polje "Dobijeno u dinarima" - ISTI okvir/padding/boja kao .polje iznad, ali sadržaj je unos + sufiks
+   " RSD" odmah iza unetog broja (ispravka posle 7c, frejm prikazuje "281.280,00 RSD" kao jedan tekst). */
+.poljeOkvir {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 1rem;
+  font-family: var(--font-body);
+  overflow: hidden;
+  white-space: nowrap;
+  cursor: text;
+}
+
+/* Mirror-span tehnika (bez field-sizing, zbog Safari/Firefox podrške): .poljeOgledalo i .poljeUnos dele
+   istu grid-ćeliju, ogledalo (nevidljivo) određuje širinu ćelije po sadržaju, unos je preko njega - tako
+   unos auto-širi SAMO do pročitane/unete vrednosti (ili placeholder-a kad je prazno), ne celog okvira. */
+.poljeMera {
+  display: grid;
+  min-width: 0;
+}
+.poljeMera > * {
+  grid-area: 1 / 1;
+  font: inherit;
+  white-space: pre;
+}
+.poljeOgledalo {
+  visibility: hidden;
+}
+.poljeUnos {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+.poljeUnos::placeholder {
+  color: var(--color-text-muted);
+}
+
+.poljeSufiks {
+  flex-shrink: 0;
+}
+
+.greska {
+  font-size: 0.875rem;
+  color: var(--color-alert-danger-text);
+  white-space: nowrap;
+}
+
+.dugmaRed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+@media (min-width: 1280px) {
+  .dugmaRed {
+    flex-direction: row;
+  }
+}
+
+/* ISTI obrazac kao OdgovoriBanciKartica.module.css .dugmePosalji - 48px/puna širina na telefonu, 40px/
+   font 0.875rem na desktopu (Mb13/PhMb13 raw HTML). Udvojena klasa (specifičnost) isti razlog kao tamo. */
+.dugme.dugme {
+  width: 100%;
+  min-height: 48px;
+}
+@media (min-width: 1280px) {
+  .dugme.dugme {
+    width: auto;
+    min-height: 40px;
+    font-size: 0.875rem;
+  }
+}

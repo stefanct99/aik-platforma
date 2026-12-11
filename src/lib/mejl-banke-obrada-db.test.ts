@@ -15,6 +15,15 @@ vi.mock("./mejl-banke-citanje", async (importOriginal) => {
   return { ...stvarno, procitajMejlBanke: mockProcitajMejlBanke };
 });
 
+// Korak 7c - AI čitanje kursa/dinara (mejl-banke-citanje-kursa.ts) je ODVOJENO mockovano (ODVOJEN poziv od
+// klasifikacije iznad) - podrazumevano "nije pročitano" (oba null) da postojeći testovi (koji ne navode
+// kurs) ostanu nepromenjeni ponašanjem.
+const mockProcitajKursIzOdgovora = vi.fn();
+vi.mock("./mejl-banke-citanje-kursa", async (importOriginal) => {
+  const stvarno = await importOriginal<typeof import("./mejl-banke-citanje-kursa")>();
+  return { ...stvarno, procitajKursIzOdgovora: mockProcitajKursIzOdgovora };
+});
+
 const { obradiMejlBanke, NAJVISE_MEJLOVA_BANKE_NA_SAT } = await import("./mejl-banke-obrada-db");
 const { normalizujNazivZaPoredjenje } = await import("./mejl-banke-obrada-db");
 
@@ -51,6 +60,8 @@ afterAll(async () => {
 
 beforeEach(() => {
   mockProcitajMejlBanke.mockReset();
+  mockProcitajKursIzOdgovora.mockReset();
+  mockProcitajKursIzOdgovora.mockResolvedValue({ ok: true, rezultat: { kursTekst: null, dinariTekst: null } });
 });
 
 const TELO_PRILIV = (telo?: Partial<{ from: string; subject: string; text: string; messageId: string }>) => ({
@@ -872,12 +883,18 @@ describe("obradiMejlBanke - Korak 7b (odgovor banke na nalog za prodaju deviza)"
     expect(odgovor.staSamUradio).toContain(recenicaUparen());
 
     const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
-    expect(nalog.fxKurs).toBeNull(); // 7b NE čita kurs (7c)
+    // fxKurs ostaje null i posle 7c - čitanje (mockProcitajKursIzOdgovora, podrazumevano "nije pročitano")
+    // upisuje SAMO u Istoriju (procitaniKurs/procitanoDinari), nikad direktno u fxKurs (to radi tek
+    // potvrdiKurs, posle korisnikovog klika - bank-emails-potvrda-kursa-db.test.ts).
+    expect(nalog.fxKurs).toBeNull();
     expect(nalog.status).toBe("poslato_banci"); // status naloga se ne menja
-    const istorija = nalog.istorija as { label: string; at: string; mejlOdgovoraId?: string }[];
+    const istorija = nalog.istorija as { label: string; at: string; mejlOdgovoraId?: string; procitaniKurs?: number | null; procitanoDinari?: number | null }[];
     const dogadjaj = istorija.find((s) => s.label === "Banka odgovorila");
     expect(dogadjaj).toBeDefined();
     expect(dogadjaj?.mejlOdgovoraId).toBe(odgovor.id);
+    expect(dogadjaj?.procitaniKurs).toBeNull();
+    expect(dogadjaj?.procitanoDinari).toBeNull();
+    expect(nalog.staSamUradio.at(-1)).toBe("Banka je odgovorila, ali kurs nisam uspeo da pročitam. Upiši ga ručno.");
   });
 
   it("nula kandidata - odgovor ide na treba_pomoc (Nepoznat tip)", async () => {
@@ -976,11 +993,110 @@ describe("obradiMejlBanke - Korak 7b (odgovor banke na nalog za prodaju deviza)"
     // Simulira konkurentnu promenu (npr. 7c je u međuvremenu upisao kurs) IZMEĐU uparivanja i atomskog upisa.
     await prisma.bankEmail.update({ where: { id: nalogId }, data: { fxKurs: 117.5 } });
 
-    const uspeh = await pokusajVezivanjeOdgovora(nalogId, "mejl-fiktivan-id", new Date());
+    const uspeh = await pokusajVezivanjeOdgovora(nalogId, "mejl-fiktivan-id", new Date(), { kurs: null, dinari: null });
     expect(uspeh).toBe(false);
 
     const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
     const istorija = nalog.istorija as { label: string }[];
     expect(istorija.find((s) => s.label === "Banka odgovorila")).toBeUndefined();
+  });
+});
+
+// Korak 7c: AI čitanje kursa/dinara (mejl-banke-citanje-kursa.ts, mockProcitajKursIzOdgovora) SAMO kad je
+// odgovor uparen - napraviNalogZaProdaju podrazumevano ima fxProdatoAmount=120_000 para (1.200,00 EUR).
+describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)", () => {
+  it("AI čita dosledan kurs/dinare - upisuju se u Istoriju 'Banka odgovorila', staSamUradio dobija 'čekam tvoju potvrdu'", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7c Dosledno");
+    const nalogId = await napraviNalogZaProdaju(biznis.id);
+    mockOdgovorNaProdaju();
+    // 120.000 para (1.200,00 EUR) x 117,20 = 14.064.000 para = 140.640,00 RSD.
+    mockProcitajKursIzOdgovora.mockResolvedValueOnce({
+      ok: true,
+      rezultat: { kursTekst: "117,20", dinariTekst: "140.640,00" },
+    });
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("ignorisano");
+
+    const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
+    expect(nalog.fxKurs).toBeNull(); // fxKurs se upisuje SAMO posle korisnikove potvrde (potvrdiKurs).
+    const istorija = nalog.istorija as { label: string; procitaniKurs?: number | null; procitanoDinari?: number | null }[];
+    const dogadjaj = istorija.find((s) => s.label === "Banka odgovorila");
+    expect(dogadjaj?.procitaniKurs).toBe(117.2);
+    expect(dogadjaj?.procitanoDinari).toBe(14064000);
+    expect(nalog.staSamUradio.at(-1)).toBe(
+      "Banka je odgovorila. Pročitao sam kurs i iznos u dinarima, čekam tvoju potvrdu.",
+    );
+  });
+
+  it("AI čita kurs/dinare koji NISU dosledni - tretira se kao 'nije pročitano' (Mb15)", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7c Nedosledno");
+    const nalogId = await napraviNalogZaProdaju(biznis.id);
+    mockOdgovorNaProdaju();
+    // 140.640,00 RSD je tačan iznos za kurs 117,20 - "1,00" je očigledno nedosledno.
+    mockProcitajKursIzOdgovora.mockResolvedValueOnce({
+      ok: true,
+      rezultat: { kursTekst: "117,20", dinariTekst: "1,00" },
+    });
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+
+    const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
+    const istorija = nalog.istorija as { label: string; procitaniKurs?: number | null; procitanoDinari?: number | null }[];
+    const dogadjaj = istorija.find((s) => s.label === "Banka odgovorila");
+    expect(dogadjaj?.procitaniKurs).toBeNull();
+    expect(dogadjaj?.procitanoDinari).toBeNull();
+    expect(nalog.staSamUradio.at(-1)).toBe("Banka je odgovorila, ali kurs nisam uspeo da pročitam. Upiši ga ručno.");
+  });
+
+  it("AI vraća samo jedan broj (drugi null) - tretira se kao 'nije pročitano'", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7c Delimicno");
+    const nalogId = await napraviNalogZaProdaju(biznis.id);
+    mockOdgovorNaProdaju();
+    mockProcitajKursIzOdgovora.mockResolvedValueOnce({
+      ok: true,
+      rezultat: { kursTekst: "117,20", dinariTekst: null },
+    });
+
+    await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+
+    const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
+    const istorija = nalog.istorija as { label: string; procitaniKurs?: number | null; procitanoDinari?: number | null }[];
+    const dogadjaj = istorija.find((s) => s.label === "Banka odgovorila");
+    expect(dogadjaj?.procitaniKurs).toBeNull();
+    expect(dogadjaj?.procitanoDinari).toBeNull();
+  });
+
+  it("AI poziv za kurs padne (ok:false) - tretira se kao 'nije pročitano', mejl se NE gubi", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7c Greska Servisa");
+    const nalogId = await napraviNalogZaProdaju(biznis.id);
+    mockOdgovorNaProdaju();
+    mockProcitajKursIzOdgovora.mockResolvedValueOnce({ ok: false, razlog: "greška servisa" });
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("ignorisano"); // uparivanje samo nije pogođeno padom AI poziva za kurs.
+
+    const nalog = await prisma.bankEmail.findUniqueOrThrow({ where: { id: nalogId } });
+    const istorija = nalog.istorija as { label: string; procitaniKurs?: number | null; procitanoDinari?: number | null }[];
+    const dogadjaj = istorija.find((s) => s.label === "Banka odgovorila");
+    expect(dogadjaj).toBeDefined();
+    expect(dogadjaj?.procitaniKurs).toBeNull();
+    expect(dogadjaj?.procitanoDinari).toBeNull();
+  });
+
+  it("odgovor NIJE uparen (treba_pomoc) - AI za kurs se NE poziva", async () => {
+    const { biznis } = await napraviFirmu("Obrada 7c Neuparen");
+    mockOdgovorNaProdaju(); // nema naloga - neupareno
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_ODGOVOR_PRODAJA());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+    expect(mockProcitajKursIzOdgovora).not.toHaveBeenCalled();
   });
 });

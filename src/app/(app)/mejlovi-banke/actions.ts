@@ -9,6 +9,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { ucitajDetaljMejla } from "@/lib/bank-emails-db";
 import { azurirajIznosProdaje, oznaciMejlPoslatim } from "@/lib/bank-emails-odobri-db";
+import { potvrdiKurs } from "@/lib/bank-emails-potvrda-kursa-db";
+import { validirajPotvrduKursa, type GreskePotvrdeKursa } from "@/lib/mejl-banke-potvrda-kursa";
 import { ignorisiMejl, poveziSaPostojecomFakturom, posaljiOdgovorBanci } from "@/lib/bank-emails-pomoc-db";
 import { resiOdlukuAutoSend } from "@/lib/bank-emails-podesavanja-db";
 import type { GreskePodesavanjaSlanja } from "@/lib/mejl-banke-podesavanja";
@@ -57,6 +59,43 @@ export async function promeniIznosProdajeAction(id: string, iznosProdaje: number
 
   const rezultat = await azurirajIznosProdaje(userId, id, iznosProdaje);
   if (!rezultat.ok) return { ok: false, greska: "Mejl više ne čeka odobrenje." };
+  return { ok: true };
+}
+
+export type PotvrdiKursRezultat =
+  | { ok: true }
+  | { ok: false; errors: GreskePotvrdeKursa }
+  | { ok: false; opstaGreska: string };
+
+// "Potvrdi i upiši" (Korak "Mejlovi banke 7c", Mb13/Mb15 -> Mb14, zadatak tačka 4) - korisnik MOŽE
+// ispraviti pročitane vrednosti pre potvrde, zato se UVEK ponovo parsira/validira iz POLJA forme (ne iz
+// pročitanih vrednosti već upisanih u Istoriju). Idempotentno: ako je kurs VEĆ upisan (drugi tab, dupli
+// klik), vraća uspeh bez greške - potvrdiKurs (DB sloj) garantuje da se u tom slučaju ništa drugo ne upiše.
+export async function potvrdiKursAction(
+  id: string,
+  kursTekst: string,
+  dinariTekst: string,
+): Promise<PotvrdiKursRezultat> {
+  const userId = await userIdIliNull();
+  if (!userId) return { ok: false, opstaGreska: "Nisi prijavljen." };
+
+  const mejl = await ucitajDetaljMejla(userId, id);
+  if (!mejl) return { ok: false, opstaGreska: "Mejl ne postoji." };
+  if (mejl.fxKurs != null) return { ok: true };
+  if (mejl.fxProdatoAmount == null) return { ok: false, opstaGreska: "Nalog ne čeka kurs." };
+
+  const validacija = validirajPotvrduKursa(kursTekst, dinariTekst, mejl.fxProdatoAmount);
+  if (!validacija.ok) return { ok: false, errors: validacija.greske };
+
+  const rezultat = await potvrdiKurs(userId, id, {
+    kurs: validacija.kurs,
+    dinariPara: validacija.dinariPara,
+    sada: new Date(),
+  });
+  if (rezultat.ishod === "nije_moguce") return { ok: false, opstaGreska: "Nalog ne čeka kurs." };
+
+  revalidatePath("/mejlovi-banke");
+  revalidatePath(`/mejlovi-banke/${id}`);
   return { ok: true };
 }
 

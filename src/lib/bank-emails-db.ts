@@ -121,10 +121,12 @@ export type DetaljMejla = {
   fxProdatoAmount: number | null;
   fxKurs: number | null;
   fxDobijenoRsd: number | null;
-  // Korak 6d - kad je kurs naknadno upisan (fxKurs/fxDobijenoRsd), nema posebne kolone za TAJ trenutak (bez
-  // migracije) - updatedAt (Prisma @updatedAt, već postoji) je najbliža stvarna oznaka vremena za stavku
-  // "Devize prodate" u Istoriji prodaje deviza (mejl-banke-detalj-automatski.ts) - navedeno u izveštaju.
+  // Korak 6d - kad je kurs naknadno upisan (fxKurs/fxDobijenoRsd), do Koraka 7c nije postojala posebna
+  // kolona za TAJ trenutak - updatedAt je bio najbliža stvarna oznaka vremena. Korak 7c dodaje
+  // fxKursZabelezenAt (ispod) - za STARIJE redove (upisane pre te kolone) ostaje null, pozivalac
+  // (DetaljMejlaDesktop/Telefon.tsx) tad pada na updatedAt - navedeno u izveštaju.
   updatedAt: Date;
+  fxKursZabelezenAt: Date | null;
   attachments: { id: string; naziv: string; velicina: number | null }[];
   client: { id: string; name: string; autoSendMode: KlijentAutoSendMode } | null;
   invoice: { id: string; number: string } | null;
@@ -164,6 +166,7 @@ export async function ucitajDetaljMejla(userId: string, id: string): Promise<Det
     fxKurs: mejl.fxKurs,
     fxDobijenoRsd: mejl.fxDobijenoRsd,
     updatedAt: mejl.updatedAt,
+    fxKursZabelezenAt: mejl.fxKursZabelezenAt,
     attachments: mejl.attachments,
     client: mejl.client ? { id: mejl.client.id, name: mejl.client.name, autoSendMode: mejl.client.autoSendMode as KlijentAutoSendMode } : null,
     invoice: mejl.invoice,

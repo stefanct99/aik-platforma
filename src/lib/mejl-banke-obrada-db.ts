@@ -11,6 +11,8 @@ import { izracunajUkupno } from "./invoice-status";
 import { parsirajIznosRucnogUnosa } from "./porez-resenje";
 import { izvuciMejlAdresu } from "./inbound-mail";
 import { procitajMejlBanke } from "./mejl-banke-citanje";
+import { procitajKursIzOdgovora } from "./mejl-banke-citanje-kursa";
+import { odrediProcitaneVrednosti } from "./mejl-banke-potvrda-kursa";
 import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
 import { izracunajFxProdajuAutomatski } from "./mejl-banke-auto-slanje";
 import type { FxMode } from "./mejl-banke-podesavanja";
@@ -269,14 +271,36 @@ export async function obradiMejlBanke(
   }
 
   // Korak 7b: odgovor banke na RANIJE poslat nalog za prodaju deviza - uparivanje je DETERMINISTIČKO
-  // (upariOdgovorBanke, bez AI odluke), AI je samo klasifikovao TIP. Kurs i iznos u dinarima se OVDE NE
-  // čitaju (7c) - cilj je samo vezivanje. REPLY mejl se čuva u SVAKOM slučaju (nikad se tiho ne gubi):
-  // "ignorisano" (postojeći status, bez novog - zadatak) kad je upareno, "treba_pomoc" kad nije (ide na
-  // postojeći ekran "Nepoznat tip" sa prilagođenim upozorenjem, bank-emails.ts/odrediPrikazDetalja).
+  // (upariOdgovorBanke, bez AI odluke), AI je samo klasifikovao TIP. REPLY mejl se čuva u SVAKOM slučaju
+  // (nikad se tiho ne gubi): "ignorisano" (postojeći status, bez novog - zadatak) kad je upareno,
+  // "treba_pomoc" kad nije (ide na postojeći ekran "Nepoznat tip" sa prilagođenim upozorenjem,
+  // bank-emails.ts/odrediPrikazDetalja).
   if (r.tip === "odgovor_na_prodaju") {
     const kandidati = await pronadjiKandidateZaUparivanje(biznis.id);
     const uparivanje = upariOdgovorBanke(kandidati, posiljaocAdresa);
     const statusOdgovora: BankEmailStatus = uparivanje.ishod === "upareno" ? "ignorisano" : "treba_pomoc";
+
+    // Korak 7c: AI (ODVOJEN od klasifikacije) čita kurs/dinare iz TELA odgovora - SAMO kad je odgovor
+    // upareno (treba nam fxProdatoAmount UPAREEOG naloga za proveru doslednosti). Ako AI poziv padne ili
+    // vrati nevaljan/nedosledan rezultat, tretira se ISTO kao "nije pročitano" (zadatak tačka 2) - mejl se
+    // ne gubi, ishod uparivanja se ne menja, samo ostaju null vrednosti (stanje Mb15).
+    let procitano: { kurs: number | null; dinari: number | null } = { kurs: null, dinari: null };
+    if (uparivanje.ishod === "upareno") {
+      const nalog = kandidati.find((k) => k.id === uparivanje.nalogId);
+      const citanjeKursa = await procitajKursIzOdgovora({
+        subject: telo.subject,
+        from: posiljaocAdresa,
+        body: telo.text ?? "",
+      });
+      if (citanjeKursa.ok && nalog?.fxProdatoAmount != null) {
+        procitano = odrediProcitaneVrednosti({
+          kursTekst: citanjeKursa.rezultat.kursTekst,
+          dinariTekst: citanjeKursa.rezultat.dinariTekst,
+          fxProdatoAmount: nalog.fxProdatoAmount,
+        });
+      }
+    }
+
     const staSamUradioOdgovora = [
       ...sanitizujStaSamUradio(r.staSamUradio),
       RECENICA_PREPOZNAO_ODGOVOR,
@@ -304,7 +328,7 @@ export async function obradiMejlBanke(
 
     let konacniStatusOdgovora = statusOdgovora;
     if (uparivanje.ishod === "upareno") {
-      const vezano = await pokusajVezivanjeOdgovora(uparivanje.nalogId, mejlOdgovora.id, new Date());
+      const vezano = await pokusajVezivanjeOdgovora(uparivanje.nalogId, mejlOdgovora.id, new Date(), procitano);
       if (!vezano) {
         // Trka izgubljena (nalog promenjen između uparivanja i upisa, npr. kurs već stigao u
         // međuvremenu) - mejl odgovora SE NE GUBI, samo se ispravlja na treba_pomoc.

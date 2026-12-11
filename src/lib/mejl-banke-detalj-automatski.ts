@@ -88,28 +88,36 @@ export type IstorijaProdajeDevizaStavka = {
 // generičke IstorijaKartica/mejl.istorija (ta se i dalje koristi SAMO kad nema prodaje deviza - dinarski
 // priliv ili "proknjizi") - ovde se RAČUNA pri svakom prikazu iz trenutnog stanja (fxKurs/fxDobijenoRsd),
 // ne iz zamrznutog zapisa, pošto se kurs saznaje NAKNADNO (van ovog koraka, bilo da je slanje bilo ručno
-// ili automatsko). "Devize prodate" koristi kursZabelezenAt (BankEmail.updatedAt - najbliža stvarna
-// oznaka vremena bez nove migracije, videti izveštaj) kad je kurs poznat.
+// ili automatsko). "Kurs upisan" koristi kursZabelezenAt (BankEmail.fxKursZabelezenAt - trenutak
+// POTVRDE, Korak 7c; za redove upisane PRE te kolone pozivalac prosleđuje updatedAt, videti izveštaj).
 //
-// Korak 7b: bankaOdgovorilaAt (opciono, pročitano iz mejl.istorija - vidi
+// Korak 7b/7c: bankaOdgovorilaAt (opciono, pročitano iz mejl.istorija - vidi
 // mejl-banke-odgovor-banke.ts/pronadjiBankaOdgovorilaAt) ubacuje treći, srednji korak "Banka odgovorila"
-// kad je bankin odgovor uparen sa ovim nalogom - kurs i dalje može biti nepoznat (7c), zato "Čekam kurs od
-// banke" ostaje POSLEDNJI korak dok kurs stvarno ne stigne (zadatak: "detalj i dalje pokazuje 'Čeka
-// banku'").
+// kad je bankin odgovor uparen sa ovim nalogom. Dok kurs nije upisan, poslednji korak ima JEDAN od TRI
+// teksta (zadatak tačka 3): "Čekam kurs od banke" (još nema odgovora), "Čekam tvoju potvrdu kursa"
+// (odgovor uparen, AI je pročitao dosledne vrednosti - Mb13), "Čekam tvoj unos kursa" (odgovor uparen, AI
+// NIJE pročitao/nije dosledno - Mb15, procitanoUspesno=false).
 export function istorijaProdajeDeviza(ulaz: {
   sentAt: Date;
   kursPoznat: boolean;
   kursZabelezenAt: Date;
   bankaOdgovorilaAt?: string | null;
+  procitanoUspesno?: boolean;
 }): IstorijaProdajeDevizaStavka[] {
   const stavke: IstorijaProdajeDevizaStavka[] = [{ label: "Poslato banci", at: ulaz.sentAt.toISOString(), popunjeno: true }];
   if (ulaz.bankaOdgovorilaAt) {
     stavke.push({ label: "Banka odgovorila", at: ulaz.bankaOdgovorilaAt, popunjeno: true });
   }
+  const labelaCekanja =
+    ulaz.bankaOdgovorilaAt == null
+      ? "Čekam kurs od banke"
+      : ulaz.procitanoUspesno
+        ? "Čekam tvoju potvrdu kursa"
+        : "Čekam tvoj unos kursa";
   stavke.push(
     ulaz.kursPoznat
-      ? { label: "Devize prodate", at: ulaz.kursZabelezenAt.toISOString(), popunjeno: true }
-      : { label: "Čekam kurs od banke", at: null, popunjeno: false },
+      ? { label: "Kurs upisan", at: ulaz.kursZabelezenAt.toISOString(), popunjeno: true }
+      : { label: labelaCekanja, at: null, popunjeno: false },
   );
   return stavke;
 }

@@ -119,9 +119,22 @@ describe("upariOdgovorBanke", () => {
 describe("dogadjajBankaOdgovorila / pronadjiBankaOdgovorilaAt", () => {
   it("upisuje i pronalazi događaj sa referencom na mejl odgovora", () => {
     const sada = new Date("2026-03-01T10:00:00.000Z");
-    const dogadjaj = dogadjajBankaOdgovorila(sada, "mejl-123");
-    expect(dogadjaj).toEqual({ label: "Banka odgovorila", at: sada.toISOString(), mejlOdgovoraId: "mejl-123" });
+    const dogadjaj = dogadjajBankaOdgovorila(sada, "mejl-123", { kurs: null, dinari: null });
+    expect(dogadjaj).toEqual({
+      label: "Banka odgovorila",
+      at: sada.toISOString(),
+      mejlOdgovoraId: "mejl-123",
+      procitaniKurs: null,
+      procitanoDinari: null,
+    });
     expect(pronadjiBankaOdgovorilaAt([dogadjaj])).toBe(sada.toISOString());
+  });
+
+  it("upisuje pročitane vrednosti kursa/dinara kad su poznate", () => {
+    const sada = new Date("2026-03-01T10:00:00.000Z");
+    const dogadjaj = dogadjajBankaOdgovorila(sada, "mejl-123", { kurs: 117.2, dinari: 28128000 });
+    expect(dogadjaj.procitaniKurs).toBe(117.2);
+    expect(dogadjaj.procitanoDinari).toBe(28128000);
   });
 
   it("vraća null kad događaj ne postoji u istoriji", () => {

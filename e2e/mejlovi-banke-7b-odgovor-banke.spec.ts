@@ -56,7 +56,7 @@ async function posaljiOdgovorBanke(
   return (await odgovor.json()) as MejlBankeOdgovor;
 }
 
-test("tačno jedan kandidat - vezuje se: Istorija naloga pokazuje 'Banka odgovorila', detalj i dalje 'Čeka banku'", async ({
+test("tačno jedan kandidat - vezuje se: Istorija naloga pokazuje 'Banka odgovorila', Mb15 (kurs nepročitan)", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -71,14 +71,16 @@ test("tačno jedan kandidat - vezuje se: Istorija naloga pokazuje 'Banka odgovor
     istorija: { label: string }[];
   };
   expect(nalog.status).toBe("poslato_banci"); // status NALOGA se ne menja
-  expect(nalog.fxKurs).toBeNull(); // 7b NE čita kurs (7c)
+  expect(nalog.fxKurs).toBeNull(); // 7b sam NE upisuje kurs (7c čitanje nije poslalo marker pa je "nepročitano")
   expect(nalog.istorija.some((s) => s.label === "Banka odgovorila")).toBe(true);
 
   await page.goto(`/mejlovi-banke/${nalogId}`);
   const detalj = page.getByTestId("mejl-detalj-desktop");
   await expect(detalj.getByText("Banka odgovorila", { exact: true })).toBeVisible();
-  await expect(detalj.getByText("Čeka banku").first()).toBeVisible();
-  await expect(detalj.getByText("Čekam kurs od banke")).toBeVisible();
+  // Korak 7c: pošto je banka odgovorila ali kurs NIJE pročitan (bez E2E_MB_KURS markera), kartica
+  // "Prodaja deviza" prelazi na Mb15 (čeka RUČNI unos), ne na stari ravni prikaz "Čeka banku".
+  await expect(detalj.getByText("Čeka potvrdu")).toBeVisible();
+  await expect(detalj.getByText("Čekam tvoj unos kursa")).toBeVisible();
 
   // Mejl odgovora SAM je sačuvan i vidljiv (ne gubi se) - status "ignorisano" (postojeći obrazac).
   const mejlOdgovora = e2eDb("get-bank-email", { id: mejlBanke.bankEmailId }) as { status: string; kind: string };

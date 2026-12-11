@@ -48,7 +48,9 @@ export type RezultatParsiranjaIznosa =
 // - zarez ODSUTAN, a SVAKA grupa posle tačke ima tačno 3 cifre (npr. "4.950" ili "1.234.567") -> tačke su
 //   hiljadarske, cela vrednost je ceo broj (bez decimala);
 // - inače (npr. "4950.50", "4950.5") -> JEDNA preostala tačka je i dalje decimalni separator (10b-1).
-function normalizujDecimalniZapis(tekst: string): string {
+// Izvezeno (Korak mejlovi7c) - deli ISTU logiku prepoznavanja srpskog/engleskog decimalnog zapisa sa
+// mejl-banke-potvrda-kursa.ts (parsiranje kursa iz odgovora banke, do 4 decimale umesto 2 ovde).
+export function normalizujDecimalniZapis(tekst: string): string {
   if (tekst.includes(",")) {
     return tekst.replace(/\./g, "").replace(",", ".");
   }

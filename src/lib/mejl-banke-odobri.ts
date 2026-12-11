@@ -101,7 +101,17 @@ export function tekstPotvrde(ulaz: { amount: number | null; currency: string | n
 // mejlOdgovoraId (Korak 7b, opciono) - zabeležen SAMO na stavci "Banka odgovorila" (vidi
 // mejl-banke-odgovor-banke.ts) - referenca (id) na BankEmail odgovora banke, forenzika bez ličnih
 // podataka. Json kolona, zato bez migracije - isti princip kao "uzrok" iznad.
-export type IstorijaStavka = { label: string; at: string; uzrok?: UzrokAutoSlanja; mejlOdgovoraId?: string };
+// procitaniKurs/procitanoDinari (Korak 7c, opciono) - zabeleženi SAMO na istoj stavci "Banka odgovorila",
+// uvek ZAJEDNO (oba broja ili oba null) - vrednosti koje je AI pročitao iz tela odgovora banke (NE
+// fxKurs/fxDobijenoRsd, ti ostaju null dok korisnik ne potvrdi - vidi mejl-banke-potvrda-kursa.ts).
+export type IstorijaStavka = {
+  label: string;
+  at: string;
+  uzrok?: UzrokAutoSlanja;
+  mejlOdgovoraId?: string;
+  procitaniKurs?: number | null;
+  procitanoDinari?: number | null;
+};
 
 // Istorija (zadatak tačka 2) - tačno četiri događaja, tim redosledom, u trenutku slanja. "Mejl banke je
 // stigao" i "Pripremio sam dokumenta" koriste receivedAt (dokumenta su u ovoj aplikaciji "pripremljena"

@@ -1,7 +1,8 @@
 // Mejlovi banke, Korak 7b ("prepoznavanje odgovora banke na nalog za prodaju deviza") - čista logika
 // (bez baze, bez React-a), isti princip kao mejl-banke-auto-slanje.ts - uparivanje je DETERMINISTIČKO
 // (zadatak: "bez AI odluke o uparivanju"), AI (mejl-banke-citanje.ts) samo klasifikuje tip mejla. Kurs i
-// iznos u dinarima se u ovom koraku NE čitaju (to je 7c) - cilj je SAMO vezivanje odgovora za nalog.
+// iznos u dinarima se u ovom koraku NE čitaju (to je 7c, mejl-banke-citanje-kursa.ts) - ovaj fajl samo
+// vezuje odgovor za nalog i prenosi (već pročitane/provereni) iznose u Istoriju.
 // Testirano u mejl-banke-odgovor-banke.test.ts.
 import type { IstorijaStavka } from "./mejl-banke-odobri";
 
@@ -72,14 +73,41 @@ export function upariOdgovorBanke(
 
 // Događaj "Banka odgovorila" upisan u Istoriju NALOGA (zadatak: "sa vremenom i referencom na mejl
 // odgovora") - mejlOdgovoraId je POLJE forenzike BEZ ličnih podataka (samo id reda, ne sadržaj/adresa).
-export function dogadjajBankaOdgovorila(sada: Date, mejlOdgovoraId: string): IstorijaStavka {
-  return { label: "Banka odgovorila", at: sada.toISOString(), mejlOdgovoraId };
+// procitano (Korak 7c) - kurs/dinari koje je AI pročitao iz TELA odgovora (već proverena doslednost, vidi
+// mejl-banke-potvrda-kursa.ts/odrediProcitaneVrednosti) - oba null ako čitanje nije uspelo/nije dosledno.
+export function dogadjajBankaOdgovorila(
+  sada: Date,
+  mejlOdgovoraId: string,
+  procitano: { kurs: number | null; dinari: number | null },
+): IstorijaStavka {
+  return {
+    label: "Banka odgovorila",
+    at: sada.toISOString(),
+    mejlOdgovoraId,
+    procitaniKurs: procitano.kurs,
+    procitanoDinari: procitano.dinari,
+  };
 }
 
 // Za prikaz kartice "Prodaja deviza" (IstorijaProdajeDevizaKartica) - čita stvarno upisan događaj iz
 // Istorije NALOGA (Json), ne iz zamrznutog polja (isti princip kao istorijaProdajeDeviza).
 export function pronadjiBankaOdgovorilaAt(istorija: IstorijaStavka[] | null): string | null {
   return istorija?.find((s) => s.label === "Banka odgovorila")?.at ?? null;
+}
+
+// Pročitane vrednosti (Korak 7c) - čita isti događaj kao iznad, za odrediStanjeProdajeDeviza i za
+// predpopunjavanje polja forme potvrde (Mb13, "korisnik može da ispravi").
+export function pronadjiProcitaneVrednosti(
+  istorija: IstorijaStavka[] | null,
+): { kurs: number | null; dinari: number | null } {
+  const dogadjaj = istorija?.find((s) => s.label === "Banka odgovorila");
+  return { kurs: dogadjaj?.procitaniKurs ?? null, dinari: dogadjaj?.procitanoDinari ?? null };
+}
+
+// Id REPLY mejla (Korak 7c) - za dugme "Pogledaj mejl banke" (ProdajaDevizaKartica), isti događaj kao
+// pronadjiBankaOdgovorilaAt.
+export function pronadjiMejlOdgovoraId(istorija: IstorijaStavka[] | null): string | null {
+  return istorija?.find((s) => s.label === "Banka odgovorila")?.mejlOdgovoraId ?? null;
 }
 
 // "Šta sam uradio" rečenice (zadatak: forenzika "zašto je uparen ili zašto nije", bez ličnih podataka -

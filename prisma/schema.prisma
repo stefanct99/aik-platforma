@@ -764,6 +764,11 @@ model BankEmail {
   fxKurs          Float?
   fxDobijenoRsd   Int?
 
+  // Korak 7c - trenutak kad je KORISNIK potvrdio kurs/dinare (ne kad ih je AI pročitao) - koristi se za
+  // Istoriju "Kurs upisan". Null za redove upisane PRE ove kolone (stariji "poslato_banci"/"poslato_automatski"
+  // sa već upisanim kursom iz ranijeg koda/fixtures) - prikaz tad pada na updatedAt (videti izveštaj).
+  fxKursZabelezenAt DateTime?
+
   attachments BankEmailAttachment[]
 
   createdAt DateTime @default(now())

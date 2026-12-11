@@ -25,7 +25,12 @@ import {
 } from "@/lib/mejl-banke-pomoc";
 import { izracunajPrilozi, nazivFajlaPriloga } from "@/lib/mejl-banke-odobri";
 import { odrediKompozicijuAutomatskogSlanja, odrediKompozicijuProdajeDeviza } from "@/lib/mejl-banke-detalj-automatski";
-import { pronadjiBankaOdgovorilaAt, recenicaUparen } from "@/lib/mejl-banke-odgovor-banke";
+import {
+  pronadjiBankaOdgovorilaAt,
+  pronadjiMejlOdgovoraId,
+  pronadjiProcitaneVrednosti,
+  recenicaUparen,
+} from "@/lib/mejl-banke-odgovor-banke";
 import { StatusPilula } from "./StatusPilula";
 import { DugmeUskoro } from "./DugmeUskoro";
 import { MejlBankeKartica } from "./MejlBankeKartica";
@@ -73,6 +78,10 @@ export function DetaljMejlaDesktop({
   const kompozicijaProdaje =
     prikaz === "poslato_devizni" && mejl.status === "poslato_banci" ? odrediKompozicijuProdajeDeviza(mejl) : null;
   const bankaOdgovorilaAt = pronadjiBankaOdgovorilaAt(mejl.istorija);
+  const procitano = pronadjiProcitaneVrednosti(mejl.istorija);
+  const procitanoUspesno = procitano.kurs != null && procitano.dinari != null;
+  const mejlOdgovoraId = pronadjiMejlOdgovoraId(mejl.istorija);
+  const kursZabelezenAt = mejl.fxKursZabelezenAt ?? mejl.updatedAt;
   const poslatoBanciPrilozi = izracunajPrilozi({
     invoiceNumber: mejl.invoice?.number ?? null,
     fxProdatoAmount: mejl.fxProdatoAmount,
@@ -141,16 +150,18 @@ export function DetaljMejlaDesktop({
             <IstorijaProdajeDevizaKartica
               sentAt={mejl.sentAt}
               kursPoznat={kompozicijaProdaje.kursPoznat}
-              kursZabelezenAt={mejl.updatedAt}
+              kursZabelezenAt={kursZabelezenAt}
               bankaOdgovorilaAt={bankaOdgovorilaAt}
+              procitanoUspesno={procitanoUspesno}
             />
           )}
           {kompozicija && kompozicija.imaFxProdaju && mejl.sentAt && (
             <IstorijaProdajeDevizaKartica
               sentAt={mejl.sentAt}
               kursPoznat={kompozicija.kursPoznat}
-              kursZabelezenAt={mejl.updatedAt}
+              kursZabelezenAt={kursZabelezenAt}
               bankaOdgovorilaAt={bankaOdgovorilaAt}
+              procitanoUspesno={procitanoUspesno}
             />
           )}
         </div>
@@ -180,18 +191,28 @@ export function DetaljMejlaDesktop({
           )}
           {kompozicijaProdaje && mejl.fxProdatoAmount != null && (
             <ProdajaDevizaKartica
+              mejlId={mejl.id}
               prodatoAmount={mejl.fxProdatoAmount}
               prodatoValuta={mejl.currency ?? "EUR"}
               kurs={mejl.fxKurs}
               dobijenoRsd={mejl.fxDobijenoRsd}
+              procitaniKurs={procitano.kurs}
+              procitanoDinari={procitano.dinari}
+              mejlOdgovoraId={mejlOdgovoraId}
+              bankaOdgovorilaAt={bankaOdgovorilaAt}
             />
           )}
           {kompozicija && kompozicija.imaFxProdaju && mejl.fxProdatoAmount != null && (
             <ProdajaDevizaKartica
+              mejlId={mejl.id}
               prodatoAmount={mejl.fxProdatoAmount}
               prodatoValuta={mejl.currency ?? "EUR"}
               kurs={mejl.fxKurs}
               dobijenoRsd={mejl.fxDobijenoRsd}
+              procitaniKurs={procitano.kurs}
+              procitanoDinari={procitano.dinari}
+              mejlOdgovoraId={mejlOdgovoraId}
+              bankaOdgovorilaAt={bankaOdgovorilaAt}
             />
           )}
           {prikaz === "treba_pomoc_priliv" && mejl.amount != null && mejl.currency && (

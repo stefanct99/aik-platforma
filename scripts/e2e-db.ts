@@ -1139,6 +1139,9 @@ async function main() {
           // (zadatak tačka C, nije deo ovog koraka), postojeći pozivaoci ova dva polja samo ignorišu.
           fxKurs: mejl.fxKurs,
           fxDobijenoRsd: mejl.fxDobijenoRsd,
+          // Korak mejlovi7c (e2e/mejlovi-banke-7c-potvrda-kursa.spec.ts) - trenutak KORISNIKOVE potvrde
+          // kursa (null dok kurs nije upisan).
+          fxKursZabelezenAt: mejl.fxKursZabelezenAt ? mejl.fxKursZabelezenAt.toISOString() : null,
           istorija: mejl.istorija,
           sentAt: mejl.sentAt ? mejl.sentAt.toISOString() : null,
           attachments: mejl.attachments,

@@ -140,7 +140,7 @@ test("devizni, fxMode 'proknjizi' (bez prodaje) - kartica 'Poslato banci', BEZ '
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("stanje sa POZNATIM kursom - 'Devize prodate' u Istoriji, stvaran kurs/iznos u 'Prodaja deviza'", async ({
+test("stanje sa POZNATIM kursom - 'Kurs upisan' u Istoriji, stvaran kurs/iznos u 'Prodaja deviza'", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -171,7 +171,7 @@ test("stanje sa POZNATIM kursom - 'Devize prodate' u Istoriji, stvaran kurs/izno
   await expect(desktop.getByText("117,20")).toBeVisible();
   await expect(desktop.getByText("281.280,00 RSD")).toBeVisible();
   await expect(desktop.getByText("Čekam kurs od banke")).toHaveCount(0);
-  await expect(desktop.getByText("Devize prodate")).toBeVisible();
+  await expect(desktop.getByText("Kurs upisan")).toBeVisible();
 });
 
 test("sva tri linka vode gde treba (faktura, podešavanja, #klijent-{id} sa isticanjem)", async ({ page }) => {

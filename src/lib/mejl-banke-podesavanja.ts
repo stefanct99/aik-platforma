@@ -12,6 +12,7 @@ export type GreskePodesavanjaSlanja = {
   autoSendMode?: string;
   fxMode?: string;
   fxSellPercent?: string;
+  sifraOsnova?: string;
 };
 
 // Validacija forme Mb8 (zadatak tačka 2): autoSendMode/fxMode moraju biti tačno jedna od dozvoljenih
@@ -37,6 +38,14 @@ export function validirajPodesavanjaSlanja(ulaz: {
     }
   }
   return greske;
+}
+
+// Šifra osnova (Korak 8f, Mb16/PhMb16) - upisuje se na obaveštenje o prilivu (src/lib/obrasci/), zato mora
+// biti tačno 3 cifre (format koji banka očekuje), ništa drugo - isto pravilo za nov unos i za podrazumevanu
+// vrednost "302" (Business.sifraOsnova).
+export function validirajSifruOsnova(sifraOsnova: string): string | undefined {
+  if (!/^\d{3}$/.test(sifraOsnova)) return "Unesi tačno 3 cifre.";
+  return undefined;
 }
 
 // "Koliko prodajem" ima smisla SAMO uz fxMode="prodaj_deo" (zadatak: "procenat je jedini način delimične

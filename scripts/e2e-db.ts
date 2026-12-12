@@ -944,11 +944,20 @@ async function main() {
       // koje koriste SVI mejlovi-banke testovi (lista/detalj/prijem/odobri/pomoc/vizuelno), od kojih nijedan
       // ne očekuje prozor "Kako da obrađujem mejlove banke?" da iskoči na /mejlovi-banke. Samo
       // e2e/mejlovi-banke-odluka.spec.ts namerno postavlja null preko "set-odluka-doneta" za svoje scenarije.
+      // Korak 8f/8d: ISTO mesto resetuje i šifru osnova (na podrazumevanih "302") i briše red potpisa (ako
+      // postoji) - isti razlog kao autoSendMode/fxMode iznad, da ne "procuri" u sledeći test.
       const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       await prisma.bankEmail.deleteMany({ where: { businessId: biznis.id } });
+      await prisma.businessSignature.deleteMany({ where: { businessId: biznis.id } });
       await prisma.business.update({
         where: { id: biznis.id },
-        data: { autoSendMode: "ask", fxMode: "proknjizi", fxSellPercent: null, autoSendOdlukaDonetaAt: new Date() },
+        data: {
+          autoSendMode: "ask",
+          fxMode: "proknjizi",
+          fxSellPercent: null,
+          autoSendOdlukaDonetaAt: new Date(),
+          sifraOsnova: "302",
+        },
       });
       await prisma.client.updateMany({ where: { businessId: biznis.id }, data: { autoSendMode: "nasledi" } });
       console.log(JSON.stringify({ ok: true }));
@@ -982,8 +991,73 @@ async function main() {
           // dovoljno za e2e/mejlovi-banke-odluka.spec.ts provere ("Ostavi" ne menja ostala polja, ali OVO
           // mora da postane true).
           odlukaDoneta: biznis.autoSendOdlukaDonetaAt !== null,
+          // Korak 8f: dodato polje (postojeći pozivaoci ga ignorišu) - direktna provera da je "Sačuvaj"
+          // upisao šifru osnova.
+          sifraOsnova: biznis.sifraOsnova,
         }),
       );
+      break;
+    }
+    case "get-potpis": {
+      // Korak 8d (e2e/mejlovi-banke-podesavanja.spec.ts) - direktna provera stanja potpisa posle
+      // ukucaj/nacrtaj/promeni/ukloni, bez prolaska kroz autentifikovanu rutu (koja PNG bajtove vraća samo
+      // vlasniku preko kolačića sesije - nedostupno iz ovog skripta). Vraća SAMO postojanje/veličinu, ne
+      // same bajtove (nema potrebe, a izbegava bilo kakvo štampanje binarnih podataka).
+      const a = argumenti as { businessId?: string };
+      const biznis = a.businessId
+        ? await prisma.business.findUniqueOrThrow({ where: { id: a.businessId } })
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const potpis = await prisma.businessSignature.findUnique({ where: { businessId: biznis.id }, select: { png: true } });
+      console.log(JSON.stringify({ postoji: potpis !== null, byteLength: potpis ? potpis.png.length : 0 }));
+      break;
+    }
+    case "set-potpis": {
+      // Korak 8d bezbednost (mejlovi-banke-podesavanja.spec.ts, "Ruta potpisa - privatnost") - direktno
+      // upisuje potpis probnoj firmi preko sacuvajPotpisFirme (ista validacija kao kroz UI), brže od
+      // prolaska kroz modal kad testu treba samo DA POSTOJI potpis.
+      const { sacuvajPotpisFirme } = await import("../src/lib/potpis-db");
+      const { createCanvas } = await import("@napi-rs/canvas");
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const canvas = createCanvas(60, 30);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#1F2A6B";
+      ctx.fillRect(4, 4, 52, 22);
+      const rezultat = await sacuvajPotpisFirme(biznis.ownerId, canvas.toBuffer("image/png"));
+      if (!rezultat.ok) throw new Error(rezultat.greska);
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "create-other-user": {
+      // Drugi korisnik/firma SA POZNATOM lozinkom (za razliku od "create-other-business", čija se lozinka
+      // odmah odbacuje) - treba kad test mora STVARNO da se uloguje kao taj korisnik u novom browser
+      // kontekstu (mejlovi-banke-podesavanja.spec.ts, "Ruta potpisa - privatnost": provera da GET
+      // /api/mejlovi-banke/potpis ne vraća potpis TUĐE firme). Namerno BEZ potpisa - test proverava da
+      // ruta vrati 404 (sopstveni potpis ne postoji), ne potpis probne firme.
+      const { randomBytes } = await import("node:crypto");
+      const { auth } = await import("../src/lib/auth");
+      const { saveOnboardingStep1, saveOnboardingStep2, finishOnboarding } = await import("../src/lib/business");
+      const sufiks = randomBytes(6).toString("hex");
+      const email = `e2e-drugi-korisnik-${sufiks}@aik-test.local`;
+      const password = `E2e-${randomBytes(9).toString("hex")}`;
+      await auth.api.signUpEmail({
+        body: { name: "Drugi Probni Korisnik", email, password },
+        headers: new Headers(),
+        asResponse: false,
+      });
+      const korisnik = await prisma.user.findUniqueOrThrow({ where: { email } });
+      await prisma.user.update({ where: { id: korisnik.id }, data: { emailVerified: true } });
+      await saveOnboardingStep1(korisnik.id, {
+        ownerName: "Drugi Probni",
+        name: "Druga Probna Firma Login (E2E)",
+        pib: `E2E${sufiks}`.slice(0, 9),
+        mb: `E2E${sufiks}`.slice(0, 8),
+        delatnostCode: "62.10",
+        delatnostName: "Računarsko programiranje",
+        regDate: new Date("2024-01-01"),
+      });
+      await saveOnboardingStep2(korisnik.id, { street: "Druga 3", city: "Novi Sad", zip: "21000" });
+      await finishOnboarding(korisnik.id);
+      console.log(JSON.stringify({ userId: korisnik.id, email, password }));
       break;
     }
     case "get-client-autosend": {

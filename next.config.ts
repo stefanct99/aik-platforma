@@ -9,7 +9,11 @@ const nextConfig: NextConfig = {
   // fake worker failed", worker chunk se ne razrešava ispravno). serverExternalPackages isključuje paket iz
   // bundlovanja na serveru (obično require/import u trenutku izvršavanja, nepromenjen) - isti princip kao
   // za druge pakete sa internim dynamic require/worker logikom (npr. sharp, canvas).
-  serverExternalPackages: ["pdfjs-dist"],
+  // Korak 8d: @napi-rs/canvas (generisi-potpis.ts/validacija-png.ts) ima isti problem kao pdfjs-dist iznad
+  // (native .node dodatak) - OVDE postaje stvaran tek kad se generisiPotpisOdImena pozove iz Server Action-a
+  // (actions.ts) koji se uvozi iz klijentske komponente (PotpisModal.tsx stablo): Turbopack tada pokušava
+  // da upakuje ceo lanac uvoza akcije, uključujući native dodatak, što ne radi.
+  serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],
   // Korak 10e-1: upload rešenja Poreske uprave (do 20 MB, src/lib/tax-document-upload-db.ts) ide kroz
   // Server Action (FormData) - Next.js podrazumevano ograničava telo zahteva na 1 MB, pa bi veći fajl
   // pao na OVOJ granici pre nego što stigne do naše sopstvene provere veličine (koja bi inače ispisala

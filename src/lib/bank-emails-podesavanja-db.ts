@@ -10,6 +10,7 @@ import {
   efektivnoAutoSendKlijenta,
   ocisciFxSellPercent,
   validirajPodesavanjaSlanja,
+  validirajSifruOsnova,
   type AutoSendMode,
   type FxMode,
   type KlijentAutoSendMode,
@@ -27,6 +28,12 @@ export type PodesavanjaSlanjaPodaci = {
   autoSendMode: AutoSendMode;
   fxMode: FxMode;
   fxSellPercent: number | null;
+  sifraOsnova: string;
+  // Korak 8d - SAMO da li potpis postoji (Mb16 "Još nije dodat" vs Mb19 pregled). Stvarni PNG bajtovi se
+  // NIKAD ne šalju kroz ovaj ekran - kartica ih čita preko autentifikovane rute (vidi potpis-db.ts).
+  potpisDodat: boolean;
+  // Korak 8d (Mb17 "Ime i prezime") - unapred popunjeno imenom vlasnika firme, zadatak tačka 2a.
+  ownerName: string;
   klijenti: KlijentIzuzetak[];
 };
 
@@ -34,11 +41,14 @@ export async function ucitajPodesavanjaSlanja(userId: string): Promise<Podesavan
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return null;
 
-  const klijenti = await prisma.client.findMany({
-    where: { businessId: biznis.id, archived: false },
-    select: { id: true, name: true, autoSendMode: true },
-    orderBy: { name: "asc" },
-  });
+  const [klijenti, potpis] = await Promise.all([
+    prisma.client.findMany({
+      where: { businessId: biznis.id, archived: false },
+      select: { id: true, name: true, autoSendMode: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.businessSignature.findUnique({ where: { businessId: biznis.id }, select: { id: true } }),
+  ]);
 
   const autoSendMode = (biznis.autoSendMode === "auto" ? "auto" : "ask") as AutoSendMode;
 
@@ -47,6 +57,9 @@ export async function ucitajPodesavanjaSlanja(userId: string): Promise<Podesavan
     autoSendMode,
     fxMode: (["proknjizi", "prodaj_deo", "prodaj_sve"].includes(biznis.fxMode) ? biznis.fxMode : "proknjizi") as FxMode,
     fxSellPercent: biznis.fxSellPercent,
+    sifraOsnova: biznis.sifraOsnova,
+    potpisDodat: potpis !== null,
+    ownerName: biznis.ownerName,
     klijenti: klijenti.map((k) => {
       const kMode = (["nasledi", "ask", "auto"].includes(k.autoSendMode) ? k.autoSendMode : "nasledi") as KlijentAutoSendMode;
       return {
@@ -63,6 +76,7 @@ export type UlazCuvanja = {
   autoSendMode: string;
   fxMode: string;
   fxSellPercent: number | null;
+  sifraOsnova: string;
   // Prekidač uključen upisuje "auto", isključen upisuje "ask" (zadatak - odluka vlasnika) - NIKAD
   // "nasledi" posle čuvanja sa ovog ekrana, čak ni za klijenta koji nije fizički dirnut (prekidač uvek
   // prikazuje i šalje EFEKTIVNO, ne sirovo stanje, videti izveštaj).
@@ -82,6 +96,8 @@ export async function sacuvajPodesavanjaSlanja(userId: string, ulaz: UlazCuvanja
     fxMode: ulaz.fxMode,
     fxSellPercent: ulaz.fxSellPercent,
   });
+  const greskaSifraOsnova = validirajSifruOsnova(ulaz.sifraOsnova);
+  if (greskaSifraOsnova) greske.sifraOsnova = greskaSifraOsnova;
   if (Object.keys(greske).length > 0) return { ok: false, greske };
 
   const fxMode = ulaz.fxMode as FxMode;
@@ -90,7 +106,7 @@ export async function sacuvajPodesavanjaSlanja(userId: string, ulaz: UlazCuvanja
   await prisma.$transaction([
     prisma.business.update({
       where: { id: biznis.id },
-      data: { autoSendMode: ulaz.autoSendMode, fxMode, fxSellPercent },
+      data: { autoSendMode: ulaz.autoSendMode, fxMode, fxSellPercent, sifraOsnova: ulaz.sifraOsnova },
     }),
     // Tenant-safe preko businessId u WHERE (ne samo id) - klijent koji ne pripada ovoj firmi (izmenjen
     // formData) jednostavno ne pogađa nijedan red, bez greške (isti princip kao poveziSaPostojecomFakturom).

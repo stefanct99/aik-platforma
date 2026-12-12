@@ -7,6 +7,7 @@
 // "Sačuvaj" je ODMAH ispod naslova/opisa, PRE svih kartica (potvrđeno u frejmu).
 import { useActionState, useId, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { IkonaStrelicaDesno } from "@/components/ui/icons";
 import type { PodesavanjaSlanjaPodaci } from "@/lib/bank-emails-podesavanja-db";
@@ -16,6 +17,7 @@ import { OpstiIzborPolja } from "./OpstiIzborPolja";
 import { DevizniPrilivPolja } from "./DevizniPrilivPolja";
 import { IzuzeciPoKlijentuKartica } from "./IzuzeciPoKlijentuKartica";
 import { AdresaZaPrijemKartica } from "./AdresaZaPrijemKartica";
+import { ObrasciZaBankuKartica } from "./ObrasciZaBankuKartica";
 import kartice from "../DetaljKartice.module.css";
 import styles from "./PodesavanjaSlanjaTelefon.module.css";
 
@@ -23,16 +25,24 @@ const PODRAZUMEVANI_PROCENAT = 50;
 
 export function PodesavanjaSlanjaTelefon({ podaci }: { podaci: PodesavanjaSlanjaPodaci }) {
   const radioGroupId = useId();
+  const router = useRouter();
   const pocetnoStanje: PodesavanjaSlanjaStanje = { greske: {}, sacuvano: false };
   const [stanje, action, uToku] = useActionState(sacuvajPodesavanjaSlanjaAction, pocetnoStanje);
 
   const [autoSendMode, setAutoSendMode] = useState<AutoSendMode>(podaci.autoSendMode);
   const [fxMode, setFxMode] = useState<FxMode>(podaci.fxMode);
   const [fxSellPercent, setFxSellPercent] = useState<number>(podaci.fxSellPercent ?? PODRAZUMEVANI_PROCENAT);
+  const [sifraOsnova, setSifraOsnova] = useState(podaci.sifraOsnova);
   const [klijenti, setKlijenti] = useState(podaci.klijenti);
+  const [potpisVerzija, setPotpisVerzija] = useState(0);
 
   function naPromenuIzuzetka(clientId: string, ukljuceno: boolean) {
     setKlijenti((prethodno) => prethodno.map((k) => (k.id === clientId ? { ...k, efektivnoUkljuceno: ukljuceno } : k)));
+  }
+
+  function naPromenuPotpisa() {
+    setPotpisVerzija((v) => v + 1);
+    router.refresh();
   }
 
   const izuzeciJson = JSON.stringify(klijenti.map((k) => ({ clientId: k.id, auto: k.efektivnoUkljuceno })));
@@ -73,6 +83,7 @@ export function PodesavanjaSlanjaTelefon({ podaci }: { podaci: PodesavanjaSlanja
         <input type="hidden" name="fxMode" value={fxMode} />
         <input type="hidden" name="fxSellPercent" value={fxMode === "prodaj_deo" ? fxSellPercent : ""} />
         <input type="hidden" name="izuzeci" value={izuzeciJson} />
+        <input type="hidden" name="sifraOsnova" value={sifraOsnova} />
 
         <div className={styles.kartice}>
           <div className={kartice.kartica}>
@@ -102,6 +113,18 @@ export function PodesavanjaSlanjaTelefon({ podaci }: { podaci: PodesavanjaSlanja
 
           <div className={kartice.kartica}>
             <AdresaZaPrijemKartica adresa={podaci.adresa} />
+          </div>
+
+          <div className={kartice.kartica}>
+            <ObrasciZaBankuKartica
+              sifraOsnova={sifraOsnova}
+              onChangeSifraOsnova={setSifraOsnova}
+              greskaSifraOsnova={stanje.greske.sifraOsnova}
+              potpisDodat={podaci.potpisDodat}
+              potpisVerzija={potpisVerzija}
+              podrazumevanoImePotpisa={podaci.ownerName}
+              onPotpisPromenjen={naPromenuPotpisa}
+            />
           </div>
         </div>
       </form>

@@ -6,6 +6,7 @@
 // jedinstven po montiranom primerku). SAMO čuva (tačka 4 zadatka) - forma ne šalje mejlove.
 import { useActionState, useId, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import type { PodesavanjaSlanjaPodaci } from "@/lib/bank-emails-podesavanja-db";
 import type { AutoSendMode, FxMode } from "@/lib/mejl-banke-podesavanja";
@@ -14,6 +15,7 @@ import { OpstiIzborPolja } from "./OpstiIzborPolja";
 import { DevizniPrilivPolja } from "./DevizniPrilivPolja";
 import { IzuzeciPoKlijentuKartica } from "./IzuzeciPoKlijentuKartica";
 import { AdresaZaPrijemKartica } from "./AdresaZaPrijemKartica";
+import { ObrasciZaBankuKartica } from "./ObrasciZaBankuKartica";
 import kartice from "../DetaljKartice.module.css";
 import styles from "./PodesavanjaSlanjaDesktop.module.css";
 
@@ -24,16 +26,27 @@ const PODRAZUMEVANI_PROCENAT = 50;
 
 export function PodesavanjaSlanjaDesktop({ podaci }: { podaci: PodesavanjaSlanjaPodaci }) {
   const radioGroupId = useId();
+  const router = useRouter();
   const pocetnoStanje: PodesavanjaSlanjaStanje = { greske: {}, sacuvano: false };
   const [stanje, action, uToku] = useActionState(sacuvajPodesavanjaSlanjaAction, pocetnoStanje);
 
   const [autoSendMode, setAutoSendMode] = useState<AutoSendMode>(podaci.autoSendMode);
   const [fxMode, setFxMode] = useState<FxMode>(podaci.fxMode);
   const [fxSellPercent, setFxSellPercent] = useState<number>(podaci.fxSellPercent ?? PODRAZUMEVANI_PROCENAT);
+  const [sifraOsnova, setSifraOsnova] = useState(podaci.sifraOsnova);
   const [klijenti, setKlijenti] = useState(podaci.klijenti);
+  // Korak 8d: "verzija" samo za keš-bastovanje <img src="/api/mejlovi-banke/potpis?v=...">  - ruta sama
+  // šalje Cache-Control:no-store, ali bez ovoga bi <img> zadržao STARU sliku u memoriji dok se komponenta
+  // ne razmontira (browser ne zna da je POST/DELETE promenio ono što GET vraća na isti URL).
+  const [potpisVerzija, setPotpisVerzija] = useState(0);
 
   function naPromenuIzuzetka(clientId: string, ukljuceno: boolean) {
     setKlijenti((prethodno) => prethodno.map((k) => (k.id === clientId ? { ...k, efektivnoUkljuceno: ukljuceno } : k)));
+  }
+
+  function naPromenuPotpisa() {
+    setPotpisVerzija((v) => v + 1);
+    router.refresh();
   }
 
   const izuzeciJson = JSON.stringify(klijenti.map((k) => ({ clientId: k.id, auto: k.efektivnoUkljuceno })));
@@ -69,6 +82,7 @@ export function PodesavanjaSlanjaDesktop({ podaci }: { podaci: PodesavanjaSlanja
         <input type="hidden" name="fxMode" value={fxMode} />
         <input type="hidden" name="fxSellPercent" value={fxMode === "prodaj_deo" ? fxSellPercent : ""} />
         <input type="hidden" name="izuzeci" value={izuzeciJson} />
+        <input type="hidden" name="sifraOsnova" value={sifraOsnova} />
 
         <div className={styles.telo}>
           <div className={styles.levo}>
@@ -81,6 +95,18 @@ export function PodesavanjaSlanjaDesktop({ podaci }: { podaci: PodesavanjaSlanja
 
             <div className={`${kartice.kartica} ${styles.kartica}`}>
               <IzuzeciPoKlijentuKartica klijenti={klijenti} onToggle={naPromenuIzuzetka} />
+            </div>
+
+            <div className={`${kartice.kartica} ${styles.kartica}`}>
+              <ObrasciZaBankuKartica
+                sifraOsnova={sifraOsnova}
+                onChangeSifraOsnova={setSifraOsnova}
+                greskaSifraOsnova={stanje.greske.sifraOsnova}
+                potpisDodat={podaci.potpisDodat}
+                potpisVerzija={potpisVerzija}
+                podrazumevanoImePotpisa={podaci.ownerName}
+                onPotpisPromenjen={naPromenuPotpisa}
+              />
             </div>
           </div>
 

@@ -6,6 +6,7 @@ import {
   tekstEfektivnogStanja,
   tekstPregledaOdluke,
   validirajPodesavanjaSlanja,
+  validirajSifruOsnova,
 } from "./mejl-banke-podesavanja";
 
 describe("validirajPodesavanjaSlanja", () => {
@@ -107,5 +108,35 @@ describe("tekstPregledaOdluke", () => {
     const tekstovi = kombinacije.map(([a, f]) => tekstPregledaOdluke(a, f));
     for (const t of tekstovi) expect(t.length).toBeGreaterThan(0);
     expect(new Set(tekstovi).size).toBe(4);
+  });
+});
+
+describe("validirajSifruOsnova", () => {
+  it("prihvata tačno 3 cifre", () => {
+    expect(validirajSifruOsnova("302")).toBeUndefined();
+  });
+
+  it("prihvata podrazumevanu vrednost 302", () => {
+    expect(validirajSifruOsnova("302")).toBeUndefined();
+  });
+
+  it("odbija prazan unos", () => {
+    expect(validirajSifruOsnova("")).toBeDefined();
+  });
+
+  it("odbija manje od 3 cifre", () => {
+    expect(validirajSifruOsnova("30")).toBeDefined();
+  });
+
+  it("odbija više od 3 cifre", () => {
+    expect(validirajSifruOsnova("3021")).toBeDefined();
+  });
+
+  it("odbija slova", () => {
+    expect(validirajSifruOsnova("30a")).toBeDefined();
+  });
+
+  it("odbija razmak unutar unosa", () => {
+    expect(validirajSifruOsnova("3 2")).toBeDefined();
   });
 });

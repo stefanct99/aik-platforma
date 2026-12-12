@@ -33,3 +33,12 @@ Svaki .dc.html sadrzi OBE teme (svetlu i tamnu) jednog ekrana, jednu pored druge
 
 ## Stavke radjene u KORAKU 1
 Mb1, Mb2, Mb3, Mb10, Mb11 (samo prikaz), PhMb1, PhMb2, PhMb3. Sve ostalo ne dirati.
+
+## Obrasci za banku: sifra osnova i potpis (KORAK 8d/8f, frejmovi pre koda)
+- Mb16: Podesavanja slanja sa novom karticom "Obrasci za banku" (Sifra osnova 302 kao polje, Potpis "Jos nije dodat" + dugme "Dodaj potpis"). Kartica je poslednja u levoj koloni, ispod "Izuzeci po klijentu". PhMb16: ista kartica na telefonu, posle "Tvoja adresa za prijem".
+- Mb17: prozor "Dodaj potpis", izbor "Ukucaj ime": polje za ime i prezime, 4 stila rukopisa (2 x 2), izabran prvi, dugmad "Sacuvaj potpis" i "Otkazi". PhMb17: isto na telefonu, stilovi jedan ispod drugog, dugmad pune sirine 48 px.
+- Mb18: isti prozor, izbor "Nacrtaj": belo platno 200 px sa isprekidanom osnovnom linijom, nacrtan potpis, dugmad "Sacuvaj potpis", "Obrisi", "Otkazi". PhMb18: isto na telefonu.
+- Mb19: kartica "Obrasci za banku" sa sacuvanim potpisom (mali pregled na belom papiru, "Promeni", "Ukloni"). PhMb19: isto na telefonu.
+- Potpis se uvek prikazuje tamnoplavom tintom na belom "papiru", i u tamnoj temi, jer tako izlazi na obrascu banke.
+- Stilovi rukopisa su Dancing Script, Caveat, Sacramento i Allura (sve OFL, ucitavaju se sa Google Fonts u frejmu). Konacan izbor 4 stila se potvrdjuje pri izradi koda.
+- Frejmovi su visine 1040 (desktop) i 2200 (telefon), kao ostali. Mb1 do Mb15 i PhMb1 do PhMb15 nisu menjani.

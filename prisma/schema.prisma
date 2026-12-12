@@ -150,6 +150,11 @@ model Business {
   fxMode        String @default("proknjizi") // "proknjizi" | "prodaj_deo" | "prodaj_sve"
   fxSellPercent Int?
 
+  // Mejlovi banke, Korak 8f ("Obrasci za banku", Mb16/PhMb16) - šifra osnova koju korisnik upisuje na
+  // obaveštenje o prilivu banci. Tačno 3 cifre (validacija u mejl-banke-podesavanja.ts), čuva se istim
+  // dugmetom "Sačuvaj" kao ostatak Mb8 ekrana - zato obično polje ovde, ne poseban model/ruta kao potpis.
+  sifraOsnova String @default("302")
+
   // Prvi ulazak u modul (Mb9, Korak 6b) - null dok korisnik nije ni jednom kliknuo "Ostavi odobravanje"
   // ni "Uključi automatsku obradu". Isti obrazac kao onboardingCompletedAt (nullable timestamp = "još
   // nije urađeno"), dodato OVDE (ne u 6b) jer je kolona na istom modelu kao polja iznad - jedna migracija.
@@ -167,6 +172,7 @@ model Business {
   notifications      Notification[]
   calendarEvents     CalendarEvent[]
   bankEmails         BankEmail[]
+  signature          BusinessSignature?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -174,6 +180,23 @@ model Business {
   @@unique([inboundSlug, inboundCode])
   @@index([ownerId])
   @@map("business")
+}
+
+// Mejlovi banke, Korak 8d ("Obrasci za banku", Mb17/Mb18/Mb19) - potpis firme za obaveštenje o prilivu i
+// zahtev za prodaju deviza. POSEBAN model (ne kolona na Business) namerno - PNG je do 500KB, a Business je
+// hot-path red (čita se na skoro svakoj stranici preko getBusinessForUser) koji ne treba da nosi taj
+// teret kad potpis nije ni potreban. Jedan potpis po firmi (businessId @unique) - "Promeni" update-uje isti
+// red, "Ukloni" briše ga. png je UVEK providna pozadina, nikad u javnom folderu ni u gitu (vidi potpis-db.ts).
+model BusinessSignature {
+  id         String   @id @default(cuid())
+  businessId String   @unique
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  png        Bytes
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("business_signature")
 }
 
 // Korak 7, spec 7.13 (Računi): dinarski ili devizni račun firme. "Samo jedan podrazumevani po valuti" je

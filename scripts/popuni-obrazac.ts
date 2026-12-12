@@ -19,14 +19,19 @@ import { maskirajZaglavlje, renderujStranicu } from "../src/lib/obrasci/render-o
 
 const PUTANJA_IZLAZA = path.join(process.cwd(), "test-mejlovi", "izlaz");
 const PUTANJA_SNIMAKA = path.join(process.cwd(), "screenshots", "korak-mejlovi-8c");
+// Popravka 7, tačka 3 - SAMO za ovu razvojnu skriptu (NE za biblioteku): kad vizuelna provera posle popune
+// odbije izlaz, ipak se pravi maskiran PNG pregled (radi lakšeg razvoja/dijagnostike), ali u OVOM posebnom
+// podfolderu i sa ODBIJENO- prefiksom - da se taj pregled nikad ne pomeša sa izlazom spremnim za slanje.
+const PUTANJA_SNIMAKA_ODBIJENO = path.join(process.cwd(), "screenshots", "korak-mejlovi-8c-potpis", "odbijeno");
 
 // Jedna probna (NE prava) slika potpisa - obična crtana linija/tekst preko @napi-rs/canvas, isti alat kao
 // za PNG pregled ispod. Pravi potpis se radi u Koraku 8d.
 function napraviProbnuSlikuPotpisa(): Buffer {
   const canvas = createCanvas(200, 80);
   const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, 200, 80);
+  // Providna pozadina (popravka 5, tačka 3) - NAMERNO bez fillRect: @napi-rs/canvas kreira providan canvas
+  // po podrazumevanju, a potpis sada ume da sleti PREKO natpisa sidra (videti izracunajKandidataPrekoNatpisa),
+  // pa tekst ispod mora da ostane čitljiv.
   ctx.strokeStyle = "#1a3fa0";
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -115,6 +120,20 @@ async function main() {
   }
   for (const napomena of provera.napomene) {
     console.log(`    ${napomena.ozbiljno ? "[OZBILJNO]" : "[napomena]"} ${napomena.poruka}`);
+  }
+
+  if (!provera.ok) {
+    // Popravka 7, tačka 2/3: odluku o prolazu donosi vizuelna provera - kad padne, izlaz se NE nudi (ni PDF
+    // ni "pravi" pregled). Pravi se SAMO maskiran PNG pregled u posebnom razvojnom folderu, jasno obeležen.
+    await fs.mkdir(PUTANJA_SNIMAKA_ODBIJENO, { recursive: true });
+    const putanjaOdbijenog = path.join(PUTANJA_SNIMAKA_ODBIJENO, `ODBIJENO-${ime}.png`);
+    const { png } = await renderujStranicu(izlaz, 0);
+    const konacanPng = bezMaske ? png : await maskirajZaglavlje(png, plan, 0, rezultatMape.mapa, undefined, izlaz);
+    await fs.writeFile(putanjaOdbijenog, konacanPng);
+    console.log(`ODBIJENO - vizuelna provera posle popune nije prošla. Izlaz NIJE za slanje.`);
+    console.log(`Pregled ODBIJENOG izlaza (SAMO za razvoj, NIKAD ne slati): ${putanjaOdbijenog}`);
+    process.exitCode = 1;
+    return;
   }
 
   await fs.mkdir(PUTANJA_IZLAZA, { recursive: true });

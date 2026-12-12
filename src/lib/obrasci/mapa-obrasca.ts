@@ -12,9 +12,17 @@
 // Popravka (ista celina koraka 8c): VRSTU obrasca sada zadaje POZIVALAC (aplikacija je zna iz konteksta -
 // npr. valuta priliva), AI-jeva klasifikacija je samo savetodavna (vrstaPredlogAi) i NIKAD ne blokira.
 import Anthropic, { APIConnectionTimeoutError } from "@anthropic-ai/sdk";
-import type { PlanObrasca } from "./plan-obrasca";
+import type { PlanObrasca, PravougaonikPlana } from "./plan-obrasca";
 import { izracunajOtisakObrasca, type OdnosStavke } from "./plan-obrasca";
-import { detektujCelijeTabele, izracunajSlobodanProstorPoRasteru, renderujSaNumerisanimOkvirima, type CelijaTabele } from "./render-obrasca";
+import {
+  detektujCelijeTabele,
+  izracunajKandidateZaPotpis,
+  izracunajSlobodanProstorPoRasteru,
+  renderujKandidatePotpisa,
+  renderujSaNumerisanimOkvirima,
+  type CelijaTabele,
+  type KandidatPotpisa,
+} from "./render-obrasca";
 
 const PODRAZUMEVANI_MODEL = "claude-sonnet-5-5";
 function modelZaMapuObrasca(): string {
@@ -398,7 +406,32 @@ function laznaMapaObrasca(plan: PlanObrasca): { ok: true; sirovo: SirovaMapa } |
 // razrešava preko susednih tekstualnih stavki iz plana (ta geometrija je davala lažno male pravougaonike
 // kad bi nesrodna stavka samo slučajno upala u istu liniju/kolonu) - umesto toga SKENIRA se stvarni render
 // stranice (izracunajSlobodanProstorPoRasteru u render-obrasca.ts) da se nađe PRAVI slobodan prostor.
-async function razresiCilj(sirovCilj: SirovCiljUloge, bajtovi: Buffer, plan: PlanObrasca, celije: CelijaTabele[]): Promise<CiljUloge | null> {
+// Potpis (popravka 4): mesto za potpis se NIKAD ne pogađa jednim "odnos" pravcem kao ostale uloge (zadatak
+// tačka 1 - ta geometrija je, probano na pravim obrascima, davala pravougaonik koji preklapa tekst ili je
+// na pogrešnoj strani natpisa) - umesto toga se izračuna 3-6 kandidata (render-obrasca.ts) i DRUGI AI poziv
+// (izaberiKandidataPotpisa) bira koji od njih stvarno stoji na liniji/prostoru za potpis. "treba_pomoc" ako
+// nema kandidata ili AI ne izabere nijedan - NIKAD tiho pogađanje prvog kandidata.
+// Popravka 7, tačka 1: odluku o kandidatu donosi KOD, po redosledu preferencije u kome ih vraća
+// izracunajKandidateZaPotpis (preko natpisa, iznad linije, iznad natpisa, ostali) - prvi geometrijski valjan
+// kandidat (kandidati[0]) je izbor. AI poziv (izaberiKandidataPotpisa) ostaje SAMO savetodavan: ne menja
+// odluku ni kad vrati "null" ni kad predloži DRUGI kandidat - do odluke o PROLAZU se i ne dolazi ovde, to
+// radi vizuelna provera POSLE popune (popuni-obrazac.ts, isto strogo pitanje kao do sada). Odbijanje ovde se
+// dešava SAMO kad nema NIJEDNOG geometrijski valjanog kandidata (kandidati.length===0).
+async function razresiPotpis(natpis: PravougaonikPlana & { stranica: number }, bajtovi: Buffer, plan: PlanObrasca): Promise<CiljUloge | null> {
+  const { kandidati } = await izracunajKandidateZaPotpis(bajtovi, plan.stranice, natpis, plan.tekstualneStavke);
+  if (kandidati.length === 0) return null;
+  // Savetodavan AI poziv - ne menja odluku (vidi komentar iznad), zadržan radi budućeg nadzora/izveštaja.
+  void (await izaberiKandidataPotpisa(bajtovi, kandidati));
+  return { tip: "tacka", ...kandidati[0] };
+}
+
+async function razresiCilj(
+  uloga: UlogaObrasca,
+  sirovCilj: SirovCiljUloge,
+  bajtovi: Buffer,
+  plan: PlanObrasca,
+  celije: CelijaTabele[],
+): Promise<CiljUloge | null> {
   if (!sirovCilj) return null;
   if (sirovCilj.tip === "polje") return { tip: "polje", ime: sirovCilj.ime };
   if (sirovCilj.tip === "tacka") return sirovCilj;
@@ -408,6 +441,7 @@ async function razresiCilj(sirovCilj: SirovCiljUloge, bajtovi: Buffer, plan: Pla
   }
   const natpis = plan.tekstualneStavke[sirovCilj.stavka - 1];
   if (!natpis) return null;
+  if (uloga === "potpis") return await razresiPotpis(natpis, bajtovi, plan);
   const rezultat = await izracunajSlobodanProstorPoRasteru(bajtovi, plan.stranice, natpis, sirovCilj.odnos);
   return rezultat ? { tip: "tacka", ...rezultat } : null;
 }
@@ -424,7 +458,7 @@ async function izgradiMapu(
     const sirovaStavka = sirovo.uloge[uloga];
     if (sirovaStavka && jeValjanaSirovaStavkaUloge(sirovaStavka)) {
       uloge[uloga] = {
-        cilj: await razresiCilj(sirovaStavka.cilj, bajtovi, plan, celije),
+        cilj: await razresiCilj(uloga, sirovaStavka.cilj, bajtovi, plan, celije),
         pouzdanost: sirovaStavka.pouzdanost,
         obrazlozenje: sirovaStavka.obrazlozenje,
       };
@@ -522,8 +556,25 @@ export async function mapirajObrazac(
 // ulogu potvrđuje da li je vrednost vizuelno pored ispravnog natpisa/u ispravnom polju. Poziva se UVEK za
 // ravne obrasce, i za svaku mapu gde je bar jedna upisana uloga ispod PRAG_POUZDANOSTI_ZA_VIZUELNU_PROVERU
 // (odlučuje popuni-obrazac.ts, vidi trebaVizuelnaProvera).
-export type StavkaZaVizuelnuProveru = { uloga: UlogaObrasca; vrednost: string };
-export type StavkaVizuelneProvere = { uloga: UlogaObrasca; naMestu: boolean; razlog: string };
+export type StavkaZaVizuelnuProveru = {
+  uloga: UlogaObrasca;
+  vrednost: string;
+  // SAMO za ulogu "potpis" (popravka 9, tačka 1) - da li je izabrani kandidat prošao rasterski geometrijski
+  // filter (izracunajKandidateZaPotpis - slobodan prostor uz sidro, 4pt razmak od tuđeg mastila). Pozivalac
+  // (popuni-obrazac.ts) ovo zna iz cilj.tip==="tacka"; za AcroForm polja nije primenljivo (nema kandidata).
+  geometrijskiPotvrdjen?: boolean;
+};
+export type IshodPozivaProvorePotpisa = { naMestu: boolean; razlog: string } | { ok: false; razlog: string };
+export type StavkaVizuelneProvere = {
+  uloga: UlogaObrasca;
+  naMestu: boolean;
+  razlog: string;
+  // SAMO za ulogu "potpis" - passthrough geometrijskog preduslova (popravka 9, tačka 1).
+  geometrijskiPotvrdjen?: boolean;
+  // SAMO za ulogu "potpis" kad je prvi poziv rekao "ne" (popravka 9, tačka 2) - ishod oba poziva provere,
+  // da bi se videla doslednost. Nedostaje kad je prvi poziv već rekao "da" (nije bio potreban drugi poziv).
+  potpisDoslednost?: { prvi: IshodPozivaProvorePotpisa; drugi: IshodPozivaProvorePotpisa };
+};
 export type RezultatVizuelneProvere =
   | { ok: true; stavke: StavkaVizuelneProvere[] }
   | { ok: false; razlog: string };
@@ -547,10 +598,32 @@ function jeValjanaSirovaVizuelnaStavka(x: unknown): x is { uloga: string; naMest
   return typeof o.uloga === "string" && typeof o.naMestu === "boolean" && typeof o.razlog === "string";
 }
 
-function laznaVizuelnaProvera(stavke: StavkaZaVizuelnuProveru[]): RezultatVizuelneProvere {
+// "pokusaj" (popravka 9, tačka 2/3) - koji je ovo poziv za ulogu "potpis" (1=prvi, 2=ponovljeni), SAMO za
+// marker "POTPIS_NIZ:<ishod1>;<ishod2>" koji simulira dosledan/nedosledan ishod dva uzastopna poziva.
+function laznaVizuelnaProvera(stavke: StavkaZaVizuelnuProveru[], pokusaj: 1 | 2 = 1): RezultatVizuelneProvere {
   const marker = process.env.FAKE_VIZUELNA_PROVERA_POPUNE ?? "";
   if (marker === "GRESKA") return { ok: false, razlog: "Vizuelna provera nije uspela (greška servisa)." };
   if (marker === "NEVALJAN") return { ok: false, razlog: "Vizuelna provera nije uspela." };
+
+  if (marker.startsWith("POTPIS_NIZ:")) {
+    const niz = marker.slice("POTPIS_NIZ:".length).split(";").map((s) => s.trim().toLowerCase());
+    const ishod = niz[pokusaj - 1] ?? niz[niz.length - 1] ?? "da";
+    if (ishod === "greska") return { ok: false, razlog: "Vizuelna provera nije uspela (greška servisa)." };
+    const naMestuPotpis = ishod === "da";
+    return {
+      ok: true,
+      stavke: stavke.map((s) =>
+        s.uloga === "potpis"
+          ? {
+              uloga: s.uloga,
+              naMestu: naMestuPotpis,
+              geometrijskiPotvrdjen: s.geometrijskiPotvrdjen,
+              razlog: naMestuPotpis ? "FAKE test - potpis ne preklapa tuđi tekst." : "FAKE test - potpis preklapa tuđi tekst.",
+            }
+          : { uloga: s.uloga, naMestu: true, razlog: "FAKE test - vrednost je na mestu." },
+      ),
+    };
+  }
 
   const padajuceUloge = new Set(
     marker.startsWith("PADA:") ? marker.slice("PADA:".length).split(",").map((s) => s.trim()) : [],
@@ -561,6 +634,7 @@ function laznaVizuelnaProvera(stavke: StavkaZaVizuelnuProveru[]): RezultatVizuel
       uloga: s.uloga,
       naMestu: !padajuceUloge.has(s.uloga),
       razlog: padajuceUloge.has(s.uloga) ? "FAKE test - vrednost nije na mestu." : "FAKE test - vrednost je na mestu.",
+      ...(s.uloga === "potpis" ? { geometrijskiPotvrdjen: s.geometrijskiPotvrdjen } : {}),
     })),
   };
 }
@@ -577,7 +651,7 @@ async function pozovAiZaVizuelnuProveru(
   const spisak = stavke.map((s) => `  ${s.uloga}: ${s.vrednost}`).join("\n");
   sadrzaj.push({
     type: "text",
-    text: `Dobio si sliku(e) POPUNJENOG obrasca banke i spisak uloga sa vrednostima koje su upisane:\n${spisak}\n\nZa SVAKU ulogu iz spiska, pogledaj da li je ta vrednost na slici vizuelno POKRAJ ispravnog natpisa (ili u ispravnom polju) - npr. uloga "iznos" treba da bude pored natpisa "Iznos:", ne pored nekog drugog natpisa i ne preklopljena sa postojećim tekstom. AKO je vrednost upisana u ćeliju tabele (ograničenu linijama), postavi POOŠTRENO pitanje: da li je ta ćelija TAČNO ISPOD odgovarajućeg zaglavlja kolone (ne ispod SUSEDNE kolone, i ne u samom redu zaglavlja)? AKO je uloga "neto_iznos", posebno provери da NIJE upisana u kolonu "Iznos bruto potraživanja (+)" ni "Iznos smanjenja naplate (-)" - te dve kolone treba da OSTANU PRAZNE; neto_iznos ide uz natpis "Neto iznos u valuti naplate" (ili ekvivalentan natpis), obično u širem polju ISPOD/VAN stavke-tabele. AKO je uloga "potpis", pitanje je: da li je slika potpisa U PROSTORU ZA POTPIS KORISNIKA PRILIVA (uz natpis "Korisnik priliva" ili ekvivalent), BEZ preklapanja sa tekstom? Odgovori za svaku ulogu da/ne (naMestu) i kratko objašnjenje BEZ LIČNIH PODATAKA (nikad ne navodi samu vrednost, samo strukturno - npr. "da, pored natpisa Iznos", "da, u ćeliji ispod zaglavlja Šifra osnova", "ne, ćelija je ispod pogrešne kolone", ili "ne, upisano u kolonu bruto umesto uz natpis neto iznos").\n\nVrati TAČNO jedno JSON polje "json" (kao tekst) u obliku opisanom u šemi.`,
+    text: `Dobio si sliku(e) POPUNJENOG obrasca banke i spisak uloga sa vrednostima koje su upisane:\n${spisak}\n\nZa SVAKU ulogu iz spiska, pogledaj da li je ta vrednost na slici vizuelno POKRAJ ispravnog natpisa (ili u ispravnom polju) - npr. uloga "iznos" treba da bude pored natpisa "Iznos:", ne pored nekog drugog natpisa i ne preklopljena sa postojećim tekstom. AKO je vrednost upisana u ćeliju tabele (ograničenu linijama), postavi POOŠTRENO pitanje: da li je ta ćelija TAČNO ISPOD odgovarajućeg zaglavlja kolone (ne ispod SUSEDNE kolone, i ne u samom redu zaglavlja)? AKO je uloga "neto_iznos", posebno provери da NIJE upisana u kolonu "Iznos bruto potraživanja (+)" ni "Iznos smanjenja naplate (-)" - te dve kolone treba da OSTANU PRAZNE; neto_iznos ide uz natpis "Neto iznos u valuti naplate" (ili ekvivalentan natpis), obično u širem polju ISPOD/VAN stavke-tabele. AKO je uloga "potpis", pitanje je (popravka 9 - BLAŽI kriterijum): da li slika potpisa VIDLJIVO PREKLAPA neki tekst obrasca (osim samog natpisa za potpis korisnika priliva ili ekvivalentnog natpisa) ILI je upisana u polje/ćeliju koja je namenjena DRUGIM podacima? Ako NE preklapa tuđi tekst i NIJE u tuđem polju, potpis je PRIHVATLJIV, čak i ako ne leži TAČNO na liniji za potpis - NE zahtevaj da bude baš na liniji, NE odbijaj samo zato što "nije na liniji". Preklapanje SA SAMIM natpisom za potpis korisnika priliva je DOZVOLJENO (potpis često stoji baš preko tog natpisa, kao kod ručno potpisanog obrasca) - preklapanje sa BILO KOJIM DRUGIM tekstom, ili upis u tuđe polje/ćeliju, NIJE dozvoljeno. Odgovori za svaku ulogu da/ne (naMestu) i kratko objašnjenje BEZ LIČNIH PODATAKA (nikad ne navodi samu vrednost, samo strukturno - npr. "da, pored natpisa Iznos", "da, u ćeliji ispod zaglavlja Šifra osnova", "ne, ćelija je ispod pogrešne kolone", "da, potpis ne preklapa tuđi tekst", ili "ne, potpis preklapa natpis/tekst o X").\n\nVrati TAČNO jedno JSON polje "json" (kao tekst) u obliku opisanom u šemi.`,
   });
 
   let poruka: Anthropic.Message;
@@ -586,6 +660,10 @@ async function pozovAiZaVizuelnuProveru(
       {
         model: modelZaVizuelnuProveru(),
         max_tokens: 2048,
+        // Popravka 9, tačka 2 traži temperaturu 0 (najniža dozvoljena) za doslednost - OVA verzija
+        // @anthropic-ai/sdk (1.14.0) više NEMA "temperature" u MessageCreateParamsBase (potpuno uklonjeno iz
+        // tipova, ne samo deprecirano - vidi CHANGELOG.md), pa ovaj parametar ovde nije dostupan. Doslednost
+        // se zato postiže ISKLJUČIVO kroz ponovljeni poziv ispod (vidi vizuelnaProveraPopune).
         messages: [{ role: "user", content: sadrzaj }],
         output_config: { format: { type: "json_schema", schema: SEMA_VIZUELNE_PROVERE } },
       },
@@ -632,16 +710,174 @@ async function pozovAiZaVizuelnuProveru(
     ok: true,
     stavke: (siroveStavke as Array<{ uloga: string; naMestu: boolean; razlog: string }>)
       .filter((s): s is { uloga: UlogaObrasca; naMestu: boolean; razlog: string } => ULOGE_OBRASCA.includes(s.uloga as UlogaObrasca))
-      .map((s) => ({ uloga: s.uloga, naMestu: s.naMestu, razlog: s.razlog })),
+      .map((s) => ({
+        uloga: s.uloga,
+        naMestu: s.naMestu,
+        razlog: s.razlog,
+        // Passthrough geometrijskog preduslova (popravka 9, tačka 1) - AI ga ne određuje, samo ga prenosimo.
+        ...(s.uloga === "potpis" ? { geometrijskiPotvrdjen: stavke.find((x) => x.uloga === "potpis")?.geometrijskiPotvrdjen } : {}),
+      })),
   };
 }
 
+function jedanPozivVizuelneProvere(
+  slike: Array<{ stranica: number; png: Buffer }>,
+  stavke: StavkaZaVizuelnuProveru[],
+  pokusaj: 1 | 2,
+): Promise<RezultatVizuelneProvere> {
+  return process.env.FAKE_VIZUELNA_PROVERA_POPUNE
+    ? Promise.resolve(laznaVizuelnaProvera(stavke, pokusaj))
+    : pozovAiZaVizuelnuProveru(slike, stavke);
+}
+
+// Popravka 9, tačka 2 - doslednost: ako PRVI poziv kaže da potpis preklapa tuđi tekst/polje, ponovi proveru
+// JEDNOM nezavisno (ISTI poziv, ista slika) - potpis konačno pada SAMO ako oba poziva padnu (kažu "ne").
+// Ishod oba poziva se upisuje u rezultat (potpisDoslednost), radi uvida u doslednost AI-ja. Ostale uloge
+// NEMAJU ponovljeni poziv - njihov ishod je uvek ISKLJUČIVO iz prvog poziva (zadržavaju strožu proveru).
 export async function vizuelnaProveraPopune(
   slike: Array<{ stranica: number; png: Buffer }>,
   stavke: StavkaZaVizuelnuProveru[],
 ): Promise<RezultatVizuelneProvere> {
   if (stavke.length === 0) return { ok: true, stavke: [] };
-  return process.env.FAKE_VIZUELNA_PROVERA_POPUNE
-    ? laznaVizuelnaProvera(stavke)
-    : await pozovAiZaVizuelnuProveru(slike, stavke);
+
+  const prvi = await jedanPozivVizuelneProvere(slike, stavke, 1);
+  if (!prvi.ok) return prvi;
+
+  const prviPotpis = prvi.stavke.find((s) => s.uloga === "potpis");
+  if (!prviPotpis || prviPotpis.naMestu) return prvi;
+
+  const drugi = await jedanPozivVizuelneProvere(slike, stavke, 2);
+  const drugiPotpis = drugi.ok ? drugi.stavke.find((s) => s.uloga === "potpis") : undefined;
+
+  // "Pada samo ako oba poziva padnu" - drugi poziv koji tehnički ne uspe (ok:false) ili ne sadrži potpis NE
+  // potvrđuje prolaz: prvi "ne" ostaje na snazi, ali se i ta okolnost evidentira.
+  const finalnoNaMestu = drugiPotpis?.naMestu === true;
+  const ishodPrvog: IshodPozivaProvorePotpisa = { naMestu: prviPotpis.naMestu, razlog: prviPotpis.razlog };
+  const ishodDrugog: IshodPozivaProvorePotpisa = drugi.ok
+    ? drugiPotpis
+      ? { naMestu: drugiPotpis.naMestu, razlog: drugiPotpis.razlog }
+      : { ok: false, razlog: "Drugi poziv nije vratio stavku za ulogu potpis." }
+    : { ok: false, razlog: drugi.razlog };
+
+  return {
+    ok: true,
+    stavke: prvi.stavke.map((s) =>
+      s.uloga === "potpis"
+        ? {
+            ...s,
+            naMestu: finalnoNaMestu,
+            razlog: finalnoNaMestu ? (drugiPotpis?.razlog ?? s.razlog) : s.razlog,
+            potpisDoslednost: { prvi: ishodPrvog, drugi: ishodDrugog },
+          }
+        : s,
+    ),
+  };
+}
+
+// --- Izbor kandidata za potpis (popravka 4) --------------------------------------------------------------
+// TREĆI, zaseban AI poziv (odvojen i od mapiranja uloga i od vizuelne provere posle popune) - gleda SAMO
+// sliku sa zelenim numerisanim ("S<broj>") kandidat-okvirima oko sidra za potpis (render-obrasca.ts:
+// izracunajKandidateZaPotpis) i bira koji od njih stvarno stoji na liniji/prostoru za potpis korisnika
+// priliva, bez preklapanja teksta. Isti princip kao "celija"/"stavka_odnos" za ostale uloge - AI NIKAD ne
+// vraća sirove koordinate, samo broj okvira sa slike.
+export type RezultatIzboraPotpisa = { ok: true; indeks: number | null } | { ok: false; razlog: string };
+
+const SEMA_IZBORA_POTPISA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["json"],
+  properties: {
+    json: {
+      type: "string",
+      description:
+        'JSON (kao TEKST) tačno ovog oblika: {"kandidat": <broj zelenog okvira "S<broj>" sa slike> ili null} - null AKO NIJEDAN zeleni okvir ne stoji na liniji/prostoru za potpis korisnika priliva bez preklapanja sa tekstom.',
+    },
+  },
+};
+
+// FAKE marker (isti princip kao FAKE_VIZUELNA_PROVERA_POPUNE) - za testove bez pravog AI poziva.
+//   FAKE_IZBOR_POTPISA=GRESKA   -> simulira pad poziva
+//   FAKE_IZBOR_POTPISA=NIJEDAN  -> AI ne bira nijedan kandidat (treba_pomoc)
+//   FAKE_IZBOR_POTPISA=<broj>   -> bira kandidat <broj> (1-based, kao "S<broj>" sa slike)
+function laznaIzborPotpisa(brojKandidata: number): RezultatIzboraPotpisa {
+  const marker = process.env.FAKE_IZBOR_POTPISA ?? "";
+  if (marker === "GRESKA") return { ok: false, razlog: "Izbor mesta za potpis nije uspeo (greška servisa)." };
+  if (marker === "NIJEDAN") return { ok: true, indeks: null };
+  const broj = Number(marker);
+  if (Number.isInteger(broj) && broj >= 1 && broj <= brojKandidata) return { ok: true, indeks: broj - 1 };
+  return { ok: true, indeks: brojKandidata > 0 ? 0 : null };
+}
+
+async function pozovAiZaIzborPotpisa(
+  slike: Array<{ stranica: number; png: Buffer }>,
+  brojKandidata: number,
+): Promise<RezultatIzboraPotpisa> {
+  const sadrzaj: Array<Anthropic.ContentBlockParam> = [];
+  for (const { stranica, png } of slike) {
+    sadrzaj.push({ type: "text", text: `Slika stranice ${stranica} sa ZELENIM numerisanim ("S<broj>") kandidat-okvirima za potpis:` });
+    sadrzaj.push({ type: "image", source: { type: "base64", media_type: "image/png", data: png.toString("base64") } });
+  }
+  sadrzaj.push({
+    type: "text",
+    text:
+      `Na slici su zeleni pravougaonici označeni "S1", "S2", ... - to su KANDIDATI za mesto gde treba da sleti potpis (slika potpisa/pečata) osobe koja popunjava obrazac banke kao korisnik priliva. Izaberi TAČNO JEDAN kandidat koji: (a) stoji NA liniji za potpis, PREKO natpisa koji označava mesto za potpis korisnika priliva (npr. "Korisnik priliva", "Pečat i potpis odgovornog lica"), ili NEPOSREDNO IZNAD njega, (b) preklapanje SA TIM SAMIM natpisom (natpisom uz koji je kandidat vezan) je DOZVOLJENO, ali NE preklapa NIJEDAN DRUGI tekst na obrascu, (c) NIJE mesto za potpis/pečat BANKE ili neke druge strane (ako obrazac ima više mesta za potpis, izaberi ono uz natpis koji se odnosi na korisnika priliva/podnosioca zahteva). Ako NIJEDAN kandidat ne zadovoljava ove uslove, vrati null - NIKAD ne izmišljaj/ne pogađaj broj kandidata koji ne postoji na slici.\n\nVrati TAČNO jedno JSON polje "json" (kao tekst) u obliku opisanom u šemi.`,
+  });
+
+  let poruka: Anthropic.Message;
+  try {
+    poruka = await noviKlijent().messages.create(
+      {
+        model: modelZaVizuelnuProveru(),
+        max_tokens: 1024,
+        messages: [{ role: "user", content: sadrzaj }],
+        output_config: { format: { type: "json_schema", schema: SEMA_IZBORA_POTPISA } },
+      },
+      { timeout: ROK_VIZUELNE_PROVERE_MS },
+    );
+  } catch (greska) {
+    if (greska instanceof APIConnectionTimeoutError) {
+      return { ok: false, razlog: "Izbor mesta za potpis je trajao previše dugo." };
+    }
+    return { ok: false, razlog: "Izbor mesta za potpis nije uspeo (greška servisa)." };
+  }
+
+  if (poruka.stop_reason === "refusal") {
+    return { ok: false, razlog: "Izbor mesta za potpis nije uspeo." };
+  }
+
+  const tekstBlok = poruka.content.find((b): b is Anthropic.TextBlock => b.type === "text");
+  if (!tekstBlok) return { ok: false, razlog: "Izbor mesta za potpis nije uspeo." };
+
+  let omot: unknown;
+  try {
+    omot = JSON.parse(tekstBlok.text);
+  } catch {
+    return { ok: false, razlog: "Izbor mesta za potpis nije uspeo." };
+  }
+  if (typeof omot !== "object" || omot === null || typeof (omot as Record<string, unknown>).json !== "string") {
+    return { ok: false, razlog: "Izbor mesta za potpis nije uspeo." };
+  }
+
+  let sirovo: unknown;
+  try {
+    sirovo = JSON.parse((omot as Record<string, unknown>).json as string);
+  } catch {
+    return { ok: false, razlog: "Izbor mesta za potpis nije uspeo." };
+  }
+  if (typeof sirovo !== "object" || sirovo === null || !("kandidat" in sirovo)) {
+    return { ok: false, razlog: "Izbor mesta za potpis nije uspeo." };
+  }
+  const kandidat = (sirovo as { kandidat: unknown }).kandidat;
+  if (kandidat === null) return { ok: true, indeks: null };
+  if (typeof kandidat !== "number" || !Number.isInteger(kandidat) || kandidat < 1 || kandidat > brojKandidata) {
+    return { ok: true, indeks: null }; // AI je izmislio broj van opsega - tretira se kao "nijedan", ne baca grešku
+  }
+  return { ok: true, indeks: kandidat - 1 };
+}
+
+export async function izaberiKandidataPotpisa(bajtovi: Buffer, kandidati: KandidatPotpisa[]): Promise<RezultatIzboraPotpisa> {
+  if (kandidati.length === 0) return { ok: true, indeks: null };
+  return process.env.FAKE_IZBOR_POTPISA
+    ? laznaIzborPotpisa(kandidati.length)
+    : await pozovAiZaIzborPotpisa(await renderujKandidatePotpisa(bajtovi, kandidati), kandidati.length);
 }

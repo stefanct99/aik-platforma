@@ -57,9 +57,11 @@ function praznoSkladiste(): SkladisteMapaObrasca & { memorija: Map<string, MapaO
 
 beforeEach(() => {
   delete process.env.FAKE_MAPA_OBRASCA;
+  delete process.env.FAKE_IZBOR_POTPISA;
 });
 afterEach(() => {
   delete process.env.FAKE_MAPA_OBRASCA;
+  delete process.env.FAKE_IZBOR_POTPISA;
 });
 
 describe("mapirajObrazac - FAKE_MAPA_OBRASCA", () => {
@@ -363,6 +365,146 @@ describe("mapirajObrazac - FAKE_MAPA_OBRASCA", () => {
     if (!rezultat.ok) return;
     expect(rezultat.mapa.uloge.potpis?.pouzdanost).toBe(0.3); // pouzdanost ostaje vidljiva u izveštaju
     expect(rezultat.mapa.uloge.potpis?.cilj).not.toBeNull();
+  });
+});
+
+// Sintetički PDF SA natpisom za potpis u SLOBODNOM delu stranice (popravka 4) - prvih N markera je tesno
+// pakovano (položaj im nije važan, TACKA markeri daju koordinate direktno), natpis "Korisnik priliva" se
+// crta ODVOJENO u prostranom delu strane da bi kandidati za potpis imali stvarnog smisla (iznad/ispod/desno
+// slobodni, levo blizu ivice strane - namerno odbačen).
+async function sintetickiPdfZaPotpis(markeriKompaktni: string[], natpis: { tekst: string; x: number; y: number; size?: number }): Promise<Buffer> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([500, 400]);
+  let y = 390;
+  for (const marker of markeriKompaktni) {
+    page.drawText(marker, { x: 10, y, size: 6 });
+    y -= 10;
+  }
+  page.drawText(natpis.tekst, { x: natpis.x, y: natpis.y, size: natpis.size ?? 10 });
+  return Buffer.from(await doc.save());
+}
+
+describe("mapirajObrazac - potpis preko kandidata (popravka 4)", () => {
+  it("ODNOS marker za potpis - kandidati se generišu, FAKE_IZBOR_POTPISA bira konkretan kandidat, cilj postaje 'tacka' na njegovom mestu", async () => {
+    process.env.FAKE_MAPA_OBRASCA = "1";
+    process.env.FAKE_IZBOR_POTPISA = "1"; // bira PRVI generisani kandidat ("preko natpisa" - popravka 5, pošto nema linije)
+    const bajtovi = await sintetickiPdfZaPotpis(
+      [
+        "OBRASCI_TEST_VRSTA:obavestenje_dinarsko",
+        "OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:300:350:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:broj_fakture:TACKA:0:300:330:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:godina_fakture:TACKA:0:300:310:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:300:290:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:partija_knjizenja:TACKA:0:300:270:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:potpis:ODNOS:8:desno_od:0.8", // stavka 8 = "Korisnik priliva" ispod
+      ],
+      { tekst: "Korisnik priliva", x: 20, y: 150 },
+    );
+    const plan = await izvuciPlanObrasca(bajtovi);
+    expect(plan.imaPolja).toBe(false);
+
+    const rezultat = await mapirajObrazac(bajtovi, plan, "obavestenje_dinarsko", { ociKonSlikaPotpisa: true });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const cilj = rezultat.mapa.uloge.potpis?.cilj;
+    expect(cilj?.tip).toBe("tacka");
+    if (cilj?.tip !== "tacka") return;
+    expect(cilj.stranica).toBe(0);
+    expect(cilj.sirina).toBeGreaterThanOrEqual(120);
+    expect(cilj.visina).toBeGreaterThanOrEqual(36);
+    // Izabran kandidat je "preko natpisa" (S1 u ovom rasporedu, popravka 5 - dodat PRE "iznad natpisa") -
+    // leži UZ/PREKO natpisa (natpis ima y oko 150), ne daleko od njega.
+    expect(cilj.y).toBeGreaterThanOrEqual(145);
+    expect(cilj.y).toBeLessThanOrEqual(215);
+  });
+
+  it("ODNOS marker za potpis, FAKE_IZBOR_POTPISA=NIJEDAN (popravka 7) - AI savetodavan odgovor 'nijedan' NE prekida mapiranje, bira se kandidat[0] po preferenciji", async () => {
+    process.env.FAKE_MAPA_OBRASCA = "1";
+    process.env.FAKE_IZBOR_POTPISA = "NIJEDAN";
+    const bajtovi = await sintetickiPdfZaPotpis(
+      [
+        "OBRASCI_TEST_VRSTA:obavestenje_dinarsko",
+        "OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:300:350:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:broj_fakture:TACKA:0:300:330:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:godina_fakture:TACKA:0:300:310:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:300:290:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:partija_knjizenja:TACKA:0:300:270:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:potpis:ODNOS:8:desno_od:0.8",
+      ],
+      { tekst: "Korisnik priliva", x: 20, y: 150 },
+    );
+    const plan = await izvuciPlanObrasca(bajtovi);
+
+    const rezultat = await mapirajObrazac(bajtovi, plan, "obavestenje_dinarsko", { ociKonSlikaPotpisa: true });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const cilj = rezultat.mapa.uloge.potpis?.cilj;
+    expect(cilj?.tip).toBe("tacka");
+    if (cilj?.tip !== "tacka") return;
+    // Isti kandidat[0] kao u testu iznad (FAKE_IZBOR_POTPISA="1") - AI "nijedan" ne menja odluku.
+    expect(cilj.y).toBeGreaterThanOrEqual(145);
+    expect(cilj.y).toBeLessThanOrEqual(215);
+  });
+
+  it("ODNOS marker za potpis, FAKE_IZBOR_POTPISA bira DRUGI kandidat (popravka 7) - savetodavan predlog NE menja odluku, i dalje kandidat[0]", async () => {
+    process.env.FAKE_MAPA_OBRASCA = "1";
+    process.env.FAKE_IZBOR_POTPISA = "2"; // AI predlaže DRUGI generisani kandidat (po preferenciji) - ignoriše se
+    const bajtovi = await sintetickiPdfZaPotpis(
+      [
+        "OBRASCI_TEST_VRSTA:obavestenje_dinarsko",
+        "OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:300:350:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:broj_fakture:TACKA:0:300:330:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:godina_fakture:TACKA:0:300:310:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:300:290:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:partija_knjizenja:TACKA:0:300:270:60:12:0.9",
+        "OBRASCI_TEST_ULOGA:potpis:ODNOS:8:desno_od:0.8",
+      ],
+      { tekst: "Korisnik priliva", x: 20, y: 150 },
+    );
+    const plan = await izvuciPlanObrasca(bajtovi);
+
+    const rezultat = await mapirajObrazac(bajtovi, plan, "obavestenje_dinarsko", { ociKonSlikaPotpisa: true });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const cilj = rezultat.mapa.uloge.potpis?.cilj;
+    expect(cilj?.tip).toBe("tacka");
+    if (cilj?.tip !== "tacka") return;
+    // Isti kandidat[0] kao u gornjim testovima, NE kandidat[1] koji je AI "predložio".
+    expect(cilj.y).toBeGreaterThanOrEqual(145);
+    expect(cilj.y).toBeLessThanOrEqual(215);
+  });
+
+  it("ODNOS marker za potpis, natpis TESNO okružen (nema kandidata ni u jednom pravcu) - cilj null, treba_pomoc", async () => {
+    process.env.FAKE_MAPA_OBRASCA = "1";
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 200]);
+    let y = 190;
+    for (const marker of [
+      "OBRASCI_TEST_VRSTA:obavestenje_dinarsko",
+      "OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:200:150:60:12:0.9",
+      "OBRASCI_TEST_ULOGA:broj_fakture:TACKA:0:200:130:60:12:0.9",
+      "OBRASCI_TEST_ULOGA:godina_fakture:TACKA:0:200:110:60:12:0.9",
+      "OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:200:90:60:12:0.9",
+      "OBRASCI_TEST_ULOGA:partija_knjizenja:TACKA:0:200:70:60:12:0.9",
+      "OBRASCI_TEST_ULOGA:potpis:ODNOS:8:desno_od:0.8",
+    ]) {
+      page.drawText(marker, { x: 5, y, size: 6 });
+      y -= 9;
+    }
+    // Natpis tesno okružen linijama/tekstom sa sve 4 strane (< 120x36 slobodnog prostora u svakom pravcu).
+    page.drawText("Korisnik priliva", { x: 100, y: 95, size: 10 });
+    page.drawLine({ start: { x: 0, y: 115 }, end: { x: 300, y: 115 }, thickness: 1 });
+    page.drawLine({ start: { x: 0, y: 85 }, end: { x: 300, y: 85 }, thickness: 1 });
+    page.drawText("X", { x: 5, y: 95, size: 10 });
+    page.drawText("Y", { x: 230, y: 95, size: 10 });
+    const bajtovi = Buffer.from(await doc.save());
+    const plan = await izvuciPlanObrasca(bajtovi);
+
+    const rezultat = await mapirajObrazac(bajtovi, plan, "obavestenje_dinarsko", { ociKonSlikaPotpisa: true });
+    expect(rezultat.ok).toBe(false);
+    if (rezultat.ok) return;
+    expect(rezultat.status).toBe("treba_pomoc");
+    expect(rezultat.razlog).toContain("potpis");
   });
 });
 

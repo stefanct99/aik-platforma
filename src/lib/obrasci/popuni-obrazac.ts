@@ -141,28 +141,38 @@ async function upisiPotpis(
   stranica.drawImage(slika, { x, y, width: sirina, height: visina });
 }
 
+// Visina do koje se slika potpisa uklapa (popravka 4, tačka 3) - kandidat-pravougaonici su sada OBIČNO
+// veći od same potpisane linije (min 120x36pt, levo/desno kandidati mogu biti i mnogo širi/viši), pa bi
+// puno uklapanje "visina=pravougaonik.visina" razvuklo potpis preko celog kandidata umesto da stoji uz
+// liniju/natpis u normalnoj veličini.
+const MAX_VISINA_POTPISA = 48;
+// Popravka 8, tačka 1 - dodatna, konzervativnija granica kad je sam kandidat (pojas) UŽI od MAX_VISINA_POTPISA:
+// slika se NE razvlači do pune visine pojasa (čak i ako bi stala) - ostaje na 36pt, da potpis vizuelno ne
+// "dodiruje" rub pojasa odmah uz tuđe mastilo. Kad je pojas >= 48pt, slika sme do pune 48pt granice.
+const MAX_VISINA_POTPISA_UZAK_POJAS = 36;
+
 // Čist (bez pdf-lib) proračun gde/koliko da se nacrta slika unutar pravougaonika uloge - OČUVAN odnos
-// stranica slike, centrirano, NIKAD preko ivica pravougaonika (zadatak tačka 3). Izdvojeno iz upisiPotpis
-// radi direktnog testiranja matematike bez potrebe za pravim PDF-om/slikom.
+// stranica slike, visina OGRANIČENA na MAX_VISINA_POTPISA (ili MAX_VISINA_POTPISA_UZAK_POJAS za uže
+// kandidate - popravka 8), poravnato LEVO i UZ DONJU IVICU kandidata (popravka 4, tačka 3: "poravnata levo
+// uz sidro/liniju" - kandidat-pravougaonik počinje baš uz sidro/liniju, pa je donja-leva ivica najbliža
+// tački za potpis), NIKAD preko ivica pravougaonika. Izdvojeno iz upisiPotpis radi direktnog testiranja
+// matematike bez potrebe za pravim PDF-om/slikom.
 export function izracunajPravougaonikZaSliku(
   sirinaSlike: number,
   visinaSlike: number,
   pravougaonik: { x: number; y: number; sirina: number; visina: number },
 ): { x: number; y: number; sirina: number; visina: number } {
   const razmerSlike = sirinaSlike / visinaSlike;
-  const razmerPravougaonika = pravougaonik.sirina / pravougaonik.visina;
-  let crtanjeSirina: number;
-  let crtanjeVisina: number;
-  if (razmerSlike > razmerPravougaonika) {
+  const maksimalnaVisina = pravougaonik.visina < MAX_VISINA_POTPISA ? MAX_VISINA_POTPISA_UZAK_POJAS : MAX_VISINA_POTPISA;
+  let crtanjeVisina = Math.min(maksimalnaVisina, pravougaonik.visina);
+  let crtanjeSirina = crtanjeVisina * razmerSlike;
+  if (crtanjeSirina > pravougaonik.sirina) {
     crtanjeSirina = pravougaonik.sirina;
-    crtanjeVisina = pravougaonik.sirina / razmerSlike;
-  } else {
-    crtanjeVisina = pravougaonik.visina;
-    crtanjeSirina = pravougaonik.visina * razmerSlike;
+    crtanjeVisina = crtanjeSirina / razmerSlike;
   }
   return {
-    x: pravougaonik.x + (pravougaonik.sirina - crtanjeSirina) / 2,
-    y: pravougaonik.y + (pravougaonik.visina - crtanjeVisina) / 2,
+    x: pravougaonik.x,
+    y: pravougaonik.y,
     sirina: crtanjeSirina,
     visina: crtanjeVisina,
   };
@@ -248,7 +258,10 @@ async function izvrsiVizuelnuProveru(
     if (stavka?.cilj && vrednost !== undefined && vrednost !== "") stavkeZaProveru.push({ uloga, vrednost });
   }
   if (podaci.potpisPng && mapa.uloge.potpis?.cilj) {
-    stavkeZaProveru.push({ uloga: "potpis", vrednost: "[slika potpisa]" });
+    // Popravka 9, tačka 1 - "geometrijski potvrđen" ako je cilj tipa "tacka" (kandidat iz
+    // izracunajKandidateZaPotpis je PROŠAO rasterski filter - inače ne bi postojao). Za AcroForm polje nije
+    // primenljivo (nema kandidata).
+    stavkeZaProveru.push({ uloga: "potpis", vrednost: "[slika potpisa]", geometrijskiPotvrdjen: mapa.uloge.potpis.cilj.tip === "tacka" });
   }
 
   try {

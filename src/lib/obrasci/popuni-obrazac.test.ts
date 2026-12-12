@@ -3,10 +3,12 @@
 // tačka 3) se UVEK pokreće za ravne obrasce - FAKE_VIZUELNA_PROVERA_POPUNE=OK je podrazumevano postavljen
 // (beforeEach) da ti testovi ne pokušaju pravi mrežni poziv; po potrebi se po testu menja na "PADA:<uloga>".
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PDFDocument, PDFTextField, StandardFonts } from "pdf-lib";
+import { PDFDocument, PDFTextField, StandardFonts, rgb } from "pdf-lib";
+import { createCanvas } from "@napi-rs/canvas";
 import { izvuciPlanObrasca } from "./plan-obrasca";
 import type { MapaObrasca } from "./mapa-obrasca";
 import { izracunajPravougaonikZaSliku, izracunajUpisUPravougaonik, popuniObrazac, type PodaciZaPopunu } from "./popuni-obrazac";
+import { renderujStranicu } from "./render-obrasca";
 
 beforeEach(() => {
   process.env.FAKE_VIZUELNA_PROVERA_POPUNE = "OK";
@@ -257,32 +259,121 @@ describe("popuniObrazac - vizuelna provera posle popune (popravka tačka 3)", ()
       },
     };
 
-    const { provera } = await popuniObrazac(bajtovi, plan, mapa, { sifra_osnova: "302", potpisPng: PROBNA_SLIKA_PNG });
+    const rezultat = await popuniObrazac(bajtovi, plan, mapa, { sifra_osnova: "302", potpisPng: PROBNA_SLIKA_PNG });
+    const { provera } = rezultat;
     expect(provera.vizuelnaProvera?.ok).toBe(true);
     if (provera.vizuelnaProvera?.ok) {
       expect(provera.vizuelnaProvera.stavke.find((s) => s.uloga === "potpis")?.naMestu).toBe(false);
     }
     expect(provera.ok).toBe(false);
+    // Popravka 7, tačka 4: biblioteka NE zna o "razvojnom pregledu odbijenog izlaza" (to je samo u CLI
+    // skripti) - javni rezultat je i dalje tačno {izlaz, provera}, izlaz je i dalje ceo (pravi) PDF Buffer;
+    // odluku da taj izlaz "ne nudi" dalje donosi POZIVAOC (CLI skripta), ne biblioteka.
+    expect(Object.keys(rezultat).sort()).toEqual(["izlaz", "provera"]);
+    expect(Buffer.isBuffer(rezultat.izlaz)).toBe(true);
+    expect(rezultat.izlaz.length).toBeGreaterThan(0);
+  });
+});
+
+describe("popuniObrazac - doslednost vizuelne provere za potpis (popravka 9)", () => {
+  function mapaSaPotpisom(pouzdanost = 0.6): MapaObrasca {
+    return {
+      vrsta: "obavestenje_dinarsko",
+      vrstaPredlogAi: "obavestenje_dinarsko",
+      uloge: {
+        sifra_osnova: { cilj: { tip: "tacka", stranica: 0, x: 20, y: 150, sirina: 60, visina: 12 }, pouzdanost: 0.9, obrazlozenje: "test" },
+        potpis: { cilj: { tip: "tacka", stranica: 0, x: 20, y: 30, sirina: 80, visina: 40 }, pouzdanost, obrazlozenje: "test" },
+      },
+    };
+  }
+
+  it("PRVI poziv odmah kaže 'da' (nema preklapanja) - potpis prolazi, NEMA ponovljenog poziva (potpisDoslednost nedostaje)", async () => {
+    process.env.FAKE_VIZUELNA_PROVERA_POPUNE = "POTPIS_NIZ:da";
+    const bajtovi = await ravanPdf();
+    const plan = await izvuciPlanObrasca(bajtovi);
+    const { provera } = await popuniObrazac(bajtovi, plan, mapaSaPotpisom(), { sifra_osnova: "302", potpisPng: PROBNA_SLIKA_PNG });
+    expect(provera.ok).toBe(true);
+    if (provera.vizuelnaProvera?.ok) {
+      const potpis = provera.vizuelnaProvera.stavke.find((s) => s.uloga === "potpis");
+      expect(potpis?.naMestu).toBe(true);
+      expect(potpis?.geometrijskiPotvrdjen).toBe(true);
+      expect(potpis?.potpisDoslednost).toBeUndefined();
+    }
+  });
+
+  it("PRVI poziv kaže 'ne' (preklapanje), DRUGI (nezavisan, ponovljeni) kaže 'da' - potpis PROLAZI, oba ishoda upisana", async () => {
+    process.env.FAKE_VIZUELNA_PROVERA_POPUNE = "POTPIS_NIZ:ne;da";
+    const bajtovi = await ravanPdf();
+    const plan = await izvuciPlanObrasca(bajtovi);
+    const { provera } = await popuniObrazac(bajtovi, plan, mapaSaPotpisom(), { sifra_osnova: "302", potpisPng: PROBNA_SLIKA_PNG });
+    expect(provera.ok).toBe(true);
+    if (provera.vizuelnaProvera?.ok) {
+      const potpis = provera.vizuelnaProvera.stavke.find((s) => s.uloga === "potpis");
+      expect(potpis?.naMestu).toBe(true);
+      expect(potpis?.potpisDoslednost?.prvi).toEqual({ naMestu: false, razlog: "FAKE test - potpis preklapa tuđi tekst." });
+      expect(potpis?.potpisDoslednost?.drugi).toEqual({ naMestu: true, razlog: "FAKE test - potpis ne preklapa tuđi tekst." });
+    }
+  });
+
+  it("OBA poziva kažu 'ne' (preklapanje) - potpis PADA (treba_pomoc), oba ishoda upisana", async () => {
+    process.env.FAKE_VIZUELNA_PROVERA_POPUNE = "POTPIS_NIZ:ne;ne";
+    const bajtovi = await ravanPdf();
+    const plan = await izvuciPlanObrasca(bajtovi);
+    const { provera } = await popuniObrazac(bajtovi, plan, mapaSaPotpisom(), { sifra_osnova: "302", potpisPng: PROBNA_SLIKA_PNG });
+    expect(provera.ok).toBe(false);
+    if (provera.vizuelnaProvera?.ok) {
+      const potpis = provera.vizuelnaProvera.stavke.find((s) => s.uloga === "potpis");
+      expect(potpis?.naMestu).toBe(false);
+      expect(potpis?.potpisDoslednost?.prvi).toEqual({ naMestu: false, razlog: "FAKE test - potpis preklapa tuđi tekst." });
+      expect(potpis?.potpisDoslednost?.drugi).toEqual({ naMestu: false, razlog: "FAKE test - potpis preklapa tuđi tekst." });
+    }
+  });
+
+  it("ostale uloge NEMAJU ponovljeni poziv - PADA:sifra_osnova pada odmah na PRVI poziv, bez ikakvog drugog poziva za tu ulogu", async () => {
+    process.env.FAKE_VIZUELNA_PROVERA_POPUNE = "PADA:sifra_osnova";
+    const bajtovi = await ravanPdf();
+    const plan = await izvuciPlanObrasca(bajtovi);
+    const { provera } = await popuniObrazac(bajtovi, plan, mapaSaPotpisom(), { sifra_osnova: "302", potpisPng: PROBNA_SLIKA_PNG });
+    expect(provera.ok).toBe(false);
+    if (provera.vizuelnaProvera?.ok) {
+      const sifra = provera.vizuelnaProvera.stavke.find((s) => s.uloga === "sifra_osnova");
+      expect(sifra?.naMestu).toBe(false);
+      // Potpis (nezahvaćen ovim markerom) prolazi NA PRVI poziv - bez ponovljenog poziva.
+      const potpis = provera.vizuelnaProvera.stavke.find((s) => s.uloga === "potpis");
+      expect(potpis?.naMestu).toBe(true);
+      expect(potpis?.potpisDoslednost).toBeUndefined();
+    }
   });
 });
 
 describe("potpis - slika unutar pravougaonika uloge", () => {
-  it("čuva odnos stranica i ostaje unutar pravougaonika (šira slika od pravougaonika)", () => {
+  it("čuva odnos stranica i ostaje unutar pravougaonika (šira slika od pravougaonika, pravougaonik uži od 48pt)", () => {
     const rez = izracunajPravougaonikZaSliku(200, 100, { x: 10, y: 10, sirina: 80, visina: 40 });
-    // Slika 2:1, pravougaonik 2:1 - poklapaju se tačno.
-    expect(rez).toEqual({ x: 10, y: 10, sirina: 80, visina: 40 });
+    // Slika 2:1, pravougaonik 2:1 (visina 40 < MAX_VISINA_POTPISA=48) - popravka 8: kad je pojas uži od
+    // 48pt, slika se NE razvlači do pune visine pojasa, već ostaje na 36pt (odnos stranica očuvan: 36*2=72).
+    expect(rez).toEqual({ x: 10, y: 10, sirina: 72, visina: 36 });
   });
 
-  it("uža/viša slika od pravougaonika - visina ograničava, centrirano po širini", () => {
+  it("uža/viša slika od pravougaonika - visina ograničava na 36pt (pojas uži od 48pt), LEVO poravnato (popravka 4, tačka 3 / popravka 8)", () => {
     const rez = izracunajPravougaonikZaSliku(100, 100, { x: 0, y: 0, sirina: 80, visina: 40 });
-    // Slika 1:1 u pravougaoniku 2:1 - visina (40) ograničava, širina crtanja = 40, centrirano (x=20).
-    expect(rez.visina).toBe(40);
-    expect(rez.sirina).toBe(40);
-    expect(rez.x).toBe(20);
+    // Slika 1:1 u pravougaoniku 2:1, visina pravougaonika 40 < 48 - visina crtanja ograničena na 36 (popravka
+    // 8), širina crtanja = 36 (odnos 1:1), LEVO poravnato (x=0, ne centrirano).
+    expect(rez.visina).toBe(36);
+    expect(rez.sirina).toBe(36);
+    expect(rez.x).toBe(0);
     expect(rez.y).toBe(0);
     // Unutar pravougaonika.
     expect(rez.x).toBeGreaterThanOrEqual(0);
     expect(rez.x + rez.sirina).toBeLessThanOrEqual(80);
+  });
+
+  it("veliki kandidat-pravougaonik (npr. 'levo'/'desno' kandidat) - visina OGRANIČENA na ~48pt, ne razvlači se preko celog kandidata", () => {
+    const rez = izracunajPravougaonikZaSliku(200, 100, { x: 10, y: 10, sirina: 300, visina: 150 });
+    // Slika 2:1 - bez ograničenja bi visina bila min(150, 300/2)=150; sa ograničenjem MAX_VISINA_POTPISA=48.
+    expect(rez.visina).toBe(48);
+    expect(rez.sirina).toBe(96);
+    expect(rez.x).toBe(10);
+    expect(rez.y).toBe(10);
   });
 
   it("popuniObrazac sa potpisPng ne prelazi ivice pravougaonika uloge 'potpis'", async () => {
@@ -292,6 +383,52 @@ describe("potpis - slika unutar pravougaonika uloge", () => {
 
     const { provera } = await popuniObrazac(bajtovi, plan, mapa, { naziv: "X", potpisPng: PROBNA_SLIKA_PNG });
     expect(provera.napomene.filter((n) => n.ozbiljno)).toHaveLength(0);
+  });
+
+  it("providna pozadina slike potpisa (popravka 5, tačka 3) - piksel IZVAN potpisanog poteza ostaje providan (vidi se tekst/boja obrasca ispod), ne beo pravougaonik", async () => {
+    // PNG sa providnom pozadinom (bez fillRect) i NEPROVIDNIM plavim potezom samo u gornjoj polovini slike.
+    const canvas = createCanvas(200, 80);
+    const ctx = canvas.getContext("2d");
+    ctx.strokeStyle = "#1a3fa0";
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(10, 15);
+    ctx.lineTo(190, 15);
+    ctx.stroke();
+    const providnaSlikaPotpisa = canvas.toBuffer("image/png");
+
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([300, 200]);
+    // Crven pravougaonik BAŠ na mestu gde sleće potpis - ako pozadina slike NIJE providna, prekriće ga belo.
+    page.drawRectangle({ x: 20, y: 20, width: 120, height: 50, color: rgb(0.9, 0.1, 0.1) });
+    const bajtovi = Buffer.from(await doc.save());
+    const plan = await izvuciPlanObrasca(bajtovi);
+
+    const mapa: MapaObrasca = {
+      vrsta: "zahtev_prodaja_deviza",
+      vrstaPredlogAi: "zahtev_prodaja_deviza",
+      uloge: { potpis: { cilj: { tip: "tacka", stranica: 0, x: 20, y: 20, sirina: 120, visina: 50 }, pouzdanost: 0.9, obrazlozenje: "test" } },
+    };
+    const { izlaz } = await popuniObrazac(bajtovi, plan, mapa, { potpisPng: providnaSlikaPotpisa });
+
+    const { png } = await renderujStranicu(izlaz, 0, 2);
+    const { Image } = await import("@napi-rs/canvas");
+    const slika = new Image();
+    slika.src = png;
+    const provera = createCanvas(slika.width, slika.height);
+    const provCtx = provera.getContext("2d");
+    provCtx.drawImage(slika, 0, 0);
+    // Donja polovina slike potpisa (ispod poteza) - u PDF-prostoru y oko 30 (blizu dna pravougaonika 20-70,
+    // potez je nacrtan pri vrhu slike na y=15/80 što odgovara GORNJEM delu u PDF-prostoru pošto se slika
+    // crta odozdo-nagore). Uzima se piksel na x=140,y=170 strane (300x200 na skali 2 => 600x400) koji je
+    // UNUTAR crvenog pravougaonika (20-140, 150-200 u piksel-prostoru skale 2) a van linije poteza.
+    const x = Math.round(80 * 2);
+    const y = Math.round((200 - 30) * 2); // PDF y=30 (donji deo pravougaonika, ispod poteza) -> piksel y
+    const idx = (y * provera.width + x) * 4;
+    const data = provCtx.getImageData(0, 0, provera.width, provera.height).data;
+    // Crvena komponenta treba da dominira (crven pravougaonik providan kroz sliku), ne belo (255,255,255 sve).
+    expect(data[idx]).toBeGreaterThan(150); // R
+    expect(data[idx + 1]).toBeLessThan(150); // G - ne beo
   });
 });
 

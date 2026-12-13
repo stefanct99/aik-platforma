@@ -119,7 +119,7 @@ describe("poveziSaPostojecomFakturom", () => {
         lang: "sr",
         issueDate: new Date(),
         dueDays: 7,
-        status: "nacrt",
+        status: "poslata",
         items: { create: [{ desc: "", qty: 1, price: 30_000 }] },
       },
     });
@@ -134,7 +134,7 @@ describe("poveziSaPostojecomFakturom", () => {
     expect(posle.clientId).toBe(klijent.id);
   });
 
-  it("odbija fakturu DRUGE valute, čak i ručnim (ne iz UI-a ponuđenim) zahtevom", async () => {
+  it("povezuje fakturu DRUGE valute (dopuna: druga valuta je sada dozvoljena)", async () => {
     const { korisnik, biznis } = await napraviFirmu("Pomoc DB Firma 3");
     const klijent = await createClient(korisnik.id, klijentPodaci("Gama", { defaultCurrency: "USD" }));
     const faktura = await prisma.invoice.create({
@@ -143,6 +143,32 @@ describe("poveziSaPostojecomFakturom", () => {
         clientId: klijent.id,
         number: "T-3",
         currency: "USD",
+        lang: "sr",
+        issueDate: new Date(),
+        dueDays: 7,
+        status: "poslata",
+        items: { create: [{ desc: "", qty: 1, price: 30_000 }] },
+      },
+    });
+    const mejl = await napraviMejl(biznis.id, { currency: "EUR" });
+
+    const rezultat = await poveziSaPostojecomFakturom(korisnik.id, mejl.id, faktura.id);
+    expect(rezultat.ok).toBe(true);
+
+    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
+    expect(posle.status).toBe("ceka_odobrenje");
+    expect(posle.invoiceId).toBe(faktura.id);
+  });
+
+  it("odbija fakturu u statusu nacrt", async () => {
+    const { korisnik, biznis } = await napraviFirmu("Pomoc DB Firma 3b");
+    const klijent = await createClient(korisnik.id, klijentPodaci("Nacrt klijent"));
+    const faktura = await prisma.invoice.create({
+      data: {
+        businessId: biznis.id,
+        clientId: klijent.id,
+        number: "T-3B",
+        currency: "EUR",
         lang: "sr",
         issueDate: new Date(),
         dueDays: 7,
@@ -160,6 +186,32 @@ describe("poveziSaPostojecomFakturom", () => {
     expect(posle.invoiceId).toBeNull();
   });
 
+  it("odbija VEĆ PLAĆENU fakturu", async () => {
+    const { korisnik, biznis } = await napraviFirmu("Pomoc DB Firma 3c");
+    const klijent = await createClient(korisnik.id, klijentPodaci("Placena klijent"));
+    const faktura = await prisma.invoice.create({
+      data: {
+        businessId: biznis.id,
+        clientId: klijent.id,
+        number: "T-3C",
+        currency: "EUR",
+        lang: "sr",
+        issueDate: new Date(),
+        dueDays: 7,
+        status: "placena",
+        paidDate: new Date(),
+        items: { create: [{ desc: "", qty: 1, price: 30_000 }] },
+      },
+    });
+    const mejl = await napraviMejl(biznis.id, { currency: "EUR" });
+
+    const rezultat = await poveziSaPostojecomFakturom(korisnik.id, mejl.id, faktura.id);
+    expect(rezultat.ok).toBe(false);
+
+    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
+    expect(posle.status).toBe("treba_pomoc");
+  });
+
   it("odbija TUĐU fakturu (druga firma), čak i ručnim zahtevom sa tačnim id-om", async () => {
     const { korisnik, biznis } = await napraviFirmu("Pomoc DB Firma 4 (moja)");
     const { biznis: tudjaFirma } = await napraviFirmu("Pomoc DB Firma 5 (tuđa)");
@@ -173,7 +225,7 @@ describe("poveziSaPostojecomFakturom", () => {
         lang: "sr",
         issueDate: new Date(),
         dueDays: 7,
-        status: "nacrt",
+        status: "poslata",
         items: { create: [{ desc: "", qty: 1, price: 30_000 }] },
       },
     });
@@ -198,7 +250,7 @@ describe("poveziSaPostojecomFakturom", () => {
         lang: "sr",
         issueDate: new Date(),
         dueDays: 7,
-        status: "nacrt",
+        status: "poslata",
         items: { create: [{ desc: "", qty: 1, price: 30_000 }] },
       },
     });

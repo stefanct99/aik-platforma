@@ -1,6 +1,6 @@
 import type { PrikazDetalja } from "@/lib/bank-emails";
 import type { DetaljMejla } from "@/lib/bank-emails-db";
-import type { NeplacenaFaktura } from "@/lib/invoices";
+import type { OtvorenaFakturaZaPovezivanje } from "@/lib/invoices";
 import { DetaljMejlaDesktop } from "./DetaljMejlaDesktop";
 import { DetaljMejlaTelefon } from "./DetaljMejlaTelefon";
 
@@ -9,7 +9,7 @@ export function DetaljMejlaEkran(props: {
   prikaz: PrikazDetalja;
   sada: Date;
   klijenti: { id: string; name: string }[];
-  fakture: NeplacenaFaktura[];
+  fakture: OtvorenaFakturaZaPovezivanje[];
   ownerName: string;
 }) {
   return (

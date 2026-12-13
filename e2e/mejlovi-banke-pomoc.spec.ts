@@ -168,8 +168,10 @@ test.describe("A1 - sa postojećim klijentom (isto imenom kao pošiljalac)", () 
   });
 });
 
-test.describe("A2 - Poveži sa postojećom fakturom", () => {
-  test("ponudi/poveži samo neplaćene fakture ISTE valute i ISTE firme", async ({ page }) => {
+test.describe("A2 - Poveži sa postojećom fakturom (Korak 8e, lista svih otvorenih faktura)", () => {
+  test("ponudi SVE otvorene fakture iste firme (i drugu valutu, sa oznakom), ali NIKAD tuđu fakturu; poveži istu valutu", async ({
+    page,
+  }) => {
     ociscenaBaza();
     e2eDb("create-client", { name: "Beta Trejd" });
     const { id: fakturaDobra, broj: brojDobre } = e2eDb("create-unpaid-invoice", {
@@ -177,9 +179,14 @@ test.describe("A2 - Poveži sa postojećom fakturom", () => {
       currency: "EUR",
       price: 30_000,
     }) as { id: string; broj: string };
-    // Faktura druge valute - NE sme biti ponuđena.
-    e2eDb("create-unpaid-invoice", { clientName: "Beta Trejd", currency: "USD", price: 30_000 });
-    // Tuđa faktura (druga firma) - NE sme biti ponuđena (server-side odbijanje ručnog zahteva je
+    // Faktura druge valute - Korak 8e je ponudi (sa oznakom "Druga valuta"), za razliku od dosadašnjeg
+    // ponašanja (izostavljena) - videti i test "druga valuta" ispod za tok posle klika.
+    const { id: fakturaDrugaValuta } = e2eDb("create-unpaid-invoice", {
+      clientName: "Beta Trejd",
+      currency: "USD",
+      price: 30_000,
+    }) as { id: string };
+    // Tuđa faktura (druga firma) - NIKAD se ne ponudi (server-side odbijanje ručnog zahteva je
     // pokriveno integracionim testom bank-emails-pomoc-db.test.ts, "odbija TUĐU fakturu").
     const tudjaFirma = e2eDb("create-other-business") as { userId: string; businessId: string };
     e2eDb("create-client", { businessId: tudjaFirma.businessId, name: "Tuđi klijent" });
@@ -189,6 +196,13 @@ test.describe("A2 - Poveži sa postojećom fakturom", () => {
       currency: "EUR",
       price: 30_000,
     });
+    // Nacrt (Korak 8e dopuna, zadatak tačka 1) - klijent još ne zna za nju, ne nudi se za povezivanje.
+    const { id: fakturaNacrt } = e2eDb("create-unpaid-invoice", {
+      clientName: "Beta Trejd",
+      currency: "EUR",
+      price: 30_000,
+      status: "nacrt",
+    }) as { id: string };
 
     const { id } = e2eDb("create-bank-email", {
       subject: "Priliv 300,00 EUR",
@@ -203,23 +217,100 @@ test.describe("A2 - Poveži sa postojećom fakturom", () => {
     await page.goto(`/mejlovi-banke/${id}`);
     const kartica = page.getByTestId("mejl-detalj-desktop").getByTestId("sta-da-uradim-kartica");
     await kartica.getByTestId("opcija-postojeca").click();
-    const izborFakture = kartica.getByTestId("izbor-fakture");
-    await expect(izborFakture).toBeVisible();
-    // Dobra faktura (EUR, ista firma) JESTE ponuđena; USD i tuđa firma NISU (bez obzira na ostale probne
-    // fakture koje nalog možda već ima - ne pretpostavlja se tačan ukupan broj opcija).
-    await expect(izborFakture.locator(`option[value="${fakturaDobra}"]`)).toHaveCount(1);
-    await expect(izborFakture.locator(`option[value="${fakturaDobra}"]`)).toHaveText(new RegExp(brojDobre));
-    await expect(izborFakture.getByText("Tuđi klijent")).toHaveCount(0);
-    // Samo JEDNA "Beta Trejd" opcija (EUR) - USD faktura istog klijenta nije ponuđena.
-    await expect(izborFakture.getByText("Beta Trejd")).toHaveCount(1);
+    const lista = kartica.getByTestId("lista-faktura");
+    await expect(lista).toBeVisible();
 
-    await izborFakture.selectOption(fakturaDobra);
+    // Dobra faktura (EUR, isti iznos i isti klijent) i USD faktura (druga valuta, ista firma) su OBE u
+    // listi; tuđa firma nikad.
+    const redDobra = kartica.getByTestId(`faktura-red-${fakturaDobra}`);
+    const redDrugaValuta = kartica.getByTestId(`faktura-red-${fakturaDrugaValuta}`);
+    await expect(redDobra).toBeVisible();
+    await expect(redDrugaValuta).toBeVisible();
+    await expect(redDrugaValuta.getByText("Druga valuta")).toBeVisible();
+    await expect(lista.getByText("Tuđi klijent")).toHaveCount(0);
+    await expect(kartica.getByTestId(`faktura-red-${fakturaNacrt}`)).toHaveCount(0);
+
+    // Ništa nije izabrano -> "Nastavi" neaktivno.
+    await expect(kartica.getByTestId("nastavi-pomoc")).toBeDisabled();
+
+    await redDobra.click();
+    await expect(kartica.getByTestId("recenica-povezivanje")).toHaveText(
+      `Priliv od 300,00 € knjižim uz fakturu ${brojDobre} i označavam je kao plaćenu.`,
+    );
+    await expect(kartica.getByTestId("nastavi-pomoc")).toBeEnabled();
     await kartica.getByTestId("nastavi-pomoc").click();
     await page.waitForFunction(() => !document.querySelector('[data-testid="sta-da-uradim-kartica"]'));
 
     const mejlPosle = e2eDb("get-bank-email", { id }) as { status: string; invoiceNumber: string | null };
     expect(mejlPosle.status).toBe("ceka_odobrenje");
-    expect(mejlPosle.invoiceNumber).not.toBeNull();
+    expect(mejlPosle.invoiceNumber).toBe(brojDobre);
+  });
+
+  test("druga valuta: upozorenje posle izbora, 'Nastavi' aktivno i POVEZUJE (Korak 8e dopuna: druga valuta je dozvoljena)", async ({
+    page,
+  }) => {
+    ociscenaBaza();
+    e2eDb("create-client", { name: "Gama Devize" });
+    const { id: fakturaUsd, broj: brojUsd } = e2eDb("create-unpaid-invoice", {
+      clientName: "Gama Devize",
+      currency: "USD",
+      price: 50_000,
+    }) as { id: string; broj: string };
+
+    const { id } = e2eDb("create-bank-email", {
+      subject: "Priliv 500,00 EUR",
+      receivedAt: new Date().toISOString(),
+      kind: "priliv",
+      amount: 50_000,
+      currency: "EUR",
+      posiljaocNaziv: "Gama Devize",
+      status: "treba_pomoc",
+    }) as { id: string };
+
+    await page.goto(`/mejlovi-banke/${id}`);
+    const kartica = page.getByTestId("mejl-detalj-desktop").getByTestId("sta-da-uradim-kartica");
+    await kartica.getByTestId("opcija-postojeca").click();
+    await kartica.getByTestId(`faktura-red-${fakturaUsd}`).click();
+
+    await expect(kartica.getByTestId("upozorenje-druga-valuta")).toHaveText(
+      "Faktura je u dolarima, a priliv je u evrima. Proveri da li je to prava faktura.",
+    );
+    await expect(kartica.getByTestId("recenica-povezivanje")).toHaveCount(0);
+    await expect(kartica.getByTestId("nastavi-pomoc")).toBeEnabled();
+
+    // Dopuna (zadatak): povezivanje sa fakturom druge valute je SAD dozvoljeno - akcija više ne odbija.
+    await kartica.getByTestId("nastavi-pomoc").click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="sta-da-uradim-kartica"]'));
+
+    const mejlPosle = e2eDb("get-bank-email", { id }) as { status: string; invoiceNumber: string | null };
+    expect(mejlPosle.status).toBe("ceka_odobrenje");
+    expect(mejlPosle.invoiceNumber).toBe(brojUsd);
+  });
+
+  test("prazna lista (nema nijedne otvorene fakture) - poruka i 'Nastavi' neaktivno", async ({ page }) => {
+    ociscenaBaza();
+    // Garantovana nula - ne samo fakture ovog testa, nego i ostatak koji su mogli ostaviti PRETHODNI
+    // testovi (ovog fajla ili drugih u istom paketu, npr. e2e/invoice-draft.spec.ts) - videti komentar na
+    // "delete-open-invoices".
+    e2eDb("delete-open-invoices");
+    const { id } = e2eDb("create-bank-email", {
+      subject: "Priliv 60,00 EUR",
+      receivedAt: new Date().toISOString(),
+      kind: "priliv",
+      amount: 6_000,
+      currency: "EUR",
+      posiljaocNaziv: "Nema Faktura DOO",
+      status: "treba_pomoc",
+    }) as { id: string };
+
+    await page.goto(`/mejlovi-banke/${id}`);
+    const kartica = page.getByTestId("mejl-detalj-desktop").getByTestId("sta-da-uradim-kartica");
+    await kartica.getByTestId("opcija-postojeca").click();
+    await expect(
+      kartica.getByText('Nemaš nijednu fakturu koja čeka uplatu. Izaberi "Napravi fakturu za ovaj priliv".'),
+    ).toBeVisible();
+    await expect(kartica.getByTestId("lista-faktura")).toHaveCount(0);
+    await expect(kartica.getByTestId("nastavi-pomoc")).toBeDisabled();
   });
 });
 
@@ -480,6 +571,40 @@ test.describe("Telefon (365px)", () => {
     await page.waitForURL(/\/fakture\/nova/);
     await page.getByRole("button", { name: "Sačuvaj nacrt" }).click();
     await page.waitForURL(`**/mejlovi-banke/${id}`);
+
+    const mejlPosle = e2eDb("get-bank-email", { id }) as { status: string };
+    expect(mejlPosle.status).toBe("ceka_odobrenje");
+  });
+
+  test("Korak 8e - lista/povezivanje postojeće fakture radi i na telefonu", async ({ page }) => {
+    ociscenaBaza();
+    e2eDb("create-client", { name: "Telefon Devize" });
+    const { id: fakturaId, broj } = e2eDb("create-unpaid-invoice", {
+      clientName: "Telefon Devize",
+      currency: "EUR",
+      price: 20_000,
+    }) as { id: string; broj: string };
+
+    const { id } = e2eDb("create-bank-email", {
+      subject: "Priliv 200,00 EUR",
+      receivedAt: new Date().toISOString(),
+      kind: "priliv",
+      amount: 20_000,
+      currency: "EUR",
+      posiljaocNaziv: "Telefon Devize",
+      status: "treba_pomoc",
+    }) as { id: string };
+
+    await page.goto(`/mejlovi-banke/${id}`);
+    const kartica = page.getByTestId("mejl-detalj-telefon").getByTestId("sta-da-uradim-kartica");
+    await kartica.getByTestId("opcija-postojeca").click();
+    await expect(kartica.getByTestId(`faktura-red-${fakturaId}`)).toBeVisible();
+    await kartica.getByTestId(`faktura-red-${fakturaId}`).click();
+    await expect(kartica.getByTestId("recenica-povezivanje")).toHaveText(
+      `Priliv od 200,00 € knjižim uz fakturu ${broj} i označavam je kao plaćenu.`,
+    );
+    await kartica.getByTestId("nastavi-pomoc").click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="sta-da-uradim-kartica"]'));
 
     const mejlPosle = e2eDb("get-bank-email", { id }) as { status: string };
     expect(mejlPosle.status).toBe("ceka_odobrenje");

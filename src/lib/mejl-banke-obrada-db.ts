@@ -7,6 +7,7 @@
 // "Mejlovi banke 3" (odobravanje/slanje), koji dolazi kasnije.
 import { createHash } from "node:crypto";
 import { prisma } from "./prisma";
+import { normalizujNazivZaPoredjenje } from "./normalizacija-naziva";
 import { izracunajUkupno } from "./invoice-status";
 import { parsirajIznosRucnogUnosa } from "./porez-resenje";
 import { izvuciMejlAdresu } from "./inbound-mail";
@@ -99,15 +100,9 @@ function izvuciImeIzOd(poljeOd: string): string | null {
   return ime || null;
 }
 
-// Normalizacija NAZIVA za poređenje pošiljaoca priliva sa Client.name - SAMO razmak/veličina slova
-// (trim, mala slova, višestruki razmaci na jedan). NAMERNO se ne skida "d.o.o."/"SRL"/"Inc." i slično iz
-// naziva (razmatrano, odbačeno) - skidanje tih sufiksa bi mogло STVORITI lažno poklapanje između DVE
-// različite firme sličnog imena (npr. "Acme Inc." i "Acme Trade d.o.o."), a zadatak izričito traži "bez
-// izmišljanja kad je dvosmisleno" - ovde se bira konzervativnija (stroža) varijanta, navedeno u izveštaju
-// kao odluka koju treba potvrditi.
-export function normalizujNazivZaPoredjenje(naziv: string): string {
-  return naziv.trim().toLowerCase().replace(/\s+/g, " ");
-}
+// normalizujNazivZaPoredjenje je premešten u normalizacija-naziva.ts (Korak 8e - ta čista funkcija je
+// sada potrebna i iz klijentskog koda, videti komentar tamo); ovde se i dalje izvozi pod istim imenom.
+export { normalizujNazivZaPoredjenje };
 
 // Heš pošiljaoca+naslova+TELA (ne vremena, odstupanje od zadatka - videti izveštaj: "vreme" u ugovoru ne
 // postoji danas, server bi morao da koristi "sada" u trenutku obrade, što bi webhook PONOVNI POKUŠAJ

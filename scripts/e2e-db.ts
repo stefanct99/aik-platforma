@@ -88,6 +88,21 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "delete-open-invoices": {
+      // Korak 8e (e2e/mejlovi-banke-pomoc.spec.ts, "prazna lista") - "Poveži sa postojećom fakturom" sada
+      // nudi SVE otvorene fakture firme (ne samo priliva valute), pa test prazne liste treba GARANTOVANI
+      // nula - ne samo nula fakture koje je napravio TAJ test, nego i ostatak koji mogu ostaviti DRUGI
+      // fajlovi u istom paketu (npr. e2e/invoice-draft.spec.ts pravi nacrte i namerno ih ne briše). Samo
+      // nacrt/poslata (ista definicija "otvorena" kao getOtvoreneFaktureZaPovezivanje) - NE dira placena/
+      // stornirana, isti princip opreza kao "kalendar-cisti" (ne krši pretpostavku
+      // knjiga-prihoda.spec.ts-a da je ta datoteka jedina koja pravi "placena" fakture).
+      const biznis = argumenti.businessId
+        ? { id: argumenti.businessId as string }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.invoice.deleteMany({ where: { businessId: biznis.id, status: { in: ["nacrt", "poslata"] } } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "delete-client": {
       // Korak 6c dopuna (e2e/mejlovi-banke-auto-slanje.spec.ts) - čišćenje klijenata napravljenih SAMO za
       // taj fajl (npr. marker-klijent za simulaciju greške obaveštenja), isti princip kao "delete-invoice".
@@ -122,13 +137,24 @@ async function main() {
       // "create-draft-invoice" (ISTA ne dira se - druge specifikacije zavise od njenog fiksnog oblika):
       // valuta/klijent/firma su parametri, za opciju "Poveži sa postojećom fakturom" (druga valuta/tuđa
       // firma moraju da postoje kao fakture koje se NE smeju ponuditi/povezati).
-      const a = argumenti as { businessId?: string; clientName?: string; currency?: string; price?: number };
+      // Korak 8e dopuna: podrazumevani status je SAD "poslata" (ne "nacrt") - nacrt se više ne nudi/ne
+      // prihvata za povezivanje (zadatak tačka 1), zato "čeka uplatu" po defaultu znači "poslata". Opcioni
+      // "status" param ("nacrt"/"placena"/...) je i dalje tu, za testove koji NAMERNO prave fakturu koja
+      // NE sme da se ponudi (npr. "odbija fakturu u statusu nacrt").
+      const a = argumenti as {
+        businessId?: string;
+        clientName?: string;
+        currency?: string;
+        price?: number;
+        status?: string;
+      };
       const biznis = a.businessId
         ? { id: a.businessId }
         : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
       const klijent = await prisma.client.findFirstOrThrow({
         where: { businessId: biznis.id, name: { contains: a.clientName ?? "Acme" } },
       });
+      const status = a.status ?? "poslata";
       const faktura = await prisma.invoice.create({
         data: {
           businessId: biznis.id,
@@ -138,7 +164,8 @@ async function main() {
           lang: "sr",
           issueDate: new Date(),
           dueDays: 7,
-          status: "nacrt",
+          status,
+          sentAt: status === "poslata" || status === "placena" ? new Date() : null,
           items: { create: [{ desc: "Nepovezana faktura (E2E)", qty: 1, price: a.price ?? 10000 }] },
         },
       });
@@ -1287,6 +1314,36 @@ async function main() {
         },
       });
       console.log(JSON.stringify({ broj }));
+      break;
+    }
+    case "get-income-za-mejl": {
+      // Korak 8e dopuna (e2e druga-valuta tok) - vraća Income red povezan sa ovim mejlom banke (preko
+      // invoiceId+clientId+source="mejl_banke", isti ključ kao "count-income-mejl-banke" iznad), da test
+      // proveri da su amount/currency UVEK iz priliva (mejla), nikad iz fakture (koja može biti druge
+      // valute/iznosa, Korak 8e dopuna).
+      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: argumenti.id as string } });
+      const prihod = await prisma.income.findFirst({
+        where: {
+          businessId: mejl.businessId,
+          source: "mejl_banke",
+          invoiceId: mejl.invoiceId,
+          clientId: mejl.clientId,
+        },
+      });
+      console.log(
+        JSON.stringify(
+          prihod
+            ? {
+                amount: prihod.amount,
+                currency: prihod.currency,
+                kind: prihod.kind,
+                rate: prihod.rate,
+                amountRsd: prihod.amountRsd,
+                invoiceId: prihod.invoiceId,
+              }
+            : null,
+        ),
+      );
       break;
     }
     default:

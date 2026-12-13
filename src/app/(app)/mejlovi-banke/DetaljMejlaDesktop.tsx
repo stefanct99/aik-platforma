@@ -9,7 +9,7 @@ import {
 } from "@/lib/bank-emails";
 import { formatNovacPunoKod } from "@/lib/money";
 import type { DetaljMejla } from "@/lib/bank-emails-db";
-import type { NeplacenaFaktura } from "@/lib/invoices";
+import type { OtvorenaFakturaZaPovezivanje } from "@/lib/invoices";
 import {
   DETALJ_IGNORISANO_ODGOVOR_BANKE_NEUPAREN,
   DETALJ_IGNORISANO_ODGOVOR_BANKE_UPAREN,
@@ -58,7 +58,7 @@ export function DetaljMejlaDesktop({
   prikaz: PrikazDetalja;
   sada: Date;
   klijenti: { id: string; name: string }[];
-  fakture: NeplacenaFaktura[];
+  fakture: OtvorenaFakturaZaPovezivanje[];
   ownerName: string;
 }) {
   const iznosTekst = mejl.amount != null && mejl.currency ? formatNovacPunoKod(mejl.amount, mejl.currency) : null;
@@ -223,6 +223,7 @@ export function DetaljMejlaDesktop({
               />
               <StaDaUradimKartica
                 mejlId={mejl.id}
+                amount={mejl.amount}
                 currency={mejl.currency}
                 posiljalac={platilac}
                 klijenti={klijenti}

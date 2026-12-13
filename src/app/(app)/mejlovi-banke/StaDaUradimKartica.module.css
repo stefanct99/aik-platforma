@@ -161,3 +161,169 @@
   font-size: 0.875rem;
   color: var(--color-alert-danger-text);
 }
+
+/* Lista faktura za ručno povezivanje (Korak 8e, Mb20-23/PhMb20-23) - margin-left:-32px je iz frejma (raw
+   HTML, oba preloma): red/okvir opcije ima radio(20px)+gap(12px)=32px uvlake koju lista poništava da bi
+   zauzela punu širinu kartice, ne ostala uvučena ispod radija. Desktop (Mb20: jedan red broj·klijent/
+   oznaka/iznos) i telefon (PhMb20: dva reda broj+iznos / klijent+oznaka) imaju RAZLIČIT raspored reda -
+   za razliku od ostatka ove kartice (CSS @media), ovde komponenta DOBIJA prop "telefon" i renderuje SAMO
+   jedan od rasporeda (ne oba u DOM-u): isti red bi se inače dvaput pojavio sa istim data-testid/tekstom u
+   oba primerka kartice (Desktop/Telefon roditelj), što e2e testovima (getByTestId/getByText) daje dva
+   poklapanja umesto jednog. */
+.listaFaktura {
+  margin-left: -32px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.redFaktureDesktop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.redFaktureDesktop.redFaktureIzabran {
+  border: 2px solid var(--btn-primary-bg);
+  padding: 0 11px;
+}
+.redFaktureTelefon {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+.redFaktureTelefon.redFaktureIzabran {
+  border: 2px solid var(--btn-primary-bg);
+  padding: 12px 11px;
+}
+.sadrzajDesktop {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sadrzajTelefon {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.brojIKlijent {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+}
+.iznosReda {
+  flex: none;
+  min-width: 84px;
+  text-align: right;
+  font-size: 0.875rem;
+}
+.redTelefonGore {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+.redTelefonDole {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.klijentReda {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Oznaka uz red (najviše jedna): "Isti klijent"/"Isti iznos" - ista neutralna pilula kao postojeći
+   --color-razlika-ista-bg (Korak 9?, potvrđeno poređenjem heksova - videti izveštaj); "Druga valuta" - žuta
+   pilula, boje IDENTIČNE postojećem žutom okviru (KomeVracamKartica.module.css/LimitBaner.module.css,
+   #fff9e6/#f0dca0 svetla, rgba(255,190,70,.08)/rgba(242,196,107,.38) tamna) - nijedna nova boja, samo
+   lokalno ponovljena jer taj okvir nema sopstveni CSS token. */
+.oznaka {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.oznakaNeutralna {
+  background: var(--color-razlika-ista-bg);
+  color: var(--color-text);
+}
+.oznakaUpozorenje {
+  background: #fff9e6;
+  border: 1px solid #f0dca0;
+  color: #6b4600;
+}
+:global(.appShell[data-theme="tamni"]) .oznakaUpozorenje {
+  background: rgba(255, 190, 70, 0.08);
+  border-color: rgba(242, 196, 107, 0.38);
+  color: var(--color-badge-warning-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .oznakaUpozorenje {
+    background: rgba(255, 190, 70, 0.08);
+    border-color: rgba(242, 196, 107, 0.38);
+    color: var(--color-badge-warning-text);
+  }
+}
+/* Upozorenje "Druga valuta" ispod liste (Mb22/PhMb22) - ista boja/okvir kao .oznakaUpozorenje, tekst
+   --color-pill-text (potvrđeno poređenjem heksova: #4a524c/#c4cac5, isti token kao KomeVracamKartica
+   .napomena u istom žutom okviru). */
+.upozorenjeValuta {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background: #fff9e6;
+  border: 1px solid #f0dca0;
+  color: #6b4600;
+}
+:global(.appShell[data-theme="tamni"]) .upozorenjeValuta {
+  background: rgba(255, 190, 70, 0.08);
+  border-color: rgba(242, 196, 107, 0.38);
+  color: var(--color-badge-warning-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .upozorenjeValuta {
+    background: rgba(255, 190, 70, 0.08);
+    border-color: rgba(242, 196, 107, 0.38);
+    color: var(--color-badge-warning-text);
+  }
+}
+.upozorenjeValutaIkona {
+  flex: none;
+  display: flex;
+  margin-top: 1px;
+}
+.upozorenjeValutaTekst {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-pill-text);
+}

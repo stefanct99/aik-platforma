@@ -29,8 +29,11 @@ export async function povezisaNovomFakturom(
 export type PovezivanjeRezultat = { ok: true } | { ok: false; razlog: string };
 
 // Opcija 2 "Poveži sa postojećom fakturom" (zadatak tačka A2) - faktura se PONOVO provera ovde (firma,
-// valuta, nije plaćena/stornirana) - NE veruje se da je klijent poštovao listu koju je dobio (zadatak:
-// "faktura druge valute i tuđa faktura se ne nude i ne mogu da se pošalju ručnim zahtevom").
+// status) - NE veruje se da je klijent poštovao listu koju je dobio (zadatak: "tuđa, nacrt i već plaćena
+// faktura se ne nude i ne mogu da se pošalju ručnim zahtevom"). Dopuna (Korak 8e, drugi zadatak): valuta
+// fakture SME da se razlikuje od valute priliva - povezivanje u drugoj valuti je sada DOZVOLJENO (ekran i
+// dalje pokazuje oznaku/upozorenje "Druga valuta", ovo je samo akcija koja to sad prihvata). Status mora
+// biti TAČNO "poslata" - jedan filter pokriva sva tri odbijena slučaja (nacrt, placena, stornirana).
 export async function poveziSaPostojecomFakturom(
   userId: string,
   mejlId: string,
@@ -45,7 +48,7 @@ export async function poveziSaPostojecomFakturom(
   if (!mejl.currency) return { ok: false, razlog: "Valuta priliva nije poznata." };
 
   const faktura = await prisma.invoice.findFirst({
-    where: { id: invoiceId, businessId: biznis.id, currency: mejl.currency, status: { in: ["nacrt", "poslata"] } },
+    where: { id: invoiceId, businessId: biznis.id, status: "poslata" },
   });
   if (!faktura) return { ok: false, razlog: "Ta faktura nije dostupna za povezivanje." };
 

@@ -42,3 +42,17 @@ Mb1, Mb2, Mb3, Mb10, Mb11 (samo prikaz), PhMb1, PhMb2, PhMb3. Sve ostalo ne dira
 - Potpis se uvek prikazuje tamnoplavom tintom na belom "papiru", i u tamnoj temi, jer tako izlazi na obrascu banke.
 - Stilovi rukopisa su Dancing Script, Caveat, Sacramento i Allura (sve OFL, ucitavaju se sa Google Fonts u frejmu). Konacan izbor 4 stila se potvrdjuje pri izradi koda.
 - Frejmovi su visine 1040 (desktop) i 2200 (telefon), kao ostali. Mb1 do Mb15 i PhMb1 do PhMb15 nisu menjani.
+
+## Rucno povezivanje priliva sa fakturom (KORAK 8e, frejmovi pre koda)
+Osnova je Mb6/PhMb6 (priliv bez fakture, "Sta da uradim?"). Menja se samo izbor "Povezi sa postojecom fakturom": kad je izabran, otvara se lista svih otvorenih faktura (koje cekaju uplatu).
+- Mb20: izabrano "Povezi sa postojecom fakturom", nista nije izabrano u listi, dugme "Nastavi" neaktivno. PhMb20: isto na telefonu.
+- Mb21: izabrana faktura u istoj valuti (25/26-12, isti iznos), ispod liste recenica sta se desi ("Priliv od 1.250,00 EUR knjizim uz fakturu 25/26-12 i oznacavam je kao placenu."). PhMb21: isto.
+- Mb22: izabrana faktura u drugoj valuti (dolari, a priliv je u evrima): oznaka "Druga valuta" i upozorenje "Faktura je u dolarima, a priliv je u evrima. Proveri da li je to prava faktura." PhMb22: isto.
+- Mb23: nema nijedne otvorene fakture: "Nemas nijednu fakturu koja ceka uplatu. Izaberi "Napravi fakturu za ovaj priliv"." PhMb23: isto.
+Pravila liste:
+- Prikazuju se SVE otvorene fakture, poredjane po podudaranju, najbolje prve. Oznaka uz red objasnjava zasto: "Isti klijent" (posiljalac priliva je klijent fakture), "Isti iznos", "Druga valuta" (upozorenje, zuto). Najvise jedna oznaka po redu; "Druga valuta" ima prednost.
+- Nikad automatsko povezivanje: uvek se bira rucno i potvrdjuje sa "Nastavi".
+- Faktura u drugoj valuti se pokazuje, ali uz upozorenje.
+- Posle "Nastavi" ide isti tok kao dosad (priliv se knjizi, faktura placena, Istorija).
+- Desktop: jedan red po fakturi (broj, klijent, oznaka, iznos). Telefon: broj i iznos u prvom redu, klijent i oznaka u drugom.
+- Frejmovi su visine 1040 (desktop) i 2200 (telefon). Brojevi, klijenti i iznosi su izmisljeni primeri.

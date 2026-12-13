@@ -3,33 +3,62 @@
 // "Šta da uradim?" (Mb6/PhMb6, Korak "Mejlovi banke 5", zadatak tačka A) - tri opcije za priliv koji AI
 // nije mogao da poveže sa fakturom. Opcija 2 (polje "Faktura") NIJE u frejmu - izvedena je iz opcije 1
 // (isti stil), prijavljeno korisniku u izveštaju.
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
-import { IkonaChevronDole } from "@/components/ui/icons";
-import { formatNovacPunoKod } from "@/lib/money";
+import { IkonaChevronDole, IkonaUpozorenje } from "@/components/ui/icons";
+import { formatNovacPuno } from "@/lib/money";
+import type { OtvorenaFakturaZaPovezivanje } from "@/lib/invoices";
+import { rasporediFaktureZaPovezivanje, type OznakaPoklapanja } from "@/lib/povezivanje-priliva";
 import { kreirajKlijentaIzMejlaAction, ignorisiMejlAction, poveziSaPostojecomFakturomAction } from "./actions";
 import kartice from "./DetaljKartice.module.css";
 import styles from "./StaDaUradimKartica.module.css";
-
-export type FakturaZaIzbor = { id: string; number: string; clientName: string; amount: number };
 
 type Opcija = "faktura" | "postojeca" | "ignorisano";
 
 const NOVI_KLIJENT = "__novi__";
 
+// Oznaka uz red (zadatak tačka 3, Mb20-23) - tekst po vrednosti OznakaPoklapanja (povezivanje-priliva.ts).
+const NAZIV_OZNAKE: Record<Exclude<OznakaPoklapanja, null>, string> = {
+  "druga-valuta": "Druga valuta",
+  "isti-iznos": "Isti iznos",
+  "isti-klijent": "Isti klijent",
+};
+
+// Valuta u lokativu (zadatak tačka 3: "Faktura je u dolarima, a priliv je u evrima") - samo valute koje
+// aplikacija danas nudi na fakturi (InvoiceEditor.tsx: EUR/USD/RSD + GBP/CHF iz prihodi-db.ts); ako
+// valuta nema naziv ovde, zadatak izričito dozvoljava oznaku valute ("u USD").
+const NAZIV_VALUTE_U: Record<string, string> = {
+  EUR: "evrima",
+  USD: "dolarima",
+  RSD: "dinarima",
+  GBP: "funtama",
+  CHF: "francima",
+};
+
+function uValuti(valuta: string): string {
+  const naziv = NAZIV_VALUTE_U[valuta.trim().toUpperCase()];
+  return naziv ? `u ${naziv}` : `u ${valuta}`;
+}
+
 export function StaDaUradimKartica({
   mejlId,
+  amount,
   currency,
   posiljalac,
   klijenti,
   fakture,
+  telefon = false,
 }: {
   mejlId: string;
+  amount: number;
   currency: string;
   posiljalac: string;
   klijenti: { id: string; name: string }[];
-  fakture: FakturaZaIzbor[];
+  fakture: OtvorenaFakturaZaPovezivanje[];
+  // Korak 8e: raspored reda u listi faktura se razlikuje desktop/telefon (ne samo CSS, videti
+  // StaDaUradimKartica.module.css) - roditelj (DetaljMejlaDesktop/DetaljMejlaTelefon) kaže koji.
+  telefon?: boolean;
 }) {
   const router = useRouter();
   // Ispravka (novootkriveni bag, tačka 3): ova kartica se renderuje DVA PUTA istovremeno (desktop i
@@ -46,9 +75,17 @@ export function StaDaUradimKartica({
 
   const [opcija, setOpcija] = useState<Opcija>("faktura");
   const [klijentId, setKlijentId] = useState(postojeciKlijent?.id ?? NOVI_KLIJENT);
-  const [fakturaId, setFakturaId] = useState(fakture[0]?.id ?? "");
+  // Mb20: ništa nije izabrano u listi dok korisnik ne klikne red (za razliku od starog <select>, koji je
+  // podrazumevano birao prvu fakturu).
+  const [fakturaId, setFakturaId] = useState("");
   const [uToku, setUToku] = useState(false);
   const [greska, setGreska] = useState<string | null>(null);
+
+  const poredjaneFakture = useMemo(
+    () => rasporediFaktureZaPovezivanje({ amount, currency, posiljalac }, fakture),
+    [fakture, amount, currency, posiljalac],
+  );
+  const izabranaFaktura = poredjaneFakture.find((f) => f.id === fakturaId);
 
   async function naNastavi() {
     setGreska(null);
@@ -150,32 +187,86 @@ export function StaDaUradimKartica({
         <div className={styles.sadrzaj}>
           <span className={styles.naslovOpcije}>Poveži sa postojećom fakturom</span>
           <span className={styles.opisOpcije}>Izaberi neku od faktura koje čekaju uplatu.</span>
-          {opcija === "postojeca" && (
-            <div className={styles.poljeOmot}>
-              <span className={styles.labela}>Faktura</span>
-              {fakture.length > 0 ? (
-                <div className={styles.selectOmot}>
-                  <select
-                    className={styles.select}
-                    data-testid="izbor-fakture"
-                    value={fakturaId}
-                    onChange={(e) => setFakturaId(e.target.value)}
-                  >
-                    {fakture.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.number} · {f.clientName} · {formatNovacPunoKod(f.amount, currency)}
-                      </option>
-                    ))}
-                  </select>
-                  <span className={styles.selectStrelica}>
-                    <IkonaChevronDole size={16} />
-                  </span>
-                </div>
-              ) : (
-                <span className={styles.napomena}>Nema faktura u ovoj valuti koje čekaju uplatu.</span>
-              )}
-            </div>
-          )}
+          {opcija === "postojeca" &&
+            (poredjaneFakture.length > 0 ? (
+              <div className={styles.listaFaktura} data-testid="lista-faktura">
+                {poredjaneFakture.map((f) => {
+                  const izabrano = f.id === fakturaId;
+                  return (
+                    // div, ne label (ugnježdeni <label> u <label> opcije "Poveži sa postojećom fakturom" bi
+                    // bio nevažeći HTML i nepouzdano menjao OBA radija na klik) - klik bilo gde u redu ipak
+                    // bira fakturu preko onClick-a ovde, radio ostaje tastaturno dostupan.
+                    <div
+                      key={f.id}
+                      className={`${telefon ? styles.redFaktureTelefon : styles.redFaktureDesktop} ${izabrano ? styles.redFaktureIzabran : ""}`}
+                      data-testid={`faktura-red-${f.id}`}
+                      onClick={() => setFakturaId(f.id)}
+                    >
+                      <input
+                        type="radio"
+                        name={`faktura-${radioGroupId}`}
+                        className={styles.radio}
+                        checked={izabrano}
+                        onChange={() => setFakturaId(f.id)}
+                      />
+                      {telefon ? (
+                        <div className={styles.sadrzajTelefon}>
+                          <div className={styles.redTelefonGore}>
+                            <span>{f.number}</span>
+                            <span>{formatNovacPuno(f.amount, f.currency)}</span>
+                          </div>
+                          <div className={styles.redTelefonDole}>
+                            <span className={styles.klijentReda}>{f.clientName}</span>
+                            {f.oznaka && (
+                              <span
+                                className={`${styles.oznaka} ${f.oznaka === "druga-valuta" ? styles.oznakaUpozorenje : styles.oznakaNeutralna}`}
+                              >
+                                {NAZIV_OZNAKE[f.oznaka]}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className={styles.sadrzajDesktop}>
+                          <span className={styles.brojIKlijent}>
+                            {f.number} · {f.clientName}
+                          </span>
+                          {f.oznaka && (
+                            <span
+                              className={`${styles.oznaka} ${f.oznaka === "druga-valuta" ? styles.oznakaUpozorenje : styles.oznakaNeutralna}`}
+                            >
+                              {NAZIV_OZNAKE[f.oznaka]}
+                            </span>
+                          )}
+                          <span className={styles.iznosReda}>{formatNovacPuno(f.amount, f.currency)}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {izabranaFaktura &&
+                  (izabranaFaktura.oznaka === "druga-valuta" ? (
+                    <div className={styles.upozorenjeValuta} data-testid="upozorenje-druga-valuta">
+                      <span className={styles.upozorenjeValutaIkona}>
+                        <IkonaUpozorenje size={18} />
+                      </span>
+                      <span className={styles.upozorenjeValutaTekst}>
+                        Faktura je {uValuti(izabranaFaktura.currency)}, a priliv je {uValuti(currency)}. Proveri da li
+                        je to prava faktura.
+                      </span>
+                    </div>
+                  ) : (
+                    <span className={styles.opisOpcije} data-testid="recenica-povezivanje">
+                      Priliv od {formatNovacPuno(amount, currency)} knjižim uz fakturu {izabranaFaktura.number} i
+                      označavam je kao plaćenu.
+                    </span>
+                  ))}
+              </div>
+            ) : (
+              <span className={styles.opisOpcije}>
+                Nemaš nijednu fakturu koja čeka uplatu. Izaberi &quot;Napravi fakturu za ovaj priliv&quot;.
+              </span>
+            ))}
         </div>
       </label>
 
@@ -203,7 +294,7 @@ export function StaDaUradimKartica({
           type="button"
           varijanta="primarno"
           className={styles.dugmeNastavi}
-          disabled={uToku}
+          disabled={uToku || (opcija === "postojeca" && !fakturaId)}
           onClick={naNastavi}
           data-testid="nastavi-pomoc"
         >

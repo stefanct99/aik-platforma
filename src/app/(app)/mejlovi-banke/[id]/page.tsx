@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 import { odrediPrikazDetalja } from "@/lib/bank-emails";
 import { ucitajDetaljMejla } from "@/lib/bank-emails-db";
 import { getClientsForUser } from "@/lib/clients";
-import { getUnpaidInvoicesForCurrency } from "@/lib/invoices";
+import { getOtvoreneFaktureZaPovezivanje } from "@/lib/invoices";
 import { getBusinessForUser } from "@/lib/business";
 import { DetaljMejlaEkran } from "../DetaljMejlaEkran";
 
@@ -26,10 +26,7 @@ export default async function MejlBankeDetaljPage({ params }: { params: Promise<
   // (treba_pomoc_priliv), da ostali prikazi ne nose nepotreban upit.
   const [klijenti, fakture] =
     prikaz === "treba_pomoc_priliv"
-      ? await Promise.all([
-          getClientsForUser(session.user.id),
-          getUnpaidInvoicesForCurrency(session.user.id, mejl.currency!),
-        ])
+      ? await Promise.all([getClientsForUser(session.user.id), getOtvoreneFaktureZaPovezivanje(session.user.id)])
       : [[], []];
 
   // Potpis u podrazumevanom odgovoru banci (Mb7, Korak "Mejlovi banke 5") - isto polje kao Mb4/Mb12.

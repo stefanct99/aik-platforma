@@ -376,7 +376,16 @@ export function InvoiceEditor({
   }
 
   async function sacuvajNacrtIZatvori() {
+    // Bez ovoga (bug nađen dok se popravljalo dugme "Sačuvaj nacrt" na formi): klik odmah posle izmene
+    // polja ne otkazuje već zakazano automatsko čuvanje (2s), pa ono kasnije opet zove cuvajNacrt() sa
+    // STARIM (null) trenutniId iz svog zatvaranja i napravi DRUGU fakturu umesto da samo ažurira prvu -
+    // isto što naSacuvajNacrt/naPregledajIPosalji već rade ispravno.
+    if (vremeTajmera.current) clearTimeout(vremeTajmera.current);
     const rezultat = await cuvajNacrt();
+    // Ne uspe čuvanje (npr. bez klijenta) - greška se već prikazuje (cuvajNacrt: nacrtKlijentGreska),
+    // ostani na formi umesto da preusmeriš kao da je uspelo (korisnik bi inače izgubio unetu formu bez
+    // objašnjenja, nađeno dok se popravljalo dugme "Sačuvaj nacrt" na formi).
+    if (!rezultat) return;
     if (naBankEmailAkoPostoji(rezultat)) return;
     router.push("/fakture");
   }
@@ -773,7 +782,11 @@ export function InvoiceEditor({
                 </>
               ) : (
                 <>
-                  <Button type="button" varijanta="sekundarno" onClick={naSacuvajNacrt}>
+                  {/* Ista akcija kao dugme "Sačuvaj nacrt" na koraku pregleda/u modalu "Sačuvati kao
+                      nacrt?" (ista poruka greške, isto preusmeravanje na /fakture posle uspešnog
+                      čuvanja) - PRE popravke je ovo dugme čuvalo nacrt ali ostajalo na istoj strani,
+                      bez vidljive potvrde (naSacuvajNacrt), pa je izgledalo da "ne radi ništa". */}
+                  <Button type="button" varijanta="sekundarno" onClick={sacuvajNacrtIZatvori}>
                     Sačuvaj nacrt
                   </Button>
                   <a href="#" className={styles.promeniIzgledLink} onClick={(e) => { e.preventDefault(); naPromeniIzgled(); }}>

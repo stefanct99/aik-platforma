@@ -32,6 +32,17 @@ async function main() {
       console.log(JSON.stringify(faktura));
       break;
     }
+    case "find-draft-invoice-by-item-desc": {
+      // (Popravka dugmeta "Sačuvaj nacrt" na formi, e2e/invoice-draft.spec.ts) - test treba pouzdano da
+      // nađe BAŠ SVOJ nacrt preko liste faktura (bez filtriranja nacrta od ranijih testova u istom fajlu,
+      // koji ima samo jednu zajedničku probnu firmu), umesto da nagađa koji red je "prvi" u UI listi.
+      const faktura = await prisma.invoice.findFirstOrThrow({
+        where: { status: "nacrt", items: { some: { desc: argumenti.desc } } },
+        select: { id: true },
+      });
+      console.log(JSON.stringify(faktura));
+      break;
+    }
     case "set-default-template-accent": {
       const biznis = await prisma.business.findFirstOrThrow({
         where: { name: "E2E Probna Firma" },

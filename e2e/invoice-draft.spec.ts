@@ -23,6 +23,21 @@ test("klik na 'Sačuvaj nacrt' SA FORME preusmerava na listu faktura, nacrt je t
   await expect(red).toContainText("Nacrt");
 });
 
+// Isto dugme, scenario bez ijedne stavke (samo klijent izabran) - Dinarska Firma (E2E), ne Acme, da ne
+// bude dvosmisleno sa drugim nacrtima za Acme napravljenim u ovom fajlu.
+test("klik na 'Sačuvaj nacrt' SA FORME sa samo klijentom (bez stavki) preusmerava, nacrt je u listi sa statusom 'Nacrt'", async ({ page }) => {
+  await page.goto("/fakture/nova");
+  await page.getByRole("button", { name: "Izaberi klijenta" }).click();
+  await page.getByRole("button", { name: /Dinarska Firma \(E2E\)/ }).click();
+
+  await page.getByRole("button", { name: "Sačuvaj nacrt" }).first().click();
+  await page.waitForURL("**/fakture");
+
+  await page.getByRole("button", { name: /Nacrti/ }).click();
+  const red = page.getByRole("row", { name: /Dinarska Firma/ }).first();
+  await expect(red).toContainText("Nacrt");
+});
+
 // Postojeći tok (otvori nacrt, izmeni, pošalji) ne sme da se pokvari popravkom dugmeta - obilazi ceo put
 // od čuvanja (dugme na formi) do slanja (zadatak tačka 4).
 test("nacrt sačuvan dugmetom sa forme se kasnije otvara, menja i uspešno šalje", async ({ page }) => {

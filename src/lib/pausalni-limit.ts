@@ -16,17 +16,24 @@ export type PausalniLimitRezultat = {
   limit: number;
 };
 
+// Donja granica kliznog prozora od 365 dana unazad od "danas" - izdvojeno (Korak 9g) da ga "Udeo
+// klijenata u prihodu" (src/lib/udeo-klijenata.ts) koristi ISTI prozor, bez razilaženja.
+export function pre365Dana(danas: Date): Date {
+  const granica = new Date(danas);
+  granica.setUTCDate(granica.getUTCDate() - 365);
+  return granica;
+}
+
 // Uplata čiji je iznosRsd null (devizna uplata bez upisanog kursa - Korak 9a, kurs dolazi tek u 9b) se
 // NE RAČUNA u zbir - isto pravilo kao za uplate "bez fakture" u prototipu (nema čime da se sabere).
 export function izracunajPausalniLimit(
   uplate: { datum: Date; iznosRsd: number | null }[],
   danas: Date,
 ): PausalniLimitRezultat {
-  const pre365Dana = new Date(danas);
-  pre365Dana.setUTCDate(pre365Dana.getUTCDate() - 365);
+  const granica = pre365Dana(danas);
 
   const ukupno = uplate
-    .filter((u) => u.iznosRsd != null && u.datum >= pre365Dana && u.datum <= danas)
+    .filter((u) => u.iznosRsd != null && u.datum >= granica && u.datum <= danas)
     .reduce((zbir, u) => zbir + u.iznosRsd!, 0);
 
   const procenat = Math.round((ukupno / LIMIT_PAUSALACA) * 1000) / 10;

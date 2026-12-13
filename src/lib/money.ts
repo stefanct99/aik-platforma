@@ -42,6 +42,16 @@ export function formatProcenat(p: number): string {
   });
 }
 
+// Procenat udela klijenta (Korak 9g, Kp11/Kp12) - jedna decimala, ali BEZ suvišne ",0" (zadatak: "78%",
+// ne "78,0%"; "21,4%" ostaje). Različito od formatProcenat iznad (koji UVEK ima jednu decimalu, npr.
+// "21,9%" za limit) - namerna razlika, frejmovi Kp1/Kp7 i Kp11/Kp12 pokazuju svaki svoj obrazac.
+export function formatProcenatPrirodno(p: number): string {
+  return p.toLocaleString("sr-RS", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
+  });
+}
+
 // Mejlovi banke (Korak "Mejlovi banke 3"): dokumenta "Raspored priliva"/"Nalog za prodaju deviza" prikazuju
 // go iznose BEZ koda/simbola valute u nekoliko redova tabele (valuta je već posebno napisana, npr. "Valuta:
 // EUR" iznad) - ISTI srpski format (zarez, dve decimale) kao formatNovacPunoKod, samo bez ${valuta} na kraju.

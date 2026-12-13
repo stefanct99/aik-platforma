@@ -19,7 +19,12 @@ import {
   IkonaKnjigaPrihodaPrazno,
 } from "@/components/ui/icons";
 import { formatDatumSrpski } from "@/lib/datum";
-import { formatNovacPuno, formatNovacKompaktno, formatProcenat } from "@/lib/money";
+import {
+  formatNovacPuno,
+  formatNovacKompaktno,
+  formatProcenat,
+  formatProcenatPrirodno,
+} from "@/lib/money";
 import { izracunajPausalniLimit, LIMIT_PAUSALACA } from "@/lib/pausalni-limit";
 import {
   godinePrihoda,
@@ -30,10 +35,17 @@ import {
   uplataRec,
   type PrihodRed,
 } from "@/lib/prihodi";
+import {
+  izracunajUdeoKlijenata,
+  redoviZaPrikazUdela,
+  klijentPrekoPraga,
+} from "@/lib/udeo-klijenata";
 import { DodajPrihodPanel } from "./DodajPrihodPanel";
 import { IzveziDialog } from "./IzveziDialog";
 import { LimitBaner } from "./LimitBaner";
 import { PrihodPanel } from "./PrihodPanel";
+import { UdeoKlijenataBaner } from "./UdeoKlijenataBaner";
+import { UdeoKlijenataKartica } from "./UdeoKlijenataKartica";
 import styles from "./KnjigaPrihodaTab.module.css";
 
 const MESECI = [
@@ -97,6 +109,27 @@ export function KnjigaPrihodaTab({
       ),
     [redovi, danas],
   );
+  const udeoKlijenata = useMemo(
+    () =>
+      izracunajUdeoKlijenata(
+        redovi.map((r) => ({
+          datum: new Date(r.datumIso),
+          iznosRsd: r.iznosRsd,
+          klijentId: r.klijentId,
+          klijentIme: r.klijentIme,
+        })),
+        danas,
+      ),
+    [redovi, danas],
+  );
+  const redoviUdela = useMemo(
+    () => redoviZaPrikazUdela(udeoKlijenata),
+    [udeoKlijenata],
+  );
+  const klijentPreko = useMemo(
+    () => klijentPrekoPraga(udeoKlijenata),
+    [udeoKlijenata],
+  );
 
   const redoviTaba = tab === "devizni" ? devizni : dinarski;
   const redoviZaBrojace = useMemo(
@@ -155,6 +188,12 @@ export function KnjigaPrihodaTab({
         </div>
 
         <LimitBaner procenat={limit.procenat} preostalo={limit.preostalo} />
+        {klijentPreko && (
+          <UdeoKlijenataBaner
+            klijentIme={klijentPreko.klijentIme}
+            procenat={formatProcenatPrirodno(klijentPreko.udeo)}
+          />
+        )}
 
         <div className={styles.kartice}>
           <div className={styles.glavnaKartica}>
@@ -205,6 +244,8 @@ export function KnjigaPrihodaTab({
             </div>
           </div>
         </div>
+
+        {udeoKlijenata.ukupno > 0 && <UdeoKlijenataKartica redovi={redoviUdela} />}
 
         {prazno ? (
           <>

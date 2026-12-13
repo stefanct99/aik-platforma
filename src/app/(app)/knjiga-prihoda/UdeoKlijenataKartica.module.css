@@ -1,0 +1,221 @@
+/* Udeo klijenata u prihodu (Korak 9g, frejmovi Kp11/Kp12, PhKp11/PhKp12). Boje trake/procenta su literalne
+   (ne var(--color-*)) jer se pozadina trake (rgba(22,26,23,0.08) svetla / rgba(255,255,255,0.12) tamna)
+   NE poklapa tačno sa var(--color-border) (0.08/0.102) - vidljivo samo u tamnoj temi (0.12 != 0.102) -
+   zato je ovde doslovna, nezavisna od te promenljive da ne bi slučajno pratila buduću izmenu border tokena.
+   Boja ispune/procenta za NORMALAN red (#0F2A22/#C8F169) i narandžasti red preko praga (#D9961A, #8A5A00
+   tekst / #F2C46B oba u tamnoj) su isto doslovne iz frejma (isti razlog kao LimitBaner.module.css
+   ".traka"/".trakaIspuna" - frejm ne prati var(--color-mark-bg)). */
+.kartica {
+  box-sizing: border-box;
+  /* Doslovno 20px (frejm), ne var(--space-5)=24px - jednak padding gore/dole kao u frejmu (zadatak). */
+  padding: 20px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.glava {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.naslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.podnaslov {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.redovi {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Desktop: ime | traka | procenat | iznos, u jednom redu. */
+.redDesktop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 52px;
+  white-space: nowrap;
+}
+.redDesktop + .redDesktop {
+  border-top: 1px solid var(--color-border);
+}
+
+.ime {
+  width: 240px;
+  flex: none;
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trakaOmot {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: rgba(22, 26, 23, 0.08);
+}
+:global(.appShell[data-theme="tamni"]) .trakaOmot {
+  background: rgba(255, 255, 255, 0.12);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trakaOmot {
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
+.trakaIspuna {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: #0f2a22;
+}
+:global(.appShell[data-theme="tamni"]) .trakaIspuna {
+  background: #c8f169;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trakaIspuna {
+    background: #c8f169;
+  }
+}
+
+.trakaIspunaPreko {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: #d9961a;
+}
+:global(.appShell[data-theme="tamni"]) .trakaIspunaPreko {
+  background: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trakaIspunaPreko {
+    background: #f2c46b;
+  }
+}
+
+.markerPrag {
+  position: absolute;
+  left: 70%;
+  top: -4px;
+  width: 2px;
+  height: 16px;
+  background: var(--color-text-muted);
+}
+
+.procenat {
+  width: 56px;
+  flex: none;
+  text-align: right;
+  font-size: 1rem;
+}
+
+.procenatPreko {
+  width: 56px;
+  flex: none;
+  text-align: right;
+  font-size: 1rem;
+  color: #8a5a00;
+}
+:global(.appShell[data-theme="tamni"]) .procenatPreko {
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .procenatPreko {
+    color: #f2c46b;
+  }
+}
+
+.iznos {
+  width: 130px;
+  flex: none;
+  text-align: right;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* Telefon: procenat je u redu sa imenom (space-between), bez fiksne širine/text-align desktop varijante. */
+.procenatTelefonPreko {
+  color: #8a5a00;
+}
+:global(.appShell[data-theme="tamni"]) .procenatTelefonPreko {
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .procenatTelefonPreko {
+    color: #f2c46b;
+  }
+}
+
+/* Telefon: ime+procenat u prvom redu, traka ispod, bez iznosa. */
+.redTelefon {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+}
+.redTelefon + .redTelefon {
+  border-top: 1px solid var(--color-border);
+}
+
+.redTelefonVrh {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  white-space: nowrap;
+  font-size: 1rem;
+  gap: var(--space-3);
+}
+
+.imeTelefon {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.legenda {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.legendaLinija {
+  flex: none;
+  width: 2px;
+  height: 16px;
+  background: var(--color-text-muted);
+}
+
+/* .trakaOmot ima "flex:1" za desktop red (flex-direction:row, raste vodoravno) - u .redTelefon (flex-
+   direction:column) bi TO ISTO "flex:1" značilo flex-basis:0 na GLAVNOJ (uspravnoj) osi, što bi pregazilo
+   explicitni height:8px i traku učinilo nevidljivom (nađeno uživo u pregledaču dok se ovo gradilo, slika
+   bez trake). Telefon traci treba "width:100%; flex:none" - tačno kao u frejmu (PhKp11/PhKp12). */
+.redTelefon .trakaOmot {
+  flex: none;
+  width: 100%;
+}
+
+@media (max-width: 767px) {
+  .redDesktop {
+    display: none;
+  }
+  .redTelefon {
+    display: flex;
+  }
+  .legenda {
+    align-items: flex-start;
+  }
+  .legendaLinija {
+    margin-top: 2px;
+  }
+}

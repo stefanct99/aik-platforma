@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatNovacKompaktno, formatNovacPuno, formatProcenat } from "./money";
+import { formatNovacKompaktno, formatNovacPuno, formatProcenat, formatProcenatPrirodno } from "./money";
 
 describe("formatNovacKompaktno (lista, kartice - Korak 8a ispravka)", () => {
   it("okrugli iznosi bez decimala, za svaku valutu (primeri iz zadatka)", () => {
@@ -38,5 +38,17 @@ describe("formatProcenat (kartica limita, baner upozorenja - Korak 9a/9f)", () =
 
   it("ceo broj dobija jednu decimalnu nulu", () => {
     expect(formatProcenat(80)).toBe("80,0");
+  });
+});
+
+describe("formatProcenatPrirodno (udeo klijenata - Korak 9g)", () => {
+  it("ceo broj je bez suvišne ',0'", () => {
+    expect(formatProcenatPrirodno(78)).toBe("78");
+    expect(formatProcenatPrirodno(100)).toBe("100");
+  });
+
+  it("decimalni broj zadržava jednu decimalu", () => {
+    expect(formatProcenatPrirodno(21.4)).toBe("21,4");
+    expect(formatProcenatPrirodno(13.7)).toBe("13,7");
   });
 });

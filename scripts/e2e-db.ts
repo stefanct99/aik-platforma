@@ -329,6 +329,43 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "udeo-klijenata-stanje": {
+      // Udeo klijenata u prihodu (Korak 9g, e2e/udeo-klijenata.spec.ts) - čita POSTOJEĆE stanje istog
+      // kliznog prozora (365 dana, ista logika kao set-limit-income/izracunajUdeoKlijenata) PRE nego što
+      // test doda svoje redove, da test može da izračuna koliko treba da doda da sigurno pređe (ili
+      // ostane ispod) 70% BEZ OBZIRA koliko su druge spec datoteke ostavile iza sebe u istom nalogu
+      // (ceo e2e paket deli JEDAN probni nalog kroz čitav run - set-limit-income rešava isti problem na
+      // isti način). Vraća ukupno (zbir svih redova sa clientId i iznosRsd u prozoru) i najveciIznos
+      // (najveći POSTOJEĆI zbir po jednom klijentu) - test proverava da najveciIznos/ukupno već NIJE
+      // >=70% pre "bez upozorenja" scenarija, i računa dominantan iznos u odnosu na ukupno za "sa
+      // upozorenjem" scenario.
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+      });
+      const danasPonoc = new Date();
+      danasPonoc.setUTCHours(0, 0, 0, 0);
+      const pre365Dana = new Date(danasPonoc);
+      pre365Dana.setUTCDate(pre365Dana.getUTCDate() - 365);
+
+      const redovi = await prisma.income.findMany({
+        where: {
+          businessId: biznis.id,
+          date: { gte: pre365Dana, lte: danasPonoc },
+          amountRsd: { not: null },
+          clientId: { not: null },
+        },
+        select: { clientId: true, amountRsd: true },
+      });
+      const poKlijentu = new Map<string, number>();
+      let ukupno = 0;
+      for (const r of redovi) {
+        ukupno += r.amountRsd!;
+        poKlijentu.set(r.clientId!, (poKlijentu.get(r.clientId!) ?? 0) + r.amountRsd!);
+      }
+      const najveciIznos = poKlijentu.size > 0 ? Math.max(...poKlijentu.values()) : 0;
+      console.log(JSON.stringify({ ukupno, najveciIznos }));
+      break;
+    }
     case "delete-manual-incomes": {
       // Čišćenje za e2e/dodaj-prihod.spec.ts (Korak 9d-2) - briše SAMO ono što "Dodaj prihod" pravi
       // (invoiceId null, source "rucno"), bez obzira koliko je testova dodalo redove ili kojim redosledom

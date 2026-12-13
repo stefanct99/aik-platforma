@@ -1,0 +1,27 @@
+/* Raspored za baner "Jedan klijent čini X% tvog prihoda" (Korak 9g, Kp12/PhKp12) - boje/padding/radius
+   dolaze iz LimitBaner.module.css (".baner"/".upozorenje"/".ikonica"/".tekst"/".link", isti tokeni kao
+   postojeći baner limita, zadatak: "iskoristi isti pristup"). Ovaj fajl dodaje SAMO ono što LimitBaner
+   nema: treća kolona (link na desktopu, pored teksta) i telefon varijanta (link ispod teksta). */
+.tekstKolona {
+  flex: 1;
+  min-width: 0;
+}
+
+.linkDesktop {
+  flex: none;
+  white-space: nowrap;
+}
+
+.linkTelefon {
+  display: none;
+  margin-top: 6px;
+}
+
+@media (max-width: 767px) {
+  .linkDesktop {
+    display: none;
+  }
+  .linkTelefon {
+    display: block;
+  }
+}

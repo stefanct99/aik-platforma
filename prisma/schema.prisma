@@ -824,3 +824,27 @@ model BankEmailAttachment {
   @@index([bankEmailId])
   @@map("bank_email_attachment")
 }
+
+// Korak 9h (keš srednjeg kursa NBS) - GLOBALNA tabela, nije vezana za businessId: kurs za dati dan/valutu
+// je isti za sve korisnike, zato se čuva jednom i deli. rateDate je dan koji je TRAŽEN (po kalendaru
+// Europe/Belgrade, videti src/lib/kursevi/) - za neradan dan to je i dalje taj neradni dan (npr. subota),
+// ne dan liste; listDate/listNumber čuvaju NA KOJU listu se stvarno oslanja (za neradan dan to je
+// poslednja objavljena, npr. petak). rate je UVEK za 1 jedinicu valute (već podeljeno "Unit"/"parity" iz
+// izvora, videti kursevi/nbs.ts - NBS i agregator za pojedine valute, npr. JPY/HUF, navode kurs za 100
+// jedinica).
+model ExchangeRate {
+  id String @id @default(cuid())
+
+  rateDate DateTime
+  currency String
+  rate     Decimal @db.Decimal(18, 6)
+
+  listNumber Int
+  listDate   DateTime
+  source     String // "nbs" | "resenje" | "rsd" | "mock" (mock SAMO u e2e, videti kursevi/mock.ts)
+
+  fetchedAt DateTime @default(now())
+
+  @@unique([rateDate, currency])
+  @@map("exchange_rate")
+}

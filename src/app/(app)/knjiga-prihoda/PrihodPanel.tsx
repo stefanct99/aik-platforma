@@ -10,7 +10,7 @@
 // greškom ispod polja Kurs u istom stilu kao ostale forme. Opisano i u izveštaju Koraka 9c.
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Polje } from "@/components/ui/Polje";
@@ -18,7 +18,7 @@ import { SidePanel } from "@/components/ui/SidePanel";
 import { formatDatumSrpski } from "@/lib/datum";
 import { formatNovacPuno } from "@/lib/money";
 import type { PrihodRed } from "@/lib/prihodi";
-import { ispraviPrihodAction, type IspraviPrihodStanje } from "./actions";
+import { ispraviPrihodAction, predloziKursAction, type IspraviPrihodStanje } from "./actions";
 import { ObrisiPrihodDialog } from "./ObrisiPrihodDialog";
 import styles from "./PrihodPanel.module.css";
 
@@ -80,12 +80,28 @@ export function PrihodPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [brojUspesnih]);
 
+  // Korak 9h (zadatak tačka 4) - redni broj OVOG otvaranja "Ispravi", da kasniji (spor mrežni) odgovor
+  // predloga kursa ne upiše vrednost u polje ako je korisnik u međuvremenu zatvorio i ponovo otvorio
+  // izmenu (ili je uopšte zatvorio panel) - bez ovoga bi zastareo odgovor mogao da prepiše svež unos.
+  const otvaranjeIdRef = useRef(0);
+
   function otvoriIspravi() {
+    const trenutnoOtvaranje = ++otvaranjeIdRef.current;
     // Sveže vrednosti iz SAČUVANOG reda (ne ono što je prethodno otkucano i odbačeno preko "Odustani").
     setKursUnos(red.kurs != null ? String(red.kurs) : "");
     setOpisUnos(red.opis ?? "");
     setKursGreska(null);
     setIzmena(true);
+
+    // Kurs još nije upisan (red.kurs == null) - ponudi predlog servisa, ALI samo ako korisnik u
+    // međuvremenu nije već nešto otkucao (polje je i dalje prazno) niti otvorio izmenu iznova.
+    if (jeDevizni && red.kurs == null) {
+      predloziKursAction(red.valuta, red.datumIso).then((predlog) => {
+        if (predlog == null || otvaranjeIdRef.current !== trenutnoOtvaranje) return;
+        const predlogTekst = predlog.toFixed(2);
+        setKursUnos((trenutni) => (trenutni === "" ? predlogTekst : trenutni));
+      });
+    }
   }
 
   function odustani() {

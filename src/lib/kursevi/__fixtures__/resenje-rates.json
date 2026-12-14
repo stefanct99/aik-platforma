@@ -1,0 +1,8 @@
+{
+  "rates": [
+    { "code": "EUR", "date_from": "2026-12-11", "number": 237, "parity": 1, "exchange_middle": 117.7042 },
+    { "code": "USD", "date_from": "2026-12-11", "number": 237, "parity": 1, "exchange_middle": 109.2078 },
+    { "code": "JPY", "date_from": "2026-12-11", "number": 237, "parity": 100, "exchange_middle": 69.88 },
+    { "code": "BGN", "date_from": "2025-12-31", "number": 251, "parity": 1, "exchange_middle": 60.1835 }
+  ]
+}

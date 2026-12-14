@@ -4,6 +4,8 @@
 import { getBusinessForUser } from "./business";
 import { prisma } from "./prisma";
 import type { IstorijaStavka } from "./mejl-banke-odobri";
+import { getSrednjiKurs } from "./kursevi";
+import { izracunajIznosRsd } from "./prihodi";
 
 // "Promeni iznos" (Mb12) - menja SAMO fxProdatoAmount, SAMO dok mejl čeka odobrenje (posle slanja je
 // istorija zaključana - nema izmene prodatog iznosa nakon što je nalog već "poslat" banci). Vraća null
@@ -53,6 +55,14 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
   if (!mejl) return { ishod: "nije_moguce" };
   if (mejl.status === ulaz.targetStatus) return { ishod: "vec_poslato" };
   if (mejl.status !== "ceka_odobrenje") return { ishod: "nije_moguce" };
+
+  // Korak 9h (zadatak tačka 3): kurs se traži PRE transakcije (mrežni poziv - ne sme da drži otvorenu DB
+  // transakciju, videti kursevi-db.ts, do 8s po izvoru). Nikad ne baca i nikad ne blokira slanje - null
+  // znači "bez kursa, kao do sada" (popuniKurseveKojiNedostaju kasnije pokušava ponovo).
+  let kursPriliva: { rate: number } | null = null;
+  if (mejl.amount != null && mejl.currency && mejl.currency !== "RSD") {
+    kursPriliva = await getSrednjiKurs(mejl.currency, mejl.receivedAt).catch(() => null);
+  }
 
   const ishod = await prisma.$transaction(async (tx) => {
     const promena = await tx.bankEmail.updateMany({
@@ -119,6 +129,12 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
           amount: mejl.amount,
           kind: mejl.currency === "RSD" ? "dinarski" : "devizni",
           source: "mejl_banke",
+          // Korak 9h (zadatak tačka 3): kurs je već dobijen PRE transakcije (iznad) - ako nije uspeo,
+          // ostaje kao do sada (rate/amountRsd null, bez greške korisniku; popuniKurseveKojiNedostaju
+          // kasnije pokušava ponovo).
+          ...(kursPriliva != null
+            ? { rate: kursPriliva.rate, amountRsd: izracunajIznosRsd(mejl.amount, kursPriliva.rate) }
+            : {}),
         },
       });
     }

@@ -8,6 +8,14 @@ import { e2eDb } from "./db";
 
 test.describe.configure({ mode: "serial" });
 
+// Relativno na "danas" (ne tvrd datum) - rok (7 dana) mora biti davno prošao, a paidDate mora ostati u
+// poslednjih 30 dana ("Naplaćeno u 30 dana"); 15 dana unazad ostavlja veliku marginu na obe strane.
+function danaUnazadIso(dana: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - dana);
+  return d.toISOString().slice(0, 10);
+}
+
 function parsirajSrBroj(tekst: string): number {
   const cisto = tekst
     .replace(/[^\d,.-]/g, "")
@@ -192,7 +200,7 @@ test("brisanje prihoda vezanog za fakturu: faktura izlazi iz 'Plaćene' i prelaz
     klijent: "Acme",
     valuta: "RSD",
     iznos: 500_000,
-    datum: "2026-11-05", // rok (7 dana) davno prošao, paidDate i dalje u poslednjih 30 dana
+    datum: danaUnazadIso(15), // rok (7 dana) davno prošao, paidDate i dalje u poslednjih 30 dana
   });
 
   await page.goto("/fakture");

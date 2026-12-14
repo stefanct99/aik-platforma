@@ -1346,6 +1346,31 @@ async function main() {
       );
       break;
     }
+    case "seed-exchange-rate": {
+      // Korak 9h, e2e test "povratak izvora": mock fajl (scripts/e2e-server.ts) je FIKSAN za ceo život
+      // e2e servera (jedan proces) - ne može da se menja posred testa da simulira "izvor je sad dostupan
+      // za ovu valutu". Direktan upis u keš (ExchangeRate) je funkcionalno isto, pošto getSrednjiKurs
+      // UVEK prvo gleda keš (kursevi-db.ts) - test ovim simulira da je izvor upravo odgovorio, bez
+      // diranja mreže/mock fajla.
+      const a = argumenti as { rateDate: string; currency: string; rate: number; listNumber?: number };
+      const rateDate = new Date(a.rateDate);
+      await prisma.exchangeRate.upsert({
+        where: { rateDate_currency: { rateDate, currency: a.currency } },
+        create: { rateDate, currency: a.currency, rate: String(a.rate), listNumber: a.listNumber ?? 1, listDate: rateDate, source: "mock" },
+        update: { rate: String(a.rate), listNumber: a.listNumber ?? 1, listDate: rateDate, source: "mock" },
+      });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "kursevi-cisti": {
+      // ExchangeRate je GLOBALNA tabela (nije vezana za probnu firmu, zato je ne čisti "mejlovi-cisti").
+      // GBP/CHF su REZERVISANE valute za e2e testove Koraka 9h (nijedan drugi e2e fajl ih ne koristi,
+      // videti CITAJ_ME.md) - brisanje po valuti (ne po datumu) je dovoljno i bezbedno za ponovljena
+      // pokretanja istog dana (zadatak tačka 4: "pokreni 2x" da se uhvate flaky testovi).
+      await prisma.exchangeRate.deleteMany({ where: { currency: { in: ["GBP", "CHF"] } } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

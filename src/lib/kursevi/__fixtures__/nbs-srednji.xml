@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Exchange_Rates_List>
+ <header>
+  <Copyright>Narodna banka Srbije - zvanicna kursna lista, srednji kurs. Javni podatak.</Copyright>
+  <No>237</No>
+  <Date>11.12.2026</Date>
+  <Type>srednjiKurs</Type>
+ </header>
+ <item>
+  <Code>978</Code>
+  <Country>EMU</Country>
+  <Currency>EUR</Currency>
+  <Unit>1</Unit>
+  <Middle_Rate>117.7042</Middle_Rate>
+ </item>
+ <item>
+  <Code>840</Code>
+  <Country>SAD</Country>
+  <Currency>USD</Currency>
+  <Unit>1</Unit>
+  <Middle_Rate>109.2078</Middle_Rate>
+ </item>
+ <item>
+  <Code>756</Code>
+  <Country>Svajcarska</Country>
+  <Currency>CHF</Currency>
+  <Unit>1</Unit>
+  <Middle_Rate>125.4321</Middle_Rate>
+ </item>
+ <item>
+  <Code>392</Code>
+  <Country>Japan</Country>
+  <Currency>JPY</Currency>
+  <Unit>100</Unit>
+  <Middle_Rate>69.8800</Middle_Rate>
+ </item>
+ <item>
+  <Code>348</Code>
+  <Country>Madjarska</Country>
+  <Currency>HUF</Currency>
+  <Unit>100</Unit>
+  <Middle_Rate>29.4500</Middle_Rate>
+ </item>
+</Exchange_Rates_List>

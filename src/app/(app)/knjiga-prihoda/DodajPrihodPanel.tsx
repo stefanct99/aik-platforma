@@ -7,13 +7,13 @@
 // brojeve po klijentu i chevron - nepotrebno ovde, nema brojeva da se prikažu uz dodavanje).
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Polje } from "@/components/ui/Polje";
 import { SidePanel } from "@/components/ui/SidePanel";
-import { formatDatumSrpski } from "@/lib/datum";
-import { dodajPrihodAction, type DodajPrihodStanje } from "./actions";
+import { formatDatumSrpski, parseDatumSrpski } from "@/lib/datum";
+import { dodajPrihodAction, predloziKursAction, type DodajPrihodStanje } from "./actions";
 import styles from "./DodajPrihodPanel.module.css";
 
 const POCETNO_STANJE: DodajPrihodStanje = {
@@ -53,6 +53,33 @@ export function DodajPrihodPanel({
   const [greskaIznos, setGreskaIznos] = useState<string | null>(null);
   const [greskaValuta, setGreskaValuta] = useState<string | null>(null);
   const [greskaKurs, setGreskaKurs] = useState<string | null>(null);
+
+  // Korak 9h (zadatak tačka 4) - polje Kurs se unapred popuni predlogom servisa kad je izabrana strana
+  // valuta i ispravan datum, ALI samo dok polje još uvek sadrži PRAZNO ili TAČNO poslednji predlog koji je
+  // OVAJ efekat upisao - čim korisnik sam otkuca svoju vrednost, ref više ne odgovara polju i predlog se
+  // više ne nameće (bez obzira što se valuta/datum posle toga možda ponovo promene). Bez novog teksta u
+  // UI - ovo samo menja VREDNOST već postojećeg polja.
+  const poslednjiPredlogKursaRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (vrsta !== "devizni") return;
+    const datum = parseDatumSrpski(datumUnos);
+    if (!datum) return;
+    let zivo = true;
+    predloziKursAction(valuta, datum.toISOString()).then((predlog) => {
+      if (!zivo || predlog == null) return;
+      const predlogTekst = predlog.toFixed(2);
+      setKursUnos((prethodni) => {
+        if (prethodni === "" || prethodni === poslednjiPredlogKursaRef.current) {
+          poslednjiPredlogKursaRef.current = predlogTekst;
+          return predlogTekst;
+        }
+        return prethodni;
+      });
+    });
+    return () => {
+      zivo = false;
+    };
+  }, [vrsta, valuta, datumUnos]);
 
   const [stanje, formAction, uToku] = useActionState(
     dodajPrihodAction,

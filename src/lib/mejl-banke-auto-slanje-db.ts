@@ -25,6 +25,7 @@ import { nazivPlatiocaIliZamena, type BankEmailStatus } from "./bank-emails";
 import { formatNovacPunoKod } from "./money";
 import { posaljiMejlBanci, posaljiRazvojniMejl } from "./mail";
 import { oznaciMejlPoslatimAutomatski } from "./bank-emails-odobri-db";
+import { popuniKurseveKojiNedostaju } from "./kursevi";
 
 export type UlazAutoSlanja = {
   businessId: string;
@@ -148,6 +149,10 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
     if (rezultat.ishod !== "poslato") {
       return rezultat.ishod === "vec_poslato" ? "poslato_automatski" : "ceka_odobrenje";
     }
+
+    // Korak 9h (zadatak tačka 5, "posle odobravanja") - best-effort, sopstveni catch (isti princip kao
+    // obaveštenje ispod): nikad ne sme da pokvari već uspelo slanje koje je upravo potvrđeno gore.
+    await popuniKurseveKojiNedostaju(ulaz.businessId).catch(() => {});
 
     // Tačka D: obaveštenje korisniku je ODVOJENO od uspeha slanja banci - pad obaveštenja NE poništava
     // slanje (samo zapis u log, zadatak).

@@ -9,6 +9,8 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { ucitajDetaljMejla } from "@/lib/bank-emails-db";
 import { azurirajIznosProdaje, oznaciMejlPoslatim } from "@/lib/bank-emails-odobri-db";
+import { getBusinessForUser } from "@/lib/business";
+import { popuniKurseveKojiNedostaju } from "@/lib/kursevi";
 import { potvrdiKurs } from "@/lib/bank-emails-potvrda-kursa-db";
 import { validirajPotvrduKursa, type GreskePotvrdeKursa } from "@/lib/mejl-banke-potvrda-kursa";
 import { ignorisiMejl, poveziSaPostojecomFakturom, posaljiOdgovorBanci } from "@/lib/bank-emails-pomoc-db";
@@ -159,6 +161,11 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
   });
 
   if (rezultat.ishod === "nije_moguce") return { ok: false, opstaGreska: "Slanje nije uspelo, pokušaj ponovo." };
+
+  // Korak 9h (zadatak tačka 5, "posle odobravanja") - best-effort, sopstveni catch (greška ovde ne sme
+  // da pokvari već uspelo slanje potvrđeno gore).
+  const biznis = await getBusinessForUser(userId);
+  if (biznis) await popuniKurseveKojiNedostaju(biznis.id).catch(() => {});
 
   revalidatePath("/mejlovi-banke");
   revalidatePath(`/mejlovi-banke/${id}`);

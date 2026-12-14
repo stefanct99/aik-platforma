@@ -6,11 +6,25 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { parseDatumSrpski } from "@/lib/datum";
 import { dodajPrihod, ispraviPrihod, obrisiPrihod } from "@/lib/prihodi-db";
+import { getSrednjiKurs } from "@/lib/kursevi";
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/prijava");
   return session.user;
+}
+
+// Korak 9h (zadatak tačka 4) - predlog kursa za ručni unos/"Ispravi": NE menja ni jedno polje forme samo
+// ga NUDI pozivaocu (klijentska komponenta odlučuje da li i kako da ga upiše, npr. ne preko postojeće
+// ručno unete vrednosti). Zahteva prijavu (isto kao ostale akcije ovog fajla) SAMO da ovaj poziv ne bude
+// otvoren bilo kome bez sesije - sama vrednost kursa nije poslovna tajna firme (ExchangeRate je globalna
+// tabela), ali bez prijave nema razloga da neko spolja pokreće mrežne pozive ka NBS/agregatoru.
+export async function predloziKursAction(valuta: string, datumIso: string): Promise<number | null> {
+  await trenutniKorisnik();
+  const datum = new Date(datumIso);
+  if (Number.isNaN(datum.getTime())) return null;
+  const kurs = await getSrednjiKurs(valuta, datum).catch(() => null);
+  return kurs?.rate ?? null;
 }
 
 export type IspraviPrihodStanje = { greska: string | null; sacuvano: boolean };

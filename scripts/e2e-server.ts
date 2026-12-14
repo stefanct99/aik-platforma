@@ -2,6 +2,7 @@
 // (aik_test) - NIKAD nad aik_dev. Bezbednosna provera (proveriDaJeTestBaza) se radi OVDE, pre spawn-a, u
 // istom duhu kao scripts/pripremi-test-bazu.ts.
 import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { config } from "dotenv";
@@ -9,6 +10,19 @@ import { proveriDaJeTestBaza } from "../src/lib/test-db-safety";
 
 config({ path: ".env.local" });
 proveriDaJeTestBaza(process.env.DATABASE_URL_TEST);
+
+// Korak 9h: izvor kursa je FIKSAN za ceo proces (src/lib/kursevi/mock.ts) - NIKAD prava mreža u e2e, isti
+// razlog kao FAKE_RESENJE_CITANJE/FAKE_MEJL_BANKE_CITANJE ispod ("da se ne troši novac i ne zavisi od
+// interneta", a ovde i da e2e ne postane zavisan od toga šta NBS stvarno objavi za "danas"). FAJL (ne env
+// promenljiva) - potvrđeno u praksi da Next.js dev server tokom DUGOG procesa (pun e2e paket) ume da
+// izgubi ili ponovo primeni environment, pa čak i promenljiva postavljena ovde ispod u `env` nije uvek
+// vidljiva kodu koji je čita kasnije u životu procesa; fajl na disku je čita se sveže pri svakom pozivu.
+// GBP je JEDINA valuta u mapi - rezervisana isključivo za e2e/kursevi-9h.spec.ts (nijedan drugi e2e fajl je
+// ne koristi) - EUR/USD ostaju bez kursa (kao pre ovog koraka), da se nijedan postojeći test ne promeni.
+// CHF je namerno izostavljen (isti spec, test "izvor nema tu valutu").
+const MOCK_FAJL = path.join(".playwright", ".kurs-izvor-mock.json");
+mkdirSync(path.dirname(MOCK_FAJL), { recursive: true });
+writeFileSync(MOCK_FAJL, JSON.stringify({ GBP: 135.5 }));
 
 const port = process.env.E2E_PORT ?? "3100";
 

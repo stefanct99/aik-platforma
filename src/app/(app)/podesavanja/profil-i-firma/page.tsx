@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getBusinessForUser } from "@/lib/business";
 import { formatDatumSrpski } from "@/lib/datum";
+import { postojiLogoFirme } from "@/lib/logo-db";
 import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { ProfilFirmaForm } from "./ProfilFirmaForm";
 
@@ -14,6 +15,7 @@ export default async function ProfilFirmaPage() {
   if (!session) redirect("/prijava");
 
   const biznis = await getBusinessForUser(session.user.id);
+  const logoPostoji = await postojiLogoFirme(session.user.id);
 
   return (
     <>
@@ -36,6 +38,7 @@ export default async function ProfilFirmaPage() {
           contactEmail: biznis!.contactEmail ?? "",
           phone: biznis!.phone ?? "",
         }}
+        logoPostoji={logoPostoji}
       />
     </>
   );

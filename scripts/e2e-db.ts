@@ -1172,6 +1172,45 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "get-logo-firme": {
+      // "Popravka: ne radi otpremanje slike" - proverava da li je logo stvarno sačuvan za probnu firmu
+      // (test ne čita UI sliku, pita bazu direktno - isto kao "get-podesavanja-slanja").
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const logo = await prisma.businessLogo.findUnique({
+        where: { businessId: biznis.id },
+        select: { mimeType: true },
+      });
+      console.log(JSON.stringify({ postoji: !!logo, mimeType: logo?.mimeType ?? null }));
+      break;
+    }
+    case "obrisi-logo-firme": {
+      // Resetuje logo probne firme pre svakog testa - logo NIJE deo "mejlovi-cisti" (druga domena, Profil i
+      // firma/onboarding, ne Mejlovi banke), zato poseban reset.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.businessLogo.deleteMany({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "postavi-onboarding-korak2": {
+      // "Popravka: ne radi otpremanje slike" - privremeno vraća probnu firmu na Korak 2 onboardinga (gde
+      // je DRUGA kopija istog dropzone bloka) da test stvarno vidi /onboarding Step2Form, NE direktno upisuje
+      // u Business (isti princip kao zadatak: "kroz postojeći tok", ovde je tok sâmo stanje koraka).
+      // Vraća se nazad preko "zavrsi-onboarding" na kraju testa - ostali testovi očekuju onboarding završen.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.business.update({
+        where: { id: biznis.id },
+        data: { onboardingStep: 2, onboardingCompletedAt: null },
+      });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "zavrsi-onboarding": {
+      const { finishOnboarding } = await import("../src/lib/business");
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await finishOnboarding(biznis.ownerId);
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "create-other-user": {
       // Drugi korisnik/firma SA POZNATOM lozinkom (za razliku od "create-other-business", čija se lozinka
       // odmah odbacuje) - treba kad test mora STVARNO da se uloguje kao taj korisnik u novom browser

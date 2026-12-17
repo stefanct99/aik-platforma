@@ -5,6 +5,7 @@ import { trebaPreusmeravanjeNaPrijavu } from "@/lib/auth-guard";
 import { jeDozvoljenaAdminPrijava } from "@/lib/admin-dev-gate";
 import { trebaPreusmeravanjeNaPocetnu } from "@/lib/onboarding-guard";
 import { getBusinessForUser } from "@/lib/business";
+import { postojiLogoFirme } from "@/lib/logo-db";
 import { isValidTema } from "@/lib/theme";
 import { composeInboundAddress } from "@/lib/inbound-mail";
 import { formatDatumSrpski } from "@/lib/datum";
@@ -49,6 +50,7 @@ export default async function OnboardingPage() {
   }
 
   if (korak === 2) {
+    const logoPostoji = await postojiLogoFirme(session!.user.id);
     return (
       <Step2Form
         tema={tema}
@@ -57,6 +59,7 @@ export default async function OnboardingPage() {
           city: biznis?.city ?? "",
           zip: biznis?.zip ?? "",
         }}
+        logoPostoji={logoPostoji}
       />
     );
   }

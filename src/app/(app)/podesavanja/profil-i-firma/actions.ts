@@ -7,6 +7,7 @@ import { isValidMb, isValidPib, isValidZip, jePibFormatIspravan } from "@/lib/id
 import { findKD2025, isValidKD2025Code } from "@/lib/kd-sifre";
 import { parseDatumSrpski } from "@/lib/datum";
 import { updateBusinessProfile } from "@/lib/business";
+import { sacuvajLogoFirme, ukloniLogoFirme } from "@/lib/logo-db";
 
 export type ProfilFirmeStanje = {
   errors: Partial<
@@ -102,4 +103,30 @@ export async function sacuvajProfilFirmeAction(
   });
 
   return { errors: {}, values, sacuvano: true };
+}
+
+// "Popravka: ne radi otpremanje slike" - logo se čuva ODMAH (sopstvena akcija, isti obrazac kao
+// sacuvajPotpisCrtanjemAction u mejlovi-banke/podesavanja/actions.ts), NE čeka se glavno dugme "Sačuvaj
+// izmene" - pozvana direktno (ne kroz useActionState/<form>) jer se poziva i na "izaberi fajl" i na drop
+// događaj, van glavnog <form>-a profila.
+export type LogoStanje = { greska?: string; sacuvano: boolean };
+
+export async function sacuvajLogoAction(formData: FormData): Promise<LogoStanje> {
+  const korisnik = await trenutniKorisnik();
+
+  const fajl = formData.get("logo");
+  if (!(fajl instanceof File)) return { greska: "Nedostaje fajl.", sacuvano: false };
+
+  const bajtovi = Buffer.from(await fajl.arrayBuffer());
+  const rezultat = await sacuvajLogoFirme(korisnik.id, bajtovi);
+  if (!rezultat.ok) return { greska: rezultat.greska, sacuvano: false };
+  return { sacuvano: true };
+}
+
+export async function ukloniLogoAction(): Promise<LogoStanje> {
+  const korisnik = await trenutniKorisnik();
+
+  const rezultat = await ukloniLogoFirme(korisnik.id);
+  if (!rezultat.ok) return { greska: rezultat.greska, sacuvano: false };
+  return { sacuvano: true };
 }

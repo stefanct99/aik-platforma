@@ -179,6 +179,7 @@ model Business {
   calendarEvents     CalendarEvent[]
   bankEmails         BankEmail[]
   signature          BusinessSignature?
+  logo               BusinessLogo?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -203,6 +204,25 @@ model BusinessSignature {
   updatedAt DateTime @updatedAt
 
   @@map("business_signature")
+}
+
+// "Popravka: ne radi otpremanje slike" (logo, Podešavanja → Profil i firma / onboarding Step2) - POSEBAN
+// model (ne kolona na Business), isti razlog kao BusinessSignature iznad - Business je hot-path red (čita
+// se na skoro svakoj stranici preko getBusinessForUser) koji ne treba da nosi do 2MB tereta kad logo nije
+// ni postavljen. Jedan logo po firmi (businessId @unique) - nov upload zamenjuje stari red, "Ukloni" ga
+// briše. mimeType je "image/png" ili "image/svg+xml" - SVG se čuva kao tekst, NE rekoduje (nema biblioteke
+// u projektu za bezbednu rasterizaciju vektora), samo se validira (validirajSlikuLoga).
+model BusinessLogo {
+  id         String   @id @default(cuid())
+  businessId String   @unique
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  bajtovi    Bytes
+  mimeType   String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("business_logo")
 }
 
 // Korak 7, spec 7.13 (Računi): dinarski ili devizni račun firme. "Samo jedan podrazumevani po valuti" je

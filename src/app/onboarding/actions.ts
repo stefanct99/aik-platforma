@@ -13,6 +13,7 @@ import {
   saveOnboardingStep2,
   setOnboardingStep,
 } from "@/lib/business";
+import { sacuvajLogoFirme, ukloniLogoFirme } from "@/lib/logo-db";
 import { Prisma } from "../../../generated/prisma/client";
 
 export type Step1Stanje = {
@@ -114,6 +115,32 @@ export async function saveStep2Action(
 
   await saveOnboardingStep2(korisnik.id, values);
   redirect("/onboarding");
+}
+
+// "Popravka: ne radi otpremanje slike" - logo se čuva ODMAH (isti princip kao
+// podesavanja/profil-i-firma/actions.ts sacuvajLogoAction), NE čeka se "Nastavi" dugme koraka 2. Business
+// red već postoji do koraka 2 (napravljen u koraku 1, saveOnboardingStep1), zato sacuvajLogoFirme/
+// ukloniLogoFirme (preko getBusinessForUser) ovde rade isto kao na Podešavanjima.
+export type LogoStanje = { greska?: string; sacuvano: boolean };
+
+export async function sacuvajLogoAction(formData: FormData): Promise<LogoStanje> {
+  const korisnik = await trenutniKorisnik();
+
+  const fajl = formData.get("logo");
+  if (!(fajl instanceof File)) return { greska: "Nedostaje fajl.", sacuvano: false };
+
+  const bajtovi = Buffer.from(await fajl.arrayBuffer());
+  const rezultat = await sacuvajLogoFirme(korisnik.id, bajtovi);
+  if (!rezultat.ok) return { greska: rezultat.greska, sacuvano: false };
+  return { sacuvano: true };
+}
+
+export async function ukloniLogoAction(): Promise<LogoStanje> {
+  const korisnik = await trenutniKorisnik();
+
+  const rezultat = await ukloniLogoFirme(korisnik.id);
+  if (!rezultat.ok) return { greska: rezultat.greska, sacuvano: false };
+  return { sacuvano: true };
 }
 
 // Spec 6.1: i klik na "Nastavi" i na "Podesiću ovo kasnije" u koraku 3 vode dalje bez povezivanja

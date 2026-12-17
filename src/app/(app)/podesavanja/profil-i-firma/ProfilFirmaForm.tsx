@@ -1,15 +1,21 @@
 "use client";
 
-import { useActionState, useRef, useState, type ChangeEvent } from "react";
+import { useActionState, useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Polje } from "@/components/ui/Polje";
 import { Button } from "@/components/ui/Button";
 import { DelatnostCombobox } from "@/components/ui/DelatnostCombobox";
 import { IkonaKalendar, IkonaUpload } from "@/components/ui/icons";
 import { suNazivIliPibPromenjeni } from "@/lib/profil-promene";
-import { sacuvajProfilFirmeAction, type ProfilFirmeStanje } from "./actions";
+import { sacuvajLogoAction, sacuvajProfilFirmeAction, ukloniLogoAction, type ProfilFirmeStanje } from "./actions";
 import styles from "./ProfilFirmaForm.module.css";
 
-export function ProfilFirmaForm({ initial }: { initial: ProfilFirmeStanje["values"] }) {
+export function ProfilFirmaForm({
+  initial,
+  logoPostoji: logoPostojiPocetno,
+}: {
+  initial: ProfilFirmeStanje["values"];
+  logoPostoji: boolean;
+}) {
   const [stanje, action, uToku] = useActionState<ProfilFirmeStanje, FormData>(
     sacuvajProfilFirmeAction,
     { errors: {}, values: initial, sacuvano: false },
@@ -27,6 +33,55 @@ export function ProfilFirmaForm({ initial }: { initial: ProfilFirmeStanje["value
   const [regDate, setRegDate] = useState(initial.regDate);
   const [resetToken, setResetToken] = useState(0);
   const formRef = useRef<HTMLFormElement>(null);
+
+  // "Popravka: ne radi otpremanje slike" - logo se čuva ODMAH (sopstvena akcija), NE čeka glavno dugme
+  // "Sačuvaj izmene" za ostatak forme (isti princip kao potpis, ObrasciZaBankuKartica.tsx). logoVerzija
+  // menja ?v= na <img> da pregledač ne pokaže keširanu staru sliku posle "Promeni".
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const [logoPostoji, setLogoPostoji] = useState(logoPostojiPocetno);
+  const [logoVerzija, setLogoVerzija] = useState(0);
+  const [greskaLogo, setGreskaLogo] = useState<string | null>(null);
+  const [logoUToku, setLogoUToku] = useState(false);
+
+  async function otpremiLogo(fajl: File) {
+    setLogoUToku(true);
+    setGreskaLogo(null);
+    const formData = new FormData();
+    formData.set("logo", fajl);
+    const rezultat = await sacuvajLogoAction(formData);
+    setLogoUToku(false);
+    if (!rezultat.sacuvano) {
+      setGreskaLogo(rezultat.greska ?? "Nije uspelo, pokušaj ponovo.");
+      return;
+    }
+    setLogoPostoji(true);
+    setLogoVerzija((v) => v + 1);
+  }
+
+  function onBiranjeLogoFajla(dogadjaj: ChangeEvent<HTMLInputElement>) {
+    const fajl = dogadjaj.target.files?.[0];
+    dogadjaj.target.value = "";
+    if (fajl) void otpremiLogo(fajl);
+  }
+
+  function onIspustiLogoFajl(dogadjaj: DragEvent<HTMLDivElement>) {
+    dogadjaj.preventDefault();
+    const fajl = dogadjaj.dataTransfer.files?.[0];
+    if (fajl) void otpremiLogo(fajl);
+  }
+
+  async function ukloniLogo() {
+    setLogoUToku(true);
+    setGreskaLogo(null);
+    const rezultat = await ukloniLogoAction();
+    setLogoUToku(false);
+    if (!rezultat.sacuvano) {
+      setGreskaLogo(rezultat.greska ?? "Nije uspelo, pokušaj ponovo.");
+      return;
+    }
+    setLogoPostoji(false);
+    setLogoVerzija((v) => v + 1);
+  }
 
   function onReset() {
     setTrenutniNaziv(initial.name);
@@ -159,15 +214,56 @@ export function ProfilFirmaForm({ initial }: { initial: ProfilFirmeStanje["value
 
       <div className={styles.logoPolje}>
         <span className={styles.logoLabela}>Logo (nije obavezno)</span>
-        <div className={styles.dropzone}>
-          <span className={styles.dropzoneIkona}>
-            <IkonaUpload size={24} />
-          </span>
-          <span className={styles.dropzoneTekst}>
-            Prevuci logo ovde ili <u>izaberi fajl</u>
-          </span>
-          <span className={styles.dropzonePomoc}>PNG ili SVG, do 2 MB. Možeš ga dodati i kasnije.</span>
-        </div>
+        {logoPostoji ? (
+          <div className={styles.logoAkcije}>
+            <span className={styles.logoPregled}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- slika sa autentifikovane rute
+                  (no-store), ne next/image optimizovana statička slika. */}
+              <img src={`/api/podesavanja/logo?v=${logoVerzija}`} alt="Logo firme" />
+            </span>
+            <Button
+              type="button"
+              varijanta="sekundarno"
+              onClick={() => logoInputRef.current?.click()}
+              disabled={logoUToku}
+            >
+              Promeni
+            </Button>
+            <Button type="button" varijanta="sekundarno" onClick={() => void ukloniLogo()} disabled={logoUToku}>
+              {logoUToku ? "Uklanjam..." : "Ukloni"}
+            </Button>
+          </div>
+        ) : (
+          <div className={styles.dropzone} onDragOver={(e) => e.preventDefault()} onDrop={onIspustiLogoFajl}>
+            <span className={styles.dropzoneIkona}>
+              <IkonaUpload size={24} />
+            </span>
+            <span className={styles.dropzoneTekst}>
+              Prevuci logo ovde ili{" "}
+              <button
+                type="button"
+                className={styles.dropzoneLink}
+                onClick={() => logoInputRef.current?.click()}
+                disabled={logoUToku}
+              >
+                izaberi fajl
+              </button>
+            </span>
+            <span className={styles.dropzonePomoc}>PNG ili SVG, do 2 MB. Možeš ga dodati i kasnije.</span>
+          </div>
+        )}
+        <input
+          ref={logoInputRef}
+          type="file"
+          accept=".png,.svg,image/png,image/svg+xml"
+          className={styles.skrivenInput}
+          onChange={onBiranjeLogoFajla}
+        />
+        {greskaLogo && (
+          <p className={styles.greska} role="alert">
+            {greskaLogo}
+          </p>
+        )}
       </div>
 
       <div className={styles.dugmad}>

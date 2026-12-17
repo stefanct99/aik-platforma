@@ -7,7 +7,7 @@ import { prisma } from "./prisma";
 import { napraviIpsQrPayload } from "./porez-ips-qr";
 import { generisiQrSliku } from "./porez-ips-qr-slika";
 import { STAVKE_RESENJA, type NacinPlacanja, type VrstaStavke } from "./porez-resenje";
-import { nazivMesecaUsluge, rokPoreza } from "./porez-rokovi";
+import { godinaResenjaZaMesec, nazivMesecaUsluge, rokPoreza } from "./porez-rokovi";
 
 export type StavkaPlacanja = {
   vrsta: VrstaStavke;
@@ -42,22 +42,23 @@ const SAMO_GODINA_MESEC = /^(\d{4})-(0[1-9]|1[0-2])$/;
 // popravka) - ekran mora da radi i tada, da se pogrešno označena uplata može poništiti direktno sa ove
 // rute (/porez karticu "Sledeća uplata" posle toga ne vodi ovamo - nema novog ulaza, samo ruta mora da
 // radi kad se otvori direktno, zadatak).
-export async function getPodaciZaPlacanje(
-  userId: string,
-  mesec: string,
-  danas: Date,
-): Promise<PodaciPlacanja> {
+export async function getPodaciZaPlacanje(userId: string, mesec: string): Promise<PodaciPlacanja> {
   const poklapanje = SAMO_GODINA_MESEC.exec(mesec);
   if (!poklapanje) return null;
 
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return null;
 
-  // Rešenje je uvek za TEKUĆU (stvarnu) godinu, isto kao getPoreskiPregled - mesec URL-a može upasti u
-  // SLEDEĆU kalendarsku godinu (npr. akontacija za decembar dospeva u januaru), a i dalje ga pokriva
-  // rešenje tekuće godine (novo rešenje za narednu godinu još ne postoji dok ne stigne januar).
+  // Rešenje je uvek za godinu USLUGE (period na koji se obaveza odnosi), ne za godinu u kojoj rok pada
+  // niti za "trenutnu" (danas) godinu u trenutku čitanja - mesec URL-a može upasti u SLEDEĆU kalendarsku
+  // godinu (npr. akontacija za decembar dospeva u januaru). POPRAVKA - ranije se ovde koristilo
+  // "danas.getFullYear()" (rešenje tekuće godine), što kvari slučaj kad je "danas" već u januaru i
+  // postoji (ili NE postoji) novo rešenje za tu (januarsku) godinu - obaveza za decembar ostaje vezana za
+  // staro rešenje bez obzira na to. Godina rešenja se zato izvodi ISKLJUČIVO iz perioda obaveze
+  // (godinaResenjaZaMesec, isto pravilo kao nazivMesecaUsluge), nikad iz "danas" - isto rešenje kao
+  // oznaciMesecPlacenim ispod.
   const resenje = await prisma.taxDecision.findUnique({
-    where: { businessId_year: { businessId: biznis.id, year: danas.getFullYear() } },
+    where: { businessId_year: { businessId: biznis.id, year: godinaResenjaZaMesec(mesec) } },
     include: { obligations: true },
   });
   if (!resenje) return null;
@@ -180,6 +181,18 @@ export async function ponistiStavkuPlacenu(
 // ulogovanog korisnika (nema spoljašnjeg businessId/decisionId parametra) - izolacija po firmi je zato
 // strukturna, ne treba posebna provera vlasništva kao obligationBiznis (koja postoji jer oznaciStavkuPlacenom
 // prima STRANI obligationId).
+//
+// POPRAVKA (dijalog u kalendaru se nije zatvarao, otkriveno e2e testiranjem) - "godina"/"mesecBroj" ovde su
+// DEADLINE mesec (kljucMeseca iz rokPoreza, videti porez-rokovi.ts:112), ne mesec USLUGE - za decembar
+// (usluga) je to januar SLEDEĆE kalendarske godine. Rešenje (TaxDecision) je UVEK za godinu USLUGE (period
+// na koji se obaveza odnosi), ne za deadline godinu niti za "trenutnu" (danas) godinu u trenutku plaćanja -
+// prva popravka ovde je pogrešno uzimala "danas.getFullYear()" (radi slučaja "danas je decembar, rok je
+// januar"), ali bi to kvarilo obrnut slučaj: danas je januar, plaća se decembarska obaveza, a rešenje za
+// NOVU (danas) godinu ili još ne postoji (iako staro, ispravno rešenje postoji) ili postoji i razlikuje se
+// od starog (tad bi se pogrešno uzelo novo). Zato se godina rešenja izvodi ISKLJUČIVO iz perioda obaveze
+// (godinaResenjaZaMesec, isto pravilo kao nazivMesecaUsluge), nikad iz "danas" - isto rešenje kao
+// getPodaciZaPlacanje iznad. "godina"/"mesecBroj" i dalje idu u TaxPayment (taj upis JESTE po deadline
+// godini/mesecu, dosledno sa oznaciStavkuPlacenom i getPodaciZaPlacanje).
 export async function oznaciMesecPlacenim(
   userId: string,
   godina: number,
@@ -189,8 +202,9 @@ export async function oznaciMesecPlacenim(
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Obaveza ne postoji." };
 
+  const kljucMeseca = `${godina}-${String(mesecBroj).padStart(2, "0")}`;
   const resenje = await prisma.taxDecision.findUnique({
-    where: { businessId_year: { businessId: biznis.id, year: godina } },
+    where: { businessId_year: { businessId: biznis.id, year: godinaResenjaZaMesec(kljucMeseca) } },
     include: { obligations: true },
   });
   if (!resenje || resenje.obligations.length === 0) return { ok: false, razlog: "Obaveza ne postoji." };

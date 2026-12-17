@@ -152,7 +152,10 @@ describe("azurirajPodsetnikeZaKorisnika (Korak 10e-13)", () => {
 
   it("Korak 10f-3 (Kalendar 'Označi kao plaćeno' za ceo mesec): dugme 'Plati' nestaje, obaveštenje ostaje, ponovljen poziv ne pravi novi red", async () => {
     const { korisnik } = await napraviKorisnikaSaFirmom("Zvonce Firma 7");
-    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA, IZNOSI);
+    // "TEST_GODINA-01" je DEADLINE mesec (januar) - rešenje kojem ta obaveza pripada je rešenje godine
+    // USLUGE, tj. TEST_GODINA - 1 (decembar prethodne godine), ne TEST_GODINA (videti
+    // godinaResenjaZaMesec/oznaciMesecPlacenim u porez-placanje-db.ts).
+    await sacuvajRucniUnosPoreza(korisnik.id, TEST_GODINA - 1, IZNOSI);
     const rok = rokPoreza(`${TEST_GODINA}-01`);
 
     await azurirajPodsetnikeZaKorisnika(korisnik.id, rok);

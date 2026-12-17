@@ -61,3 +61,6 @@ next-env.d.ts
 # Dev alat za simulaciju dolaznih mejlova banke (scripts/simuliraj-mejl-banke.ts) - primeri mejlova i
 # lokalni manifest probnih redova, nikad u git-u (ceo folder, zadatak).
 /test-mejlovi
+
+# Privremeni skript fajlovi (pisu se u koren projekta, brišu se odmah posle upotrebe) - nikad u git-u.
+.scratch*

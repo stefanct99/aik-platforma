@@ -15,8 +15,7 @@ export default async function PlacanjePage({
   if (!session) redirect("/prijava");
 
   const { mesec } = await params;
-  const danas = new Date();
-  const podaci = await getPodaciZaPlacanje(session.user.id, mesec, danas);
+  const podaci = await getPodaciZaPlacanje(session.user.id, mesec);
   // Neispravan format meseca, nema rešenja za tu godinu ili obaveza nedostaje - povratak na /porez.
   // Mesec koji je VEĆ U CELINI PLAĆEN se i dalje prikazuje normalno (Korak 10c-2 popravka) - ekran mora
   // da radi i tad, da se pogrešno označena uplata može poništiti.

@@ -149,6 +149,18 @@ export function nazivMesecaUsluge(kljucMeseca: string): string {
   return MESECI_SR[(mesec - 2 + 12) % 12];
 }
 
+// taxDecisionYearForDeadlineMonth - rešenje (TaxDecision) kojem obaveza pripada je UVEK za godinu USLUGE
+// (period na koji se porez/doprinosi odnose), ne za godinu u kojoj rok pada niti za "trenutnu" godinu u
+// trenutku plaćanja/čitanja - isto "prethodni mesec" pravilo kao nazivMesecaUsluge iznad, samo vraća
+// GODINU umesto naziva: za januar (akontacija decembarske usluge) to je PRETHODNA kalendarska godina od
+// kljucMeseca, inače ISTA godina. Obaveza za decembar 2026 ostaje vezana za rešenje 2026 i kad se plaća u
+// januaru 2027, čak i ako dotle već postoji (drugačije) rešenje za 2027.
+export function godinaResenjaZaMesec(kljucMeseca: string): number {
+  const godina = Number(kljucMeseca.slice(0, 4));
+  const mesec = Number(kljucMeseca.slice(5, 7));
+  return mesec === 1 ? godina - 1 : godina;
+}
+
 // taxMonthlyTotal
 export function ukupnoMesecno(stavke: { monthlyAmount: number }[]): number {
   return stavke.reduce((zbir, s) => zbir + s.monthlyAmount, 0);

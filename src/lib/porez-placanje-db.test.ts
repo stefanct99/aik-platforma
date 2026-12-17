@@ -65,7 +65,7 @@ describe("getPodaciZaPlacanje", () => {
   it("vraća sve 4 stavke, sa i bez računa/poziva na broj, niko nije plaćen", async () => {
     const { korisnik, godina } = await napraviKorisnikaSaFirmomIResenjem("Placanje Test Firma 1");
     const mesec = `${godina}-11`;
-    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec);
     expect(podaci).not.toBeNull();
     expect(podaci!.stavke).toHaveLength(4);
     expect(podaci!.brojPlacenih).toBe(0);
@@ -88,8 +88,8 @@ describe("getPodaciZaPlacanje", () => {
 
   it("neispravan format meseca vraća null", async () => {
     const { korisnik, godina } = await napraviKorisnikaSaFirmomIResenjem("Placanje Test Firma 2");
-    expect(await getPodaciZaPlacanje(korisnik.id, "nije-mesec", new Date())).toBeNull();
-    expect(await getPodaciZaPlacanje(korisnik.id, `${godina}-13`, new Date())).toBeNull();
+    expect(await getPodaciZaPlacanje(korisnik.id, "nije-mesec")).toBeNull();
+    expect(await getPodaciZaPlacanje(korisnik.id, `${godina}-13`)).toBeNull();
   });
 
   it("nema rešenja za tu godinu vraća null", async () => {
@@ -107,7 +107,7 @@ describe("getPodaciZaPlacanje", () => {
       regDate: new Date("2024-01-01"),
     });
     const mesec = `${new Date().getFullYear()}-11`;
-    expect(await getPodaciZaPlacanje(korisnik.id, mesec, new Date())).toBeNull();
+    expect(await getPodaciZaPlacanje(korisnik.id, mesec)).toBeNull();
   });
 });
 
@@ -122,7 +122,7 @@ describe("oznaciStavkuPlacenom / ponistiStavkuPlacenu", () => {
     const oznaka = await oznaciStavkuPlacenom(korisnik.id, porezObligacija.id, godina, 11);
     expect(oznaka).toEqual({ ok: true });
 
-    const posleOznake = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    const posleOznake = await getPodaciZaPlacanje(korisnik.id, mesec);
     expect(posleOznake!.brojPlacenih).toBe(1);
     expect(posleOznake!.stavke.find((s) => s.vrsta === "porez")!.placeno).toBe(true);
 
@@ -140,7 +140,7 @@ describe("oznaciStavkuPlacenom / ponistiStavkuPlacenu", () => {
     });
     expect(posleResetovanja).toBeNull(); // red obrisan, ne samo status promenjen
 
-    const konacno = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    const konacno = await getPodaciZaPlacanje(korisnik.id, mesec);
     expect(konacno!.brojPlacenih).toBe(0);
   });
 
@@ -151,7 +151,7 @@ describe("oznaciStavkuPlacenom / ponistiStavkuPlacenu", () => {
     for (const o of resenje.obligations) {
       await oznaciStavkuPlacenom(korisnik.id, o.id, godina, 11);
     }
-    const podaci = await getPodaciZaPlacanje(korisnik.id, `${godina}-11`, new Date(godina, 10, 20));
+    const podaci = await getPodaciZaPlacanje(korisnik.id, `${godina}-11`);
     expect(podaci).not.toBeNull();
     expect(podaci!.brojPlacenih).toBe(4);
     expect(podaci!.stavke.every((s) => s.placeno)).toBe(true);
@@ -159,7 +159,7 @@ describe("oznaciStavkuPlacenom / ponistiStavkuPlacenu", () => {
     // Poništavanje JEDNE stavke iz potpuno plaćenog meseca vraća mesec u "nije u celini plaćeno".
     const porezObligacija = resenje.obligations.find((o) => o.kind === "porez")!;
     await ponistiStavkuPlacenu(korisnik.id, porezObligacija.id, godina, 11);
-    const posle = await getPodaciZaPlacanje(korisnik.id, `${godina}-11`, new Date(godina, 10, 20));
+    const posle = await getPodaciZaPlacanje(korisnik.id, `${godina}-11`);
     expect(posle!.brojPlacenih).toBe(3);
     expect(posle!.stavke.find((s) => s.vrsta === "porez")!.placeno).toBe(false);
   });
@@ -187,7 +187,7 @@ describe("oznaciMesecPlacenim (Korak 10f-3, Kalendar - dugme 'Označi kao plaće
     const rezultat = await oznaciMesecPlacenim(korisnik.id, godina, 11);
     expect(rezultat).toEqual({ ok: true });
 
-    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec);
     expect(podaci!.brojPlacenih).toBe(4);
     expect(podaci!.stavke.every((s) => s.placeno)).toBe(true);
   });
@@ -200,7 +200,7 @@ describe("oznaciMesecPlacenim (Korak 10f-3, Kalendar - dugme 'Označi kao plaće
     const rezultat = await oznaciMesecPlacenim(korisnik.id, godina, 11, datumIzDijaloga);
     expect(rezultat).toEqual({ ok: true });
 
-    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec, new Date(godina, 10, 20));
+    const podaci = await getPodaciZaPlacanje(korisnik.id, mesec);
     expect(podaci!.brojPlacenih).toBe(4);
     const uplate = await prisma.taxPayment.findMany({
       where: { businessId: (await prisma.business.findFirstOrThrow({ where: { ownerId: korisnik.id } })).id, year: godina, month: 11 },
@@ -238,6 +238,58 @@ describe("oznaciMesecPlacenim (Korak 10f-3, Kalendar - dugme 'Označi kao plaće
 
     const drugi = await oznaciMesecPlacenim(korisnik.id, godina, 11);
     expect(drugi).toEqual({ ok: false, razlog: "Mesec je već u celosti plaćen." });
+  });
+
+  // Decembar (usluga) - deadline mesec je januar SLEDEĆE kalendarske godine (isto kao Kalendar/Lista za
+  // decembarsku uslugu - videti kalendar-db.ts/izracunajDrzavuZaMesec). Rešenje kojem obaveza pripada je
+  // UVEK rešenje godine USLUGE (godina, ne godina+1) - izvedeno iz perioda obaveze (godinaResenjaZaMesec),
+  // NIKAD iz "danas" (ranija, nedovoljna popravka koristila je "danas.getFullYear()", što bi pokvarilo
+  // scenario (b) i (c) ispod - pokriveno da se ne vrati).
+  it("(a) danas je decembar, plaća se decembarska obaveza (rok januar) - rešenje godine usluge se nalazi", async () => {
+    const { korisnik, godina } = await napraviKorisnikaSaFirmomIResenjem("Mesec Plac Firma Decembar A");
+    const rezultat = await oznaciMesecPlacenim(korisnik.id, godina + 1, 1);
+    expect(rezultat).toEqual({ ok: true });
+
+    const biznis = await prisma.business.findFirstOrThrow({ where: { ownerId: korisnik.id } });
+    const uplate = await prisma.taxPayment.findMany({
+      where: { businessId: biznis.id, year: godina + 1, month: 1 },
+    });
+    expect(uplate).toHaveLength(4); // upisano pod DEADLINE (godina+1, januar), rešenje nađeno preko godine usluge
+  });
+
+  it("(b) danas je već januar, rešenje za NOVU (januarsku) godinu JOŠ NE postoji - staro rešenje i dalje pokriva decembarsku obavezu", async () => {
+    const { korisnik, godina } = await napraviKorisnikaSaFirmomIResenjem("Mesec Plac Firma Decembar B");
+    // Namerno se NE pravi rešenje za godina+1 - ovo je tačno slučaj koji bi "danas.getFullYear()" (januar)
+    // pogrešno tražio i vratio "Obaveza ne postoji.", iako staro (ispravno) rešenje postoji.
+    const rezultat = await oznaciMesecPlacenim(korisnik.id, godina + 1, 1);
+    expect(rezultat).toEqual({ ok: true });
+  });
+
+  it("(c) danas je već januar, rešenje za NOVU godinu POSTOJI i razlikuje se od starog - mora se uzeti STARO (godina usluge), ne novo", async () => {
+    const { korisnik, biznis, godina } = await napraviKorisnikaSaFirmomIResenjem("Mesec Plac Firma Decembar C");
+    // Novo (drugačije) rešenje za SLEDEĆU godinu, kao da ga je korisnik već uneo u januaru.
+    await sacuvajRucniUnosPoreza(korisnik.id, godina + 1, {
+      porez: 999_000,
+      pio: 999_000,
+      zdravstveno: 999_000,
+      nezaposlenost: 999_000,
+    });
+    const novoResenje = await prisma.taxDecision.findUniqueOrThrow({
+      where: { businessId_year: { businessId: biznis.id, year: godina + 1 } },
+      include: { obligations: true },
+    });
+
+    const rezultat = await oznaciMesecPlacenim(korisnik.id, godina + 1, 1);
+    expect(rezultat).toEqual({ ok: true });
+
+    const uplate = await prisma.taxPayment.findMany({
+      where: { businessId: biznis.id, year: godina + 1, month: 1 },
+    });
+    expect(uplate).toHaveLength(4);
+    // Mora biti označeno STARO (godina usluge) rešenje - da je pogrešno uzeto novo (godina+1), ovde bi
+    // stajali ID-evi NJEGOVIH obaveza (999_000 stavke), ne starog rešenja.
+    const novihObligationIda = new Set(novoResenje.obligations.map((o) => o.id));
+    expect(uplate.every((u) => !novihObligationIda.has(u.obligationId))).toBe(true);
   });
 
   it("nema rešenja za tu godinu - greška, ništa se ne upisuje", async () => {

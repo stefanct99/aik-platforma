@@ -85,6 +85,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
     const sadaOdobrenja = new Date("2026-12-06T12:00:00.000Z");
     const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
       adresa: "obavestenja@erstebank.rs",
+      partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: sadaOdobrenja.toISOString() }],
       staSamUradio: [],
       sada: sadaOdobrenja,
@@ -149,6 +150,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
 
     const ulaz = {
       adresa: "obavestenja@erstebank.rs",
+      partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
       staSamUradio: [],
       sada: new Date("2026-12-06T12:00:00.000Z"),
@@ -215,6 +217,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
 
     const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
       adresa: "obavestenja@erstebank.rs",
+      partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
       staSamUradio: [],
       sada: new Date("2026-12-06T12:00:00.000Z"),
@@ -227,5 +230,129 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
     });
     expect(fakturaPosle.status).toBe("placena");
     expect(fakturaPosle.events.map((d) => d.tip)).toEqual(["placena"]);
+  });
+
+  // Korak 8g (zadatak tačka 2): partija knjiženja uneta na ekranu odobravanja se upisuje na Income.
+  it("partija knjiženja (dinarski) se upisuje na Income kad je prosleđena", async () => {
+    const { korisnik, biznis } = await napraviFirmu("Odobri DB Firma 4");
+    const klijent = await createClient(korisnik.id, klijentPodaci("Dinarski Klijent"));
+    const faktura = await prisma.invoice.create({
+      data: {
+        businessId: biznis.id,
+        clientId: klijent.id,
+        number: "OD-4",
+        currency: "RSD",
+        lang: "sr",
+        issueDate: new Date(),
+        dueDays: 7,
+        status: "nacrt",
+        items: { create: [{ desc: "Usluga", qty: 1, price: 40_000 }] },
+      },
+    });
+    const primljeno = new Date("2026-12-01T09:00:00.000Z");
+    const mejl = await prisma.bankEmail.create({
+      data: {
+        businessId: biznis.id,
+        senderName: "Erste Bank",
+        senderEmail: "obavestenja@erstebank.rs",
+        subject: "Priliv 400,00 RSD",
+        body: "",
+        receivedAt: primljeno,
+        kind: "priliv",
+        amount: 40_000,
+        currency: "RSD",
+        status: "ceka_odobrenje",
+        replyTo: "obavestenja@erstebank.rs",
+        staSamUradio: [],
+        clientId: klijent.id,
+        invoiceId: faktura.id,
+      },
+    });
+
+    const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
+      adresa: "nbnerezidni@erstebank.rs",
+      partijaKnjizenja: "1-123-45",
+      istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
+      staSamUradio: [],
+      sada: new Date("2026-12-06T12:00:00.000Z"),
+    });
+    expect(rezultat.ishod).toBe("poslato");
+
+    const uplata = await prisma.income.findFirstOrThrow({ where: { invoiceId: faktura.id } });
+    expect(uplata.partijaKnjizenja).toBe("1-123-45");
+  });
+
+  // Korak 8g verifikacija (zadatak tačka 3a) - ručno slanje ("Odobri i pošalji banci") trajno zapamti
+  // domen banke (iz "adresa") kao "potvrđen" za tu firmu, da ga automatsko slanje kasnije prihvati
+  // (proveriUsloveAutoSlanja, mejl-banke-auto-slanje.ts).
+  it("ručno slanje dodaje domen banke u Business.confirmedBankDomains (malim slovima)", async () => {
+    const { korisnik, biznis } = await napraviFirmu("Odobri DB Firma 5 Domen");
+    const klijent = await createClient(korisnik.id, klijentPodaci("Domen Klijent"));
+    const mejl = await prisma.bankEmail.create({
+      data: {
+        businessId: biznis.id,
+        senderName: "Erste Bank",
+        senderEmail: "obavestenja@ErsteBank.rs",
+        subject: "Priliv 500,00 EUR",
+        body: "",
+        receivedAt: new Date("2026-12-01T09:00:00.000Z"),
+        kind: "priliv",
+        amount: 50_000,
+        currency: "EUR",
+        status: "ceka_odobrenje",
+        replyTo: "obavestenja@ErsteBank.rs",
+        staSamUradio: [],
+        clientId: klijent.id,
+      },
+    });
+
+    expect((await prisma.business.findUniqueOrThrow({ where: { id: biznis.id } })).confirmedBankDomains).toEqual([]);
+
+    const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
+      adresa: "devizniprilivi@ErsteBank.rs",
+      partijaKnjizenja: null,
+      istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
+      staSamUradio: [],
+      sada: new Date("2026-12-06T12:00:00.000Z"),
+    });
+    expect(rezultat.ishod).toBe("poslato");
+
+    const biznisPosle = await prisma.business.findUniqueOrThrow({ where: { id: biznis.id } });
+    expect(biznisPosle.confirmedBankDomains).toEqual(["erstebank.rs"]);
+  });
+
+  it("ručno slanje NE duplira domen koji je već potvrđen", async () => {
+    const { korisnik, biznis } = await napraviFirmu("Odobri DB Firma 6 Domen Dvaput");
+    await prisma.business.update({ where: { id: biznis.id }, data: { confirmedBankDomains: ["erstebank.rs"] } });
+    const klijent = await createClient(korisnik.id, klijentPodaci("Domen Klijent 2"));
+    const mejl = await prisma.bankEmail.create({
+      data: {
+        businessId: biznis.id,
+        senderName: "Erste Bank",
+        senderEmail: "obavestenja@erstebank.rs",
+        subject: "Priliv 600,00 EUR",
+        body: "",
+        receivedAt: new Date("2026-12-01T09:00:00.000Z"),
+        kind: "priliv",
+        amount: 60_000,
+        currency: "EUR",
+        status: "ceka_odobrenje",
+        replyTo: "obavestenja@erstebank.rs",
+        staSamUradio: [],
+        clientId: klijent.id,
+      },
+    });
+
+    const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
+      adresa: "devizniprilivi@erstebank.rs",
+      partijaKnjizenja: null,
+      istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
+      staSamUradio: [],
+      sada: new Date("2026-12-06T12:00:00.000Z"),
+    });
+    expect(rezultat.ishod).toBe("poslato");
+
+    const biznisPosle = await prisma.business.findUniqueOrThrow({ where: { id: biznis.id } });
+    expect(biznisPosle.confirmedBankDomains).toEqual(["erstebank.rs"]);
   });
 });

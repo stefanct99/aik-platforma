@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { izracunajOtisakObrasca, izvuciPlanObrasca } from "./plan-obrasca";
+import { izracunajOtisakObrasca, izvuciPlanObrasca, jeDegenerisanPlanObrasca } from "./plan-obrasca";
 
 const FOLDER = path.join(process.cwd(), "test-mejlovi", "obrasci");
 
@@ -54,4 +54,50 @@ describe("pravi obrasci - zahtev za prodaju deviza", () => {
     expect(plan.imaPolja).toBe(true);
     expect(plan.polja).toHaveLength(11);
   });
+});
+
+// Korak "Mejlovi banke 8h" - stabilnost otiska: DVA RAZLIČITA prava primerka ISTOG obrasca (različita
+// transakcija) moraju dati ISTI otisak (preduslov za prepoznavanje u FormTemplate), a RAZLIČITI tipovi
+// obrasca moraju dati RAZLIČIT otisak. Dokazano na pravim primercima (izveštaj) - ovde samo trajna provera,
+// bez ikakve lične vrednosti (samo poređenje hex stringova).
+describe("pravi obrasci - stabilnost otiska preko različitih primeraka", () => {
+  const deviznoA = "Devizni prilivi pravna lica-FT25268NZ317.pdf";
+  const deviznoB = "Devizni prilivi pravna lica-FT25280BHXXQ.pdf";
+  it.skipIf(!postoji(deviznoA) || !postoji(deviznoB))("devizno obaveštenje - dva prava primerka, isti otisak", async () => {
+    const planA = await izvuciPlanObrasca(await fs.promises.readFile(putanja(deviznoA)));
+    const planB = await izvuciPlanObrasca(await fs.promises.readFile(putanja(deviznoB)));
+    expect(izracunajOtisakObrasca(planA)).toBe(izracunajOtisakObrasca(planB));
+  });
+
+  const dinarskoA = "Priliv 485012.pdf";
+  const dinarskoB = "Priliv 486483.pdf";
+  it.skipIf(!postoji(dinarskoA) || !postoji(dinarskoB))("dinarsko obaveštenje - dva prava primerka, isti otisak", async () => {
+    const planA = await izvuciPlanObrasca(await fs.promises.readFile(putanja(dinarskoA)));
+    const planB = await izvuciPlanObrasca(await fs.promises.readFile(putanja(dinarskoB)));
+    expect(izracunajOtisakObrasca(planA)).toBe(izracunajOtisakObrasca(planB));
+  });
+
+  it.skipIf(!postoji(deviznoA) || !postoji(dinarskoA))("devizno i dinarsko obaveštenje - različit otisak", async () => {
+    const planDevizno = await izvuciPlanObrasca(await fs.promises.readFile(putanja(deviznoA)));
+    const planDinarsko = await izvuciPlanObrasca(await fs.promises.readFile(putanja(dinarskoA)));
+    expect(izracunajOtisakObrasca(planDevizno)).not.toBe(izracunajOtisakObrasca(planDinarsko));
+  });
+});
+
+// Korak 8h (poslednje pre pregleda, tačka 1): poznata tri obrasca (devizno sa poljima, dinarsko BEZ polja
+// ali sa stabilnim natpisima, zahtev sa poljima) moraju ostati prepoznata kao NEDEGENERISANI - inače bi
+// mapirajObrazac (mapa-obrasca.ts) netačno odbio da ih ikad upiše/pogodi u FormTemplate kešu.
+describe("pravi obrasci - nisu degenerisani (keš i dalje radi)", () => {
+  for (const ime of [
+    "Devizni prilivi pravna lica.pdf",
+    "Priliv 485012.pdf",
+    "Priliv 486483.pdf",
+    "Zahtev za prodaju deviza.pdf",
+    "Zahtev za prodaju deviza - USD.pdf",
+  ]) {
+    it.skipIf(!postoji(ime))(`${ime} - nije degenerisan plan`, async () => {
+      const plan = await izvuciPlanObrasca(await fs.promises.readFile(putanja(ime)));
+      expect(jeDegenerisanPlanObrasca(plan)).toBe(false);
+    });
+  }
 });

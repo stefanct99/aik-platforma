@@ -13,24 +13,40 @@ import {
 } from "./mejl-banke-odobri";
 
 describe("validirajOdobrenje", () => {
-  it("prolazi bez grešaka za ispravne vrednosti", () => {
-    expect(validirajOdobrenje("banka@primer.rs", "Re: nešto", "Poštovani,")).toEqual({});
+  it("prolazi bez grešaka za ispravne vrednosti (devizni, partija se ne proverava)", () => {
+    expect(validirajOdobrenje("banka@primer.rs", "Re: nešto", "Poštovani,", false, "")).toEqual({});
   });
 
   it("javlja grešku za neispravnu adresu (bez @)", () => {
-    expect(validirajOdobrenje("nije-mejl", "Naslov", "Poruka").adresa).toBe("Upiši ispravnu adresu pre slanja.");
+    expect(validirajOdobrenje("nije-mejl", "Naslov", "Poruka", false, "").adresa).toBe(
+      "Upiši ispravnu adresu pre slanja.",
+    );
   });
 
   it("javlja grešku za praznu/samo-razmak adresu", () => {
-    expect(validirajOdobrenje("   ", "Naslov", "Poruka").adresa).toBeDefined();
+    expect(validirajOdobrenje("   ", "Naslov", "Poruka", false, "").adresa).toBeDefined();
   });
 
   it("javlja grešku za prazan naslov (posle trim-a)", () => {
-    expect(validirajOdobrenje("a@b.rs", "   ", "Poruka").naslov).toBe("Naslov ne sme biti prazan.");
+    expect(validirajOdobrenje("a@b.rs", "   ", "Poruka", false, "").naslov).toBe("Naslov ne sme biti prazan.");
   });
 
   it("javlja grešku za praznu poruku", () => {
-    expect(validirajOdobrenje("a@b.rs", "Naslov", "").poruka).toBe("Poruka ne sme biti prazna.");
+    expect(validirajOdobrenje("a@b.rs", "Naslov", "", false, "").poruka).toBe("Poruka ne sme biti prazna.");
+  });
+
+  it("dinarski: javlja grešku za praznu partiju knjiženja", () => {
+    expect(validirajOdobrenje("a@b.rs", "Naslov", "Poruka", true, "   ").partijaKnjizenja).toBe(
+      "Upiši partiju knjiženja pre slanja - obavezna je za dinarski priliv.",
+    );
+  });
+
+  it("dinarski: prolazi kad je partija knjiženja uneta", () => {
+    expect(validirajOdobrenje("a@b.rs", "Naslov", "Poruka", true, "1-123-45").partijaKnjizenja).toBeUndefined();
+  });
+
+  it("devizni: partija knjiženja se ne proverava čak ni kad je prazna", () => {
+    expect(validirajOdobrenje("a@b.rs", "Naslov", "Poruka", false, "").partijaKnjizenja).toBeUndefined();
   });
 });
 
@@ -51,20 +67,20 @@ describe("validirajIznosProdaje", () => {
 });
 
 describe("izracunajPrilozi", () => {
-  it("bez fakture i bez fx prodaje: samo raspored priliva", () => {
-    expect(izracunajPrilozi({ invoiceNumber: null, fxProdatoAmount: null })).toEqual(["raspored"]);
+  it("devizni bez fakture: obaveštenje + zahtev za prodaju deviza (UVEK zajedno, zadatak Korak 8g)", () => {
+    expect(izracunajPrilozi({ invoiceNumber: null, jeDinarski: false })).toEqual(["raspored", "prodaja"]);
   });
 
-  it("sa fakturom, bez fx prodaje: faktura + raspored", () => {
-    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", fxProdatoAmount: null })).toEqual(["faktura", "raspored"]);
-  });
-
-  it("sa fakturom i fx prodajom: sva tri priloga, tim redosledom", () => {
-    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", fxProdatoAmount: 60_000 })).toEqual([
+  it("devizni sa fakturom: faktura + obaveštenje + zahtev za prodaju deviza", () => {
+    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", jeDinarski: false })).toEqual([
       "faktura",
       "raspored",
       "prodaja",
     ]);
+  });
+
+  it("dinarski: nikad zahtev za prodaju deviza (nema šta da se prodaje)", () => {
+    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", jeDinarski: true })).toEqual(["faktura", "raspored"]);
   });
 });
 
@@ -74,8 +90,8 @@ describe("nazivFajlaPriloga", () => {
   });
 
   it("raspored i prodaja imaju fiksne nazive", () => {
-    expect(nazivFajlaPriloga("raspored", null)).toBe("Raspored priliva.pdf");
-    expect(nazivFajlaPriloga("prodaja", null)).toBe("Prodaja deviza.pdf");
+    expect(nazivFajlaPriloga("raspored", null)).toBe("Obaveštenje o prilivu.pdf");
+    expect(nazivFajlaPriloga("prodaja", null)).toBe("Zahtev za prodaju deviza.pdf");
   });
 });
 
@@ -160,7 +176,7 @@ describe("dopuniStaSamUradio", () => {
       fxProdatoAmount: null,
       fxProcenat: null,
     });
-    expect(rezultat).toEqual(["Pročitao sam mejl.", "Poslao sam sve banci na adresu iz mejla."]);
+    expect(rezultat).toEqual(["Pročitao sam mejl.", "Poslao sam sve banci na adresu izvedenu iz domena banke."]);
   });
 
   // Korak 7a, ispravka: NE tvrdi da je prodaja već izvršena (kurs se saznaje kasnije, od banke) - isti
@@ -175,7 +191,7 @@ describe("dopuniStaSamUradio", () => {
     });
     expect(rezultat).toEqual([
       "Pročitao sam mejl.",
-      "Poslao sam sve banci na adresu iz mejla.",
+      "Poslao sam sve banci na adresu izvedenu iz domena banke.",
       "Poslao sam banci nalog da proda 50% priliva. Dinare upisujem kad banka javi kurs.",
     ]);
   });
@@ -190,7 +206,7 @@ describe("dopuniStaSamUradio", () => {
     });
     expect(rezultat).toEqual([
       "Pročitao sam mejl.",
-      "Poslao sam sve banci na adresu iz mejla.",
+      "Poslao sam sve banci na adresu izvedenu iz domena banke.",
       "Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs.",
     ]);
   });

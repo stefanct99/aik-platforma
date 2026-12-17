@@ -6,6 +6,7 @@
 // NE pravi Income red i NE šalje ništa banci/klijentu (zadatak) - samo čita i snima mejl za Korak
 // "Mejlovi banke 3" (odobravanje/slanje), koji dolazi kasnije.
 import { createHash } from "node:crypto";
+import { Prisma } from "../../generated/prisma/client";
 import { prisma } from "./prisma";
 import { normalizujNazivZaPoredjenje } from "./normalizacija-naziva";
 import { izracunajUkupno } from "./invoice-status";
@@ -16,7 +17,7 @@ import { prepoznajTipFajla } from "./file-type";
 import { procitajKursIzOdgovora } from "./mejl-banke-citanje-kursa";
 import { odrediProcitaneVrednosti } from "./mejl-banke-potvrda-kursa";
 import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
-import { izracunajFxProdajuAutomatski } from "./mejl-banke-auto-slanje";
+import { izracunajFxProdajuAutomatski, izvediAdresuZaObrazac } from "./mejl-banke-auto-slanje";
 import type { FxMode } from "./mejl-banke-podesavanja";
 import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
 import { upariOdgovorBanke, RECENICA_PREPOZNAO_ODGOVOR, recenicaUparen } from "./mejl-banke-odgovor-banke";
@@ -25,6 +26,9 @@ import {
   pokusajVezivanjeOdgovora,
   ispraviNaTrebaPomoc,
 } from "./mejl-banke-odgovor-banke-db";
+import { izvuciPlanObrasca } from "./obrasci/plan-obrasca";
+import { mapirajObrazac } from "./obrasci/mapa-obrasca";
+import { PrismaSkladisteMapaObrasca } from "./obrasci/skladiste-mapa-db";
 
 // Namerno NE uvozi TeloPrijemaMejla iz prijem-mejla-db.ts (koji uvozi OVU datoteku za obradiMejlBanke) -
 // krug uvoza bi inače postojao samo zbog JEDNOG tipa. Pozivalac (prijem-mejla-db.ts) već seče priloge na
@@ -67,6 +71,22 @@ function izvuciPdfBajtove(attachments: UlazniMejlBanke["attachments"]): Buffer[]
     }
   }
   return bajtoviPoPrilogu;
+}
+
+// Korak "Mejlovi banke 8h" - preduslov za popunjavanje PRAVOG obrasca banke (src/lib/obrasci/): dok ovo
+// nije postojalo, sirovi bajtovi priloga su se koristili SAMO u memoriji za AI čitanje (iznad) i nikad se
+// nisu čuvali (zadatak tačka 1 ranijeg koraka). Ovde se, PO PRILOGU (ne ograničeno na
+// NAJVISE_PDF_PRILOGA_ZA_CITANJE - to ograničenje je o trošku AI poziva, ne o čuvanju), zadržava Buffer SAMO
+// za priloge koji se byte-sniffing-om prepoznaju kao pravi PDF (null za sve ostalo) - isti princip
+// prepoznavanja kao gore. Čuva se u BankEmailAttachment.bajtovi (bank-emails-prilog-db.ts), privatno uz
+// mejl, brisano kaskadno zajedno sa njim.
+function izvuciPdfBajtovePoPrilogu(attachments: UlazniMejlBanke["attachments"]): (Buffer | null)[] {
+  return attachments.map((prilog) => {
+    if (!prilog.contentBase64) return null;
+    const bajtovi = Buffer.from(prilog.contentBase64, "base64");
+    const prepoznat = prepoznajTipFajla(bajtovi);
+    return prepoznat.ok && prepoznat.tip === "pdf" ? bajtovi : null;
+  });
 }
 
 export type IshodMejlaBanke =
@@ -171,6 +191,9 @@ type PodaciZaCuvanje = {
   replyTo: string;
   staSamUradio: string[];
   attachmentNames: string[];
+  // Korak 8h - poravnato PO INDEKSU sa attachmentNames (null gde prilog nije pravi PDF) - videti
+  // izvuciPdfBajtovePoPrilogu.
+  bajtoviPoPrilogu?: (Buffer | null)[];
   dedupeKey: string;
   fxProdatoAmount: number | null;
   // Korak 8b, zadatak tačka 4: forenzička napomena BEZ ličnih podataka, upisana u istoriju SAMO kad su
@@ -204,7 +227,14 @@ async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise
       dedupeKey: p.dedupeKey,
       fxProdatoAmount: p.fxProdatoAmount,
       attachments: p.attachmentNames.length
-        ? { create: p.attachmentNames.map((naziv) => ({ naziv })) }
+        ? {
+            // new Uint8Array(...) (ne direktno Buffer) - isti razlog kao sacuvajPotpisFirme u potpis-db.ts:
+            // Prisma 7 traži Uint8Array<ArrayBuffer>, Buffer je tipiziran kao Uint8Array<ArrayBufferLike>.
+            create: p.attachmentNames.map((naziv, i) => {
+              const bajtovi = p.bajtoviPoPrilogu?.[i] ?? null;
+              return { naziv, bajtovi: bajtovi ? new Uint8Array(bajtovi) : null };
+            }),
+          }
         : undefined,
     },
     select: { id: true, receivedAt: true },
@@ -230,6 +260,7 @@ export async function obradiMejlBanke(
   // memoriji, odvojeno od imenaPriloga ispod.
   const imenaPriloga = telo.attachments.map((p) => p.fileName);
   const pdfBajtovi = izvuciPdfBajtove(telo.attachments);
+  const bajtoviPoPrilogu = izvuciPdfBajtovePoPrilogu(telo.attachments);
 
   // Zaštita (zadatak tačka 4): sprečavanje dupliranja istog mejla - provera PRE AI poziva (nema smisla
   // trošiti AI poziv na mejl koji se već jednom sačuvao, npr. webhook ponovni pokušaj isporuke).
@@ -274,6 +305,7 @@ export async function obradiMejlBanke(
       replyTo: posiljaocAdresa,
       staSamUradio: ["Nisam uspeo da pročitam mejl."],
       attachmentNames: imenaPriloga,
+      bajtoviPoPrilogu,
       dedupeKey,
       fxProdatoAmount: null,
     });
@@ -321,6 +353,7 @@ export async function obradiMejlBanke(
       replyTo: r.adresaZaOdgovor?.trim() || posiljaocAdresa,
       staSamUradio: sanitizujStaSamUradio(r.staSamUradio),
       attachmentNames: imenaPriloga,
+      bajtoviPoPrilogu,
       dedupeKey: dedupeKeyZaCuvanje,
       fxProdatoAmount: null,
     });
@@ -379,6 +412,7 @@ export async function obradiMejlBanke(
       replyTo: r.adresaZaOdgovor?.trim() || posiljaocAdresa,
       staSamUradio: staSamUradioOdgovora,
       attachmentNames: imenaPriloga,
+      bajtoviPoPrilogu,
       dedupeKey: dedupeKeyZaCuvanje,
       fxProdatoAmount: null,
     });
@@ -439,12 +473,59 @@ export async function obradiMejlBanke(
     dodatneStavke.push("Nisam sigurno prepoznao o čemu je mejl.");
   }
 
-  // Status (zadatak tačka 3): ceka_odobrenje SAMO kad je klijent jasno (nedvosmisleno) pronađen - u SVAKOM
-  // drugom slučaju (klijent nenađen/dvosmislen, ili tip je "nepoznato") treba_pomoc.
-  const status: BankEmailStatus = r.tip === "priliv" && klijent ? "ceka_odobrenje" : "treba_pomoc";
+  // Korak 8g, zadatak tačka 5: adresa primaoca OBRASCA se izvodi iz domena banke (devizniprilivi@/
+  // nbnerezidni@ + domen), NIKAD tvrdo kodirana za jednu banku i NIKAD pogađana - ako domen ne može
+  // pouzdano da se utvrdi iz adrese koju je AI pročitao (ili pošiljaoca, kao do sada), mejl ide u
+  // "Treba pomoć" (status ispod) umesto da se pošalje na pogađanu adresu.
+  const bankovaAdresa = r.adresaZaOdgovor?.trim() || posiljaocAdresa;
+  const izvedenaAdresa = r.tip === "priliv" ? izvediAdresuZaObrazac(bankovaAdresa, valuta === "RSD") : { ok: false as const };
+  if (r.tip === "priliv" && !izvedenaAdresa.ok) {
+    dodatneStavke.push("Nisam mogao pouzdano da odredim adresu banke za slanje obrasca.");
+  }
+
+  // Korak 8h NASTAVAK 3 (zadatak tačka 1, ispravka): priliv MORA imati STVARAN, PREPOZNAT obrazac banke
+  // (otisak poznat ILI AI/FAKE uspešno mapira) pre nego što uđe u "ceka_odobrenje" - BEZ IZUZETKA. Ranije
+  // je provera bila preskočena kad nijedan prepoznatljiv PDF nije priložen (bajtoviPoPrilogu svi null) -
+  // to je dozvoljavalo prilivima BEZ ikakvog priloga banke da uđu u ceka_odobrenje, iako nema šta da se
+  // popuni/pošalje na ekranu odobravanja (zadatak tačka 2: aplikacija NIKAD ne šalje sopstveni imitiran
+  // dokument). Zato "obrazacPrepoznat" sad podrazumevano NIJE prepoznat - postaje true SAMO kad JE priložen
+  // pravi PDF I taj PDF je uspešno mapiran. Proverava se SAMO kad bi mejl inače i onako ušao u
+  // ceka_odobrenje (klijent+adresa+valuta već rešeni) - nema smisla trošiti AI poziv na mejl koji ionako
+  // ide u treba_pomoc iz drugog razloga. NIKAD ne baca (isti princip kao ostatak ove funkcije) - neuspeh
+  // čitanja/mapiranja se tretira kao "nije prepoznat".
+  let obrazacPrepoznat = false;
+  if (r.tip === "priliv" && klijent && izvedenaAdresa.ok && valuta) {
+    const pdfObrasca = bajtoviPoPrilogu.find((b): b is Buffer => b != null);
+    if (pdfObrasca) {
+      const ocekivanaVrstaObrasca = valuta === "RSD" ? "obavestenje_dinarsko" : "obavestenje_devizno";
+      try {
+        const planObrasca = await izvuciPlanObrasca(pdfObrasca);
+        const rezultatMape = await mapirajObrazac(pdfObrasca, planObrasca, ocekivanaVrstaObrasca, {
+          skladiste: new PrismaSkladisteMapaObrasca(),
+        });
+        obrazacPrepoznat = rezultatMape.ok;
+      } catch {
+        obrazacPrepoznat = false;
+      }
+    }
+  }
+  if (r.tip === "priliv" && klijent && izvedenaAdresa.ok && !obrazacPrepoznat) {
+    dodatneStavke.push(
+      bajtoviPoPrilogu.some((b) => b != null)
+        ? "Nisam prepoznao obrazac banke u prilogu."
+        : "Banka nije poslala obrazac uz ovaj priliv - nema šta da se popuni i pošalje.",
+    );
+  }
+
+  // Status (zadatak tačka 3, dopunjeno Korakom 8g, 8h i NASTAVKOM 3): ceka_odobrenje SAMO kad je klijent
+  // jasno (nedvosmisleno) pronađen I domen banke uspešno izveden I pravi obrazac banke STVARNO prepoznat -
+  // u SVAKOM drugom slučaju (klijent nenađen/dvosmislen, domen nepoznat, obrazac neprepoznat ili uopšte
+  // nije priložen, ili tip je "nepoznato") treba_pomoc.
+  const status: BankEmailStatus =
+    r.tip === "priliv" && klijent && izvedenaAdresa.ok && obrazacPrepoznat ? "ceka_odobrenje" : "treba_pomoc";
 
   const posiljaocNazivZaCuvanje = r.posiljaocPriliva?.trim() || null;
-  const replyTo = r.adresaZaOdgovor?.trim() || posiljaocAdresa;
+  const replyTo = izvedenaAdresa.ok ? izvedenaAdresa.adresa : bankovaAdresa;
   const staSamUradioZaCuvanje = [...sanitizujStaSamUradio(r.staSamUradio), ...dodatneStavke];
   // Korak 8b, zadatak tačka 4: forenzička napomena BEZ ličnih/konkretnih vrednosti - upisuje se u istoriju
   // SAMO kad su telo mejla i PDF naveli različit iznos/valutu (iznosTekst/valuta iznad su već iz PDF-a).
@@ -462,25 +543,43 @@ export async function obradiMejlBanke(
       ? izracunajFxProdajuAutomatski((biznis.fxMode ?? "proknjizi") as FxMode, biznis.fxSellPercent ?? null, amountPara, valuta)
       : null;
 
-  const mejl = await sacuvajMejlBanke(biznis.id, {
-    senderName,
-    senderEmail: posiljaocAdresa,
-    posiljaocNaziv: posiljaocNazivZaCuvanje,
-    subject: telo.subject,
-    body: telo.text ?? "",
-    kind: "priliv",
-    amount: amountPara,
-    currency: valuta,
-    clientId: klijent?.id ?? null,
-    invoiceId: faktura?.id ?? null,
-    status,
-    replyTo,
-    staSamUradio: staSamUradioZaCuvanje,
-    attachmentNames: imenaPriloga,
-    dedupeKey: dedupeKeyZaCuvanje,
-    fxProdatoAmount,
-    napomenaForenzike,
-  });
+  // Korak 8h NASTAVAK 3 (zadatak tačka 3, ispravka): dve ISTOVREMENE obrade istog mejla mogu obe proći
+  // dedupe proveru iznad (findFirst) PRE nego što ijedna sačuva red ("check-then-act" trka - duže kad ova
+  // funkcija radi i vlastiti AI/obrazac poziv, kao gore) - baza ipak garantuje jedinstvenost
+  // (@@unique([businessId, dedupeKey])), pa se druga od dve istovremene obrade ovde sudara sa P2002, NE sa
+  // bacanjem greške (ova funkcija NIKAD ne baca) nego vraćanjem "duplikat" za VEĆ sačuvan red (isti ishod
+  // kao dedupe provera iznad, samo otkriven kasnije).
+  let mejl: { id: string; receivedAt: Date };
+  try {
+    mejl = await sacuvajMejlBanke(biznis.id, {
+      senderName,
+      senderEmail: posiljaocAdresa,
+      posiljaocNaziv: posiljaocNazivZaCuvanje,
+      subject: telo.subject,
+      body: telo.text ?? "",
+      kind: "priliv",
+      amount: amountPara,
+      currency: valuta,
+      clientId: klijent?.id ?? null,
+      invoiceId: faktura?.id ?? null,
+      status,
+      replyTo,
+      staSamUradio: staSamUradioZaCuvanje,
+      attachmentNames: imenaPriloga,
+      bajtoviPoPrilogu,
+      dedupeKey: dedupeKeyZaCuvanje,
+      fxProdatoAmount,
+      napomenaForenzike,
+    });
+  } catch (greska) {
+    if (greska instanceof Prisma.PrismaClientKnownRequestError && greska.code === "P2002") {
+      const vecSacuvan = await prisma.bankEmail.findFirst({
+        where: { businessId: biznis.id, dedupeKey: dedupeKeyZaCuvanje },
+      });
+      if (vecSacuvan) return { ishod: "duplikat", bankEmailId: vecSacuvan.id };
+    }
+    throw greska;
+  }
 
   // Korak 6c, zadatak tačka F: "odmah posle obrade pristiglog mejla... BEZ cron-a" - ovde, i NIGDE drugde
   // (nikad retroaktivno za mejlove koji su VEĆ ceka_odobrenje od ranije).

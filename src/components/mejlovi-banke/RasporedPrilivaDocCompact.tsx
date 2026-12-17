@@ -17,7 +17,7 @@ export function RasporedPrilivaDocCompact({ podaci }: { podaci: RasporedPrilivaP
   return (
     <div className={styles.papir}>
       <div className={styles.zaglavljeRed}>
-        <span className={styles.naslov}>RASPORED PRILIVA</span>
+        <span className={styles.naslov}>OBAVEŠTENJE O PRILIVU</span>
         <span className={styles.datum}>{podaci.datum}</span>
       </div>
       <div className={styles.nalogBanka}>
@@ -33,7 +33,7 @@ export function RasporedPrilivaDocCompact({ podaci }: { podaci: RasporedPrilivaP
           <br />
           {podaci.banka}
           <br />
-          IBAN: {podaci.iban}
+          {podaci.jeDinarski ? "Račun" : "IBAN"}: {podaci.iban}
         </div>
       </div>
       <div className={styles.tabela}>
@@ -42,6 +42,7 @@ export function RasporedPrilivaDocCompact({ podaci }: { podaci: RasporedPrilivaP
         <Red kljuc="Faktura br." vrednost={podaci.brojFakture} />
         <Red kljuc="Osnov priliva" vrednost={podaci.osnovPriliva} />
         <Red kljuc="Šifra osnova" vrednost={podaci.sifraOsnova} />
+        {podaci.partijaKnjizenja != null && <Red kljuc="Partija knjiženja" vrednost={podaci.partijaKnjizenja} />}
       </div>
       <div className={styles.potpis}>Potpis: {podaci.potpis}</div>
     </div>

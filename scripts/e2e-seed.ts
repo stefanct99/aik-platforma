@@ -29,6 +29,21 @@ async function main() {
   await prisma.loginAttempt.deleteMany({ where: { email: E2E_EMAIL } });
   await prisma.verification.deleteMany({ where: { identifier: E2E_EMAIL } });
 
+  // Korak 8g verifikacija (druga, zadatak tačka 2) - ExchangeRate je GLOBALNA tabela (nezavisna od probne
+  // firme, "mejlovi-cisti" je ne čisti - videti "kursevi-cisti" u e2e-db.ts). Dokazano istragom: ako se
+  // webServer (Playwright) ponovo iskoristi iz prethodnog pokretanja čiji mock fajl/cwd nije bio ovaj isti
+  // (npr. probni git worktree na drugoj putanji), getSrednjiKurs (keš-prvo, kursevi-db.ts) može da upiše
+  // PRAVI NBS red za "danas" pre nego što mock fajl uopšte postoji - taj red onda ostaje u kešu i curi u
+  // SVAKI kasniji e2e test za tu valutu/dan, bez obzira na mock. Brisanje ovde (PRE svakog pokretanja
+  // punog paketa, ne samo GBP/CHF) garantuje da nijedan test nikad ne vidi slučajno keširan stvaran kurs.
+  await prisma.exchangeRate.deleteMany();
+
+  // Korak "Mejlovi banke 8h" (zadatak: "ne sme da zavisi od toga da je neko ručno pokrenuo seed nad
+  // aik_dev") - poznati otisci obrazaca banke (FormTemplate) moraju postojati i u aik_test PRE e2e paketa,
+  // isto kao probni nalog iznad - idempotentno (upisiSeedPoznatihObrazaca ne prepisuje postojeći red).
+  const { upisiSeedPoznatihObrazaca } = await import("../src/lib/obrasci/seed");
+  await upisiSeedPoznatihObrazaca();
+
   // Lozinka: nasumična pri svakom pokretanju, upisana SAMO u lokalni git-ignorisan fajl (zadatak tačka 1:
   // "ne štampaj je u izveštaju") - testovi je čitaju odatle, nikad se ne ispisuje na konzoli.
   const lozinka = `E2e-${randomBytes(9).toString("hex")}`;

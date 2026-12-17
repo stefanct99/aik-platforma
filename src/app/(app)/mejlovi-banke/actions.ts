@@ -8,7 +8,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { ucitajDetaljMejla } from "@/lib/bank-emails-db";
-import { azurirajIznosProdaje, oznaciMejlPoslatim } from "@/lib/bank-emails-odobri-db";
+import { azurirajIznosProdaje, oznaciMejlPoslatim, oznaciMejlTrebaPomoc } from "@/lib/bank-emails-odobri-db";
 import { getBusinessForUser } from "@/lib/business";
 import { popuniKurseveKojiNedostaju } from "@/lib/kursevi";
 import { potvrdiKurs } from "@/lib/bank-emails-potvrda-kursa-db";
@@ -19,7 +19,6 @@ import type { GreskePodesavanjaSlanja } from "@/lib/mejl-banke-podesavanja";
 import {
   dopuniStaSamUradio,
   izgradiIstoriju,
-  izracunajPrilozi,
   nazivFajlaPriloga,
   validirajIznosProdaje,
   validirajOdobrenje,
@@ -38,6 +37,7 @@ import { izracunajProdajuDeviza } from "@/lib/mejl-banke-dokumenti";
 import { posaljiMejlBanci } from "@/lib/mail";
 import { createClient } from "@/lib/clients";
 import { prepoznajTipFajla } from "@/lib/file-type";
+import { pripremiPravePrilogeZaSlanje, RAZLOG_NEMA_OBRASCA } from "@/lib/obrasci-banke-slanje";
 
 async function userIdIliNull(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -121,12 +121,32 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
   const naslov = String(formData.get("naslov") ?? "");
   const poruka = String(formData.get("poruka") ?? "");
   const kopijaMeni = formData.get("kopijaMeni") === "1";
+  const partijaKnjizenja = String(formData.get("partijaKnjizenja") ?? "");
+  const jeDinarski = mejl.currency === "RSD";
 
-  const errors = validirajOdobrenje(adresa, naslov, poruka);
+  const errors = validirajOdobrenje(adresa, naslov, poruka, jeDinarski, partijaKnjizenja);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
-  const prilozi = izracunajPrilozi({ invoiceNumber: mejl.invoice?.number ?? null, fxProdatoAmount: mejl.fxProdatoAmount });
-  const naziviPriloga = prilozi.map((vrsta) => nazivFajlaPriloga(vrsta, mejl.invoice?.number ?? null));
+  // Korak 8h (zadatak tačka 2/4): server UVEK iznova pravi PDF-ove iz SAČUVANE vrednosti (partija
+  // knjiženja upravo validirana iznad, ostalo iz baze) - nikad ne prihvata gotov PDF ni vrednosti sa
+  // klijenta/pregleda. Ako pravi obrazac ne može da se pripremi, ništa se ne šalje (status ostaje
+  // ceka_odobrenje, korisnik vidi grešku).
+  const pravePriloge = await pripremiPravePrilogeZaSlanje(userId, mejl, jeDinarski ? partijaKnjizenja.trim() : null);
+  if (!pravePriloge.ok) {
+    // Korak 8h NASTAVAK 3 (zadatak tačka 2, Odluka): nema sačuvanog/prepoznatog pravog obrasca - mejl ide
+    // u "Treba pomoć" (postojeći ekran) UMESTO generičke greške koja bi ostavila korisnika zaglavljenog.
+    if (pravePriloge.razlog === RAZLOG_NEMA_OBRASCA) {
+      await oznaciMejlTrebaPomoc(userId, id, [...mejl.staSamUradio, RAZLOG_NEMA_OBRASCA]);
+      revalidatePath("/mejlovi-banke");
+      revalidatePath(`/mejlovi-banke/${id}`);
+      redirect(`/mejlovi-banke/${id}`);
+    }
+    return { ok: false, opstaGreska: pravePriloge.razlog };
+  }
+
+  const priloziZaSlanje: { naziv: string; bajtovi: Buffer | null }[] = [];
+  if (mejl.invoice) priloziZaSlanje.push({ naziv: nazivFajlaPriloga("faktura", mejl.invoice.number), bajtovi: null });
+  priloziZaSlanje.push(...pravePriloge.prilozi);
 
   try {
     await posaljiMejlBanci({
@@ -134,7 +154,7 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
       cc: kopijaMeni ? mejl.senderEmail : null,
       naslov: naslov.trim(),
       poruka,
-      prilozi: naziviPriloga,
+      prilozi: priloziZaSlanje,
     });
   } catch {
     // Status ostaje ceka_odobrenje (zadatak - ovde se dešava PRE bilo kakvog upisa u bazu), korisnik vidi
@@ -143,12 +163,12 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
   }
 
   const sada = new Date();
-  const jeDinarski = mejl.currency === "RSD";
   const proracun =
     mejl.amount != null && mejl.fxProdatoAmount != null ? izracunajProdajuDeviza(mejl.amount, mejl.fxProdatoAmount) : null;
 
   const rezultat = await oznaciMejlPoslatim(userId, id, {
     adresa: adresa.trim(),
+    partijaKnjizenja: jeDinarski ? partijaKnjizenja.trim() : null,
     istorija: izgradiIstoriju({ receivedAt: mejl.receivedAt, sada, adresa: adresa.trim() }),
     staSamUradio: dopuniStaSamUradio({
       postojece: mejl.staSamUradio,
@@ -281,7 +301,9 @@ export async function posaljiOdgovorBanciAction(mejlId: string, formData: FormDa
       cc: null,
       naslov: `Re: ${mejl.subject}`,
       poruka: tekst,
-      prilozi: prilozi.map((p) => p.naziv),
+      // Van opsega Koraka 8h (ovo je "Treba mi tvoja pomoć" odgovor banci, korisnikov SOPSTVENI prilog,
+      // ne popunjen obrazac) - bajtovi se i dalje ne čuvaju/prosleđuju ovde, isto ponašanje kao do sada.
+      prilozi: prilozi.map((p) => ({ naziv: p.naziv, bajtovi: null })),
     });
   } catch {
     return { ok: false, opstaGreska: "Slanje nije uspelo, pokušaj ponovo." };

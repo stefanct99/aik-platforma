@@ -5,7 +5,7 @@
 // scenarijima - mejl mora da stigne na ceka_odobrenje (Mb12/Mb4), ne da se pošalje automatski.
 import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
-import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
+import { osnovnoTelo, posaljiMejl, sintetickiPrilogPoznatogObavestenja } from "./mejlovi-banke-prijem-posaljiMejl";
 
 test.describe.configure({ mode: "serial" });
 
@@ -24,7 +24,11 @@ async function posaljiPriliv(page: Page, subject: string, iznosTekst: string, va
     page,
     inboundSlug,
     inboundCode,
-    osnovnoTelo({ subject, text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}` }),
+    osnovnoTelo({
+      subject,
+      text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}`,
+      attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
+    }),
   );
   return (await odgovor.json()) as { mejlBanke: { status: string; bankEmailId: string } };
 }
@@ -53,12 +57,15 @@ test("fxMode 'prodaj_sve' - devizni priliv stiže na ručno odobravanje kao Mb12
   const kartica = desktop.getByTestId("prodaja-kartica");
   await expect(kartica.getByText("1.200,00 EUR (100 %)")).toBeVisible();
   await expect(kartica.getByText("0,00 EUR", { exact: true })).toBeVisible();
-  // Prodaja je CELA (100%, ne delimična) - podrazumevani tab ostaje "Raspored priliva" (postojeće
-  // ponašanje iz Koraka 4, OdobriEkran.tsx: "prodaja" je podrazumevani tab SAMO kad je delimična). Ovde
-  // samo proveravamo da tab "Prodaja deviza" postoji i da klik na njega pokazuje tačan dokument.
-  await desktop.getByRole("button", { name: "Prodaja deviza" }).click();
-  await expect(desktop.getByText("NALOG ZA PRODAJU DEVIZA", { exact: true })).toBeVisible();
-  await expect(desktop.getByText("Po kursu banke")).toBeVisible();
+  // Prodaja je CELA (100%, ne delimična) - podrazumevani tab ostaje "Obaveštenje" (postojeće ponašanje iz
+  // Koraka 4, OdobriEkran.tsx: "prodaja" je podrazumevani tab SAMO kad je delimična). Ovde samo
+  // proveravamo da tab "Zahtev za prodaju deviza" (Korak 8g preimenovanje) postoji i da klik na njega
+  // pokazuje tačan dokument.
+  // Korak 8h NASTAVAK 2: tab "Zahtev za prodaju deviza" sada prikazuje STVARAN popunjen PDF (slika sa
+  // servera, ne sopstveni tekstualni dokument) - "NALOG ZA PRODAJU DEVIZA"/"Po kursu banke" su bili tekst
+  // STAROG dokumenta, više ne postoje u DOM-u. Provera je sad da se pregled stvarno učita (slika vidljiva).
+  await desktop.getByRole("button", { name: "Zahtev za prodaju deviza" }).click();
+  await expect(desktop.getByTestId("pregled-obrasca-slika")).toBeVisible();
 
   e2eDb("delete-invoice", { id: fakturaId });
 });
@@ -100,7 +107,14 @@ test("fxMode 'prodaj_deo' (50%) - Mb12 sa brojevima TAČNO kao u frejmu Mb12.dc.
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("fxMode 'proknjizi' - izgleda kao Mb4 (bez kartice i bez taba 'Prodaja deviza')", async ({ page }) => {
+// Korak 8g (zadatak tačka 1): devizni priliv UVEK dobija i "Zahtev za prodaju deviza" (bez obzira na
+// fxProdatoAmount) - ranije se tab nije ni prikazivao kad fxMode nije postavio prodaju (ovde: "proknjizi"),
+// sad postoji. Korak 8h NASTAVAK 2: tab prikazuje STVARAN popunjen PDF - polje za iznos ostaje PRAZNO
+// (nema šta da se izmisli bez fx prodaje), ne stari tekst "Nije uneto" (taj je bio samo za sopstveni
+// dokument aplikacije).
+test("fxMode 'proknjizi' - izgleda kao Mb4 bez kartice 'Prodaja deviza', ALI tab 'Zahtev za prodaju deviza' i dalje postoji (devizni, Korak 8g)", async ({
+  page,
+}) => {
   ociscenaBaza();
   e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "proknjizi" });
   const { id: fakturaId } = e2eDb("create-invoice-poslata", {
@@ -120,8 +134,8 @@ test("fxMode 'proknjizi' - izgleda kao Mb4 (bez kartice i bez taba 'Prodaja devi
   await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}/odobri`);
   const desktop = page.getByTestId("odobri-desktop");
   await expect(desktop.getByTestId("prodaja-kartica")).toHaveCount(0);
-  await expect(desktop.getByRole("button", { name: "Prodaja deviza" })).toHaveCount(0);
-  await expect(desktop.getByText("NALOG ZA PRODAJU DEVIZA", { exact: true })).toHaveCount(0);
+  await desktop.getByRole("button", { name: "Zahtev za prodaju deviza" }).click();
+  await expect(desktop.getByTestId("pregled-obrasca-slika")).toBeVisible();
 
   e2eDb("delete-invoice", { id: fakturaId });
 });
@@ -156,6 +170,9 @@ test("odobravanje šalje i pravi poslato_banci sa fxProdatoAmount i BEZ kursa; d
   page,
 }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "prodaj_deo", fxSellPercent: 50 });
   const { id: fakturaId } = e2eDb("create-invoice-poslata", {
     klijent: "Acme",

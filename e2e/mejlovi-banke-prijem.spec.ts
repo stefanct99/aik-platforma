@@ -24,7 +24,11 @@ test.afterAll(() => ociscenaBaza());
 // drugog fajla - zato su premeštene u obično (ne .spec.ts) telo, oba fajla ga uvoze.
 import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
 
-test("priliv sa JASNIM klijentom (Acme Inc. (E2E)) - ceka_odobrenje, prikazuje se na listi/detalju", async ({
+// Korak 8h NASTAVAK 3 (zadatak tačka 1, Odluka korisnika - "Da, i taj slučaj ide u Treba pomoć", bez
+// izuzetka): priliv BEZ PRILOŽENOG PDF-a obrasca banke (ovaj test šalje samo tekst, bez priloga) sad ide u
+// "Treba pomoć" čak i kad su klijent/faktura jasno prepoznati - nema šta da se popuni/pošalje banci bez
+// pravog obrasca (aplikacija nikad ne šalje/prikazuje sopstveni imitiran dokument).
+test("priliv sa JASNIM klijentom (Acme Inc. (E2E)) ali BEZ priloga obrasca - treba_pomoc (klijent je ipak prepoznat, bez slanja)", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -42,15 +46,24 @@ test("priliv sa JASNIM klijentom (Acme Inc. (E2E)) - ceka_odobrenje, prikazuje s
   const telo = await odgovor.json();
   expect(telo.ok).toBe(true);
   expect(telo.mejlBanke.ishod).toBe("sacuvano");
-  expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
+  expect(telo.mejlBanke.status).toBe("treba_pomoc");
+
+  const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as {
+    clientName: string | null;
+    staSamUradio: string[];
+    attachments: unknown[];
+  };
+  expect(mejl.clientName).toBe("Acme Inc. (E2E)"); // klijent JESTE prepoznat - samo nema obrasca za slanje.
+  expect(mejl.staSamUradio).toContain("Banka nije poslala obrazac uz ovaj priliv - nema šta da se popuni i pošalje.");
+  expect(mejl.attachments).toHaveLength(0); // nema priloga uopšte - nema šta ni da se "ne prepozna".
 
   await page.goto(`/mejlovi-banke/${telo.mejlBanke.bankEmailId}`);
   const desktop = page.getByTestId("mejl-detalj-desktop");
-  await expect(desktop.getByText("Čeka tvoje odobrenje")).toBeVisible();
+  await expect(desktop.getByText("Treba mi tvoja pomoć").first()).toBeVisible();
   await expect(desktop.getByRole("heading", { name: /Acme Inc/ })).toBeVisible();
 });
 
-test("priliv koji se poklapa i sa fakturom koja čeka uplatu - faktura se povezuje, 'Otvori fakturu' je stvaran link", async ({
+test("priliv koji se poklapa i sa fakturom koja čeka uplatu ali BEZ priloga obrasca - treba_pomoc (faktura se IPAK povezuje)", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -71,7 +84,7 @@ test("priliv koji se poklapa i sa fakturom koja čeka uplatu - faktura se povezu
     text: "E2E_MB_PRILIV:1.500,00:EUR:Acme Inc. (E2E)",
   }));
   const telo = await odgovor.json();
-  expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
+  expect(telo.mejlBanke.status).toBe("treba_pomoc");
 
   const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as {
     clientName: string | null;
@@ -79,8 +92,9 @@ test("priliv koji se poklapa i sa fakturom koja čeka uplatu - faktura se povezu
     staSamUradio: string[];
   };
   expect(mejl.clientName).toBe("Acme Inc. (E2E)");
-  expect(mejl.invoiceNumber).toBe(broj);
+  expect(mejl.invoiceNumber).toBe(broj); // povezivanje sa fakturom i dalje radi, bez obzira na obrazac.
   expect(mejl.staSamUradio.some((s) => s.includes(broj))).toBe(true);
+  expect(mejl.staSamUradio).toContain("Banka nije poslala obrazac uz ovaj priliv - nema šta da se popuni i pošalje.");
 
   e2eDb("delete-invoice", { id: fakturaId });
 });

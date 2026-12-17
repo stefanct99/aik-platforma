@@ -36,6 +36,9 @@ test("odobravanje priliva u stranoj valuti (GBP) upisuje Income.rate/amountRsd i
   page,
 }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   e2eDb("create-client", { name: "E2E Kursevi GBP Klijent" });
   const { id } = e2eDb("create-bank-email", {
     subject: "Priliv 1.000,00 GBP",
@@ -45,6 +48,7 @@ test("odobravanje priliva u stranoj valuti (GBP) upisuje Income.rate/amountRsd i
     currency: "GBP",
     clientName: "E2E Kursevi GBP Klijent",
     status: "ceka_odobrenje",
+    obrazacNatpis: "Kursevi deviza GBP priliv",
   }) as { id: string };
 
   await odobriPriliv(page, id);
@@ -67,6 +71,9 @@ test("izvor nema podatak za valutu (CHF): prihod ostaje bez kursa, 'Odobri' i da
   page,
 }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   e2eDb("create-client", { name: "E2E Kursevi CHF Oporavak Klijent" });
   const receivedAt = new Date().toISOString();
   const { id } = e2eDb("create-bank-email", {
@@ -77,6 +84,7 @@ test("izvor nema podatak za valutu (CHF): prihod ostaje bez kursa, 'Odobri' i da
     currency: "CHF",
     clientName: "E2E Kursevi CHF Oporavak Klijent",
     status: "ceka_odobrenje",
+    obrazacNatpis: "Kursevi deviza CHF oporavak",
   }) as { id: string };
 
   await odobriPriliv(page, id);
@@ -101,6 +109,9 @@ test("izvor nema podatak za valutu (CHF): prihod ostaje bez kursa, 'Odobri' i da
 
 test("ručno ispravljen kurs (Ispravi) nije pregažen dopunom za nedostajuće kurseve", async ({ page }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   e2eDb("create-client", { name: "E2E Kursevi CHF Rucno Klijent" });
   const receivedAt = new Date().toISOString();
   const { id } = e2eDb("create-bank-email", {
@@ -111,6 +122,7 @@ test("ručno ispravljen kurs (Ispravi) nije pregažen dopunom za nedostajuće ku
     currency: "CHF",
     clientName: "E2E Kursevi CHF Rucno Klijent",
     status: "ceka_odobrenje",
+    obrazacNatpis: "Kursevi deviza CHF rucno",
   }) as { id: string };
 
   await odobriPriliv(page, id);

@@ -77,7 +77,15 @@ export function maskirajBrojRacuna(prikaz: string): string {
   return "••••";
 }
 
+// Korak 8g, zadatak tačka 1/2: "Raspored priliva" (interni naziv ostaje, videti RasporedPrilivaDoc.tsx)
+// postaje popunjeno "Obaveštenje o prilivu" - devizno i dinarsko su ISTI oblik podataka, razlika je samo
+// u tome koji račun se prikazuje (devizni banka/IBAN vs. dinarski banka/broj računa) i da li je partija
+// knjiženja obavezna (dinarsko, mapa-obrasca.ts "partija_knjizenja") ili se uopšte ne prikazuje (devizno -
+// opciona uloga, prikaz prazne vrednosti na deviznom obrascu bi bio zbunjujuć). Šifra osnova sad dolazi sa
+// STVARNE vrednosti sa firme (Business.sifraOsnova, Korak 8f) - prethodni komentar o "nema izvora" je
+// važio samo pre tog koraka.
 export type RasporedPrilivaPodaci = {
+  jeDinarski: boolean;
   datum: string;
   nalogodavac: string;
   pib: string;
@@ -88,36 +96,42 @@ export type RasporedPrilivaPodaci = {
   brojFakture: string;
   osnovPriliva: string;
   sifraOsnova: string;
+  partijaKnjizenja: string | null; // null = ne prikazuj red (devizno); string ("Nije uneto" uključeno) = dinarsko
   potpis: string;
 };
 
 export function pripremiRasporedPriliva(ulaz: {
+  jeDinarski: boolean;
   datum: Date;
   ownerName: string;
   businessName: string;
   pib: string;
-  deviznaBanka: string | null;
-  deviznaIban: string | null;
+  banka: string | null;
+  racun: string | null; // IBAN (devizno) ili broj dinarskog računa, već formatiran (devizno/dinarsko se razlikuje kod pozivaoca)
   iznosPriliva: number | null;
   valutaPriliva: string | null;
   posiljalac: string;
   brojFakture: string | null;
+  sifraOsnova: string;
+  partijaKnjizenja: string | null;
 }): RasporedPrilivaPodaci {
   return {
+    jeDinarski: ulaz.jeDinarski,
     datum: formatDatumSrpski(ulaz.datum),
     nalogodavac: nalogodavacPrikaz(ulaz.ownerName, ulaz.businessName),
     pib: ulaz.pib,
-    banka: ulaz.deviznaBanka ?? NIJE_UNETO,
-    iban: ulaz.deviznaIban ?? NIJE_UNETO,
+    banka: ulaz.banka ?? NIJE_UNETO,
+    iban: ulaz.racun ?? NIJE_UNETO,
     iznosPriliva:
       ulaz.iznosPriliva != null && ulaz.valutaPriliva
         ? formatNovacPunoKod(ulaz.iznosPriliva, ulaz.valutaPriliva)
         : NIJE_UNETO,
     posiljalac: ulaz.posiljalac,
     brojFakture: ulaz.brojFakture ?? NIJE_UNETO,
-    // Vidi komentar uz NIJE_UNETO na vrhu fajla - namerno, uvek.
+    // Vidi komentar uz NIJE_UNETO na vrhu fajla - "Osnov priliva" i dalje nema izvor u projektu, namerno.
     osnovPriliva: NIJE_UNETO,
-    sifraOsnova: NIJE_UNETO,
+    sifraOsnova: ulaz.sifraOsnova.trim() || NIJE_UNETO,
+    partijaKnjizenja: ulaz.jeDinarski ? ulaz.partijaKnjizenja?.trim() || NIJE_UNETO : null,
     potpis: ulaz.ownerName,
   };
 }

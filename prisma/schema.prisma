@@ -155,6 +155,12 @@ model Business {
   // dugmetom "Sačuvaj" kao ostatak Mb8 ekrana - zato obično polje ovde, ne poseban model/ruta kao potpis.
   sifraOsnova String @default("302")
 
+  // Korak 8g verifikacija (zadatak tačka 3a) - domeni banaka sa kojih je korisnik BAR JEDNOM ručno
+  // odobrio slanje (oznaciMejlPoslatim upisuje ovde domen iz replyTo). Automatsko slanje sme da ide SAMO
+  // na domen koji je već ovde (proveriUsloveAutoSlanja) - nikad na domen viđen prvi put, čak i kad su svi
+  // ostali uslovi ispunjeni. Čuva se malim slovima (domenAdrese), bez dupliranja.
+  confirmedBankDomains String[] @default([])
+
   // Prvi ulazak u modul (Mb9, Korak 6b) - null dok korisnik nije ni jednom kliknuo "Ostavi odobravanje"
   // ni "Uključi automatsku obradu". Isti obrazac kao onboardingCompletedAt (nullable timestamp = "još
   // nije urađeno"), dodato OVDE (ne u 6b) jer je kolona na istom modelu kao polja iznad - jedna migracija.
@@ -554,6 +560,11 @@ model Income {
   kind        String // "devizni" | "dinarski"
   description String?
 
+  // Korak 8g - partija knjiženja (NBS obaveštenje o dinarskom prilivu): OBAVEZNA za kind="dinarski" iz
+  // mejl_banke toka (ručno uneta na ekranu odobravanja, videti mejl-banke-odobri.ts validirajOdobrenje),
+  // opciona/null za sve ostalo (devizni priliv, ručno dodat prihod).
+  partijaKnjizenja String?
+
   createdAt DateTime @default(now())
 
   @@index([businessId])
@@ -814,15 +825,43 @@ model BankEmailAttachment {
 
   naziv String // "Raspored priliva.pdf" - samo naziv, bez stvarnog fajla (ovaj korak je samo prikaz)
 
-  // Veličina u bajtovima (Korak "Mejlovi banke 5", odgovor banci sa prilogom) - samo metapodatak, bajtovi
-  // se NE čuvaju (zaštićeno skladište ne postoji još, videti izveštaj). Null za prilog koji je stigao SA
-  // mejlom banke (Korak 1, samo naziv postoji za njega).
+  // Veličina u bajtovima (Korak "Mejlovi banke 5", odgovor banci sa prilogom) - samo metapodatak. Null za
+  // prilog koji je stigao SA mejlom banke (Korak 1, samo naziv postoji za njega).
   velicina Int?
+
+  // Korak "Mejlovi banke 8h" - sirovi bajtovi PRAVOG prispelog PDF priloga (devizno/dinarsko obaveštenje),
+  // SAMO kad je prilog prepoznat kao pravi PDF (mejl-banke-obrada-db.ts, izvuciPdfBajtovePoPrilogu) - null za
+  // svaki drugi prilog (nije PDF, nedostupan sadržaj, ili prilog koji SAMA aplikacija prilaže pri odgovoru
+  // banci, Korak "Mejlovi banke 5" - taj nikad ne nosi bajtove, samo naziv/veličinu). Preduslov za popunu
+  // pravog obrasca (src/lib/obrasci/) - BEZ ovoga bajtovi su se ranije koristili samo u memoriji za AI
+  // čitanje i odmah odbacivali. Pristup ISKLJUČIVO preko zaštićene rute (vlasnik firme, isti princip kao
+  // potpis-db.ts), nikad u logove ni u odgovor sa listom mejlova. Brisano kaskadno sa BankEmail-om (iznad).
+  bajtovi Bytes?
 
   createdAt DateTime @default(now())
 
   @@index([bankEmailId])
   @@map("bank_email_attachment")
+}
+
+// Korak "Mejlovi banke 8h" - trajno skladište AI mape obrasca (src/lib/obrasci/mapa-obrasca.ts,
+// SkladisteMapaObrasca), zamenjuje RAZVOJNU JSON varijantu (skladiste-mapa-json.ts, ostaje samo kao izvor za
+// seed). GLOBALNA tabela (nije po firmi) - isti fizički obrazac banke (otisak) je identičan za sve firme,
+// isto kao ExchangeRate (Korak 9h). fingerprint je JEDINSTVEN po FIZIČKOM obrascu (ne po banci po imenu -
+// zadatak tačka 1, "mapiranje se NE zavisi od jedne banke"). mapa je ceo MapaObrasca (ULOGE_OBRASCA sa
+// ciljevima/pouzdanošću/obrazloženjem) kao JSON - BEZ ličnih podataka (obrazloženje je strukturno po
+// dizajnu, videti mapa-obrasca.ts).
+model FormTemplate {
+  id          String   @id @default(cuid())
+  fingerprint String   @unique
+  tip         String // "obavestenje_devizno" | "obavestenje_dinarsko" | "zahtev_prodaja_deviza"
+  mapa        Json
+  izvor       String // "seed" (poznata Erste verzija, upisana pri pokretanju) | "ai" (stvaran AI poziv)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("form_template")
 }
 
 // Korak 9h (keš srednjeg kursa NBS) - GLOBALNA tabela, nije vezana za businessId: kurs za dati dan/valutu

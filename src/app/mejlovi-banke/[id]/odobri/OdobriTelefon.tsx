@@ -10,8 +10,7 @@ import type { ObavestenjeZaPrikaz } from "@/components/app-shell/Zvonce";
 import { StatusPilula } from "@/app/(app)/mejlovi-banke/StatusPilula";
 import { InvoiceDoc } from "@/components/invoice/InvoiceDoc";
 import { InvoiceDocPreview } from "@/components/invoice/InvoiceDocPreview";
-import { RasporedPrilivaDocCompact } from "@/components/mejlovi-banke/RasporedPrilivaDocCompact";
-import { NalogZaProdajuDevizaDocCompact } from "@/components/mejlovi-banke/NalogZaProdajuDevizaDocCompact";
+import { PregledObrascaSlikaCompact } from "@/components/mejlovi-banke/PregledObrascaSlika";
 import { NAZIV_TABA } from "@/lib/mejl-banke-odobri";
 import type { ZajednickoProps } from "./OdobriEkran";
 import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
@@ -30,7 +29,6 @@ export function OdobriTelefon(
   const {
     mejl,
     fakturaDoc,
-    rasporedPodaci,
     prodajaPodaci,
     prilozi,
     aktivniTab,
@@ -41,6 +39,9 @@ export function OdobriTelefon(
     onNaslov,
     poruka,
     onPoruka,
+    jeDinarski,
+    partijaKnjizenja,
+    onPartijaKnjizenja,
     kopijaMeni,
     onKopijaMeni,
     greske,
@@ -59,6 +60,9 @@ export function OdobriTelefon(
     onSacuvajIznos,
     onOtkaziIznos,
     nazivFajla,
+    pregledRaspored,
+    pregledProdaja,
+    pregledNijeSpreman,
     inicijal,
     obavestenja,
     imaNeprocitanih,
@@ -143,6 +147,18 @@ export function OdobriTelefon(
           </div>
           <span className={styles.pomocniTekst}>Adresa iz mejla banke. Pošiljalac je bio {mejl.senderEmail}.</span>
 
+          {jeDinarski && (
+            <div className={styles.poljeOmot}>
+              <span className={styles.labela}>Partija knjiženja</span>
+              <input
+                className={styles.unosPolje}
+                value={partijaKnjizenja}
+                onChange={(e) => onPartijaKnjizenja(e.target.value)}
+              />
+              {greske.partijaKnjizenja && <span className={styles.greskaTekst}>{greske.partijaKnjizenja}</span>}
+            </div>
+          )}
+
           <div className={styles.poljeOmot}>
             <span className={styles.labela}>Naslov</span>
             <input className={styles.unosPolje} value={naslov} onChange={(e) => onNaslov(e.target.value)} />
@@ -205,8 +221,10 @@ export function OdobriTelefon(
               </InvoiceDocPreview>
             </div>
           )}
-          {aktivniTab === "raspored" && <RasporedPrilivaDocCompact podaci={rasporedPodaci} />}
-          {aktivniTab === "prodaja" && prodajaPodaci && <NalogZaProdajuDevizaDocCompact podaci={prodajaPodaci} />}
+          {aktivniTab === "raspored" && <PregledObrascaSlikaCompact {...pregledRaspored} />}
+          {aktivniTab === "prodaja" && prodajaPodaci && pregledProdaja && (
+            <PregledObrascaSlikaCompact {...pregledProdaja} />
+          )}
         </div>
 
         <div className={styles.dugmadStog}>
@@ -215,7 +233,7 @@ export function OdobriTelefon(
             varijanta="primarno"
             puniRed
             className={styles.dugmeVeliko}
-            disabled={uToku}
+            disabled={uToku || pregledNijeSpreman}
             onClick={onOdobriIPosalji}
           >
             <IkonaPosalji size={18} /> {uToku ? "Šaljem..." : "Odobri i pošalji banci"}

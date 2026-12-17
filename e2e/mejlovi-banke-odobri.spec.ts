@@ -15,10 +15,13 @@ function ociscenaBaza() {
 test.beforeAll(() => ociscenaBaza());
 test.afterAll(() => ociscenaBaza());
 
-test("pun tok odobravanja BEZ prodaje deviza, SA fakturom - Faktura+Raspored prilozi, Income i faktura evidentirani tačno jednom", async ({
+test("pun tok odobravanja BEZ poznate fx prodaje, SA fakturom - Faktura+Obaveštenje+Zahtev za prodaju deviza prilozi (Korak 8g: UVEK zajedno za devizni), Income i faktura evidentirani tačno jednom", async ({
   page,
 }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   const { id: fakturaId, broj: fakturaBroj } = e2eDb("create-draft-invoice") as { id: string; broj: string };
   const { id } = e2eDb("create-bank-email", {
     subject: "Priliv 1.200,00 EUR, potrebna dokumentacija",
@@ -29,19 +32,20 @@ test("pun tok odobravanja BEZ prodaje deviza, SA fakturom - Faktura+Raspored pri
     clientName: "Acme",
     invoiceNumber: fakturaBroj,
     status: "ceka_odobrenje",
+    obrazacNatpis: "Odobri pun tok sa fakturom",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
   const desktop = page.getByTestId("odobri-desktop");
   await expect(desktop.getByRole("heading", { name: "Odobri i pošalji banci" })).toBeVisible();
 
-  // Prilozi: Faktura (postoji povezana faktura) + Raspored priliva, BEZ Prodaja deviza (nema
-  // fxProdatoAmount) - zadatak tačka 1 ("Prilozi"/izracunajPrilozi).
-  const tabovi = desktop.locator("button", { hasText: /^(Faktura|Raspored priliva|Prodaja deviza)$/ });
-  await expect(tabovi).toHaveCount(2);
+  // Prilozi (Korak 8g): Faktura (postoji povezana faktura) + Obaveštenje + Zahtev za prodaju deviza -
+  // devizni priliv UVEK dobija i zahtev za prodaju deviza, bez obzira na fxProdatoAmount (zadatak tačka 1).
+  const tabovi = desktop.locator("button", { hasText: /^(Faktura|Obaveštenje|Zahtev za prodaju deviza)$/ });
+  await expect(tabovi).toHaveCount(3);
   await expect(desktop.getByText("Faktura", { exact: true })).toBeVisible();
-  await expect(desktop.getByText("Raspored priliva", { exact: true }).first()).toBeVisible();
-  await expect(desktop.getByText("Prodaja deviza", { exact: true })).toHaveCount(0);
+  await expect(desktop.getByText("Obaveštenje", { exact: true }).first()).toBeVisible();
+  await expect(desktop.getByText("Zahtev za prodaju deviza", { exact: true })).toBeVisible();
 
   await desktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
   await page.waitForURL(`**/mejlovi-banke/${id}/poslato`);
@@ -81,6 +85,9 @@ test("pun tok SA prodajom deviza (delimična - podrazumevani tab je 'Prodaja dev
   page,
 }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   const { id } = e2eDb("create-bank-email", {
     subject: "Priliv deviza sa prodajom",
     receivedAt: new Date().toISOString(),
@@ -90,6 +97,7 @@ test("pun tok SA prodajom deviza (delimična - podrazumevani tab je 'Prodaja dev
     clientName: "Acme",
     status: "ceka_odobrenje",
     fxProdatoAmount: 60_000,
+    obrazacNatpis: "Odobri delimicna prodaja izmena iznosa",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
@@ -97,8 +105,9 @@ test("pun tok SA prodajom deviza (delimična - podrazumevani tab je 'Prodaja dev
   const kartica = desktop.getByTestId("prodaja-kartica");
 
   // Podrazumevani tab je "Prodaja deviza" (prodaja je DELIMIČNA: 600,00 < 1.200,00 - prototip/js/
-  // mejlovi.js, ApproveSendPanel).
-  await expect(desktop.getByText("NALOG ZA PRODAJU DEVIZA")).toBeVisible();
+  // mejlovi.js, ApproveSendPanel). Korak 8h NASTAVAK 2: tab sad prikazuje STVARAN popunjen PDF (slika sa
+  // servera) umesto starog sopstvenog teksta "NALOG ZA PRODAJU DEVIZA".
+  await expect(desktop.getByTestId("pregled-obrasca-slika")).toBeVisible();
   await expect(kartica.getByText("600,00 EUR (50 %)")).toBeVisible();
   await expect(kartica.getByText("600,00 EUR").nth(1)).toBeVisible(); // "Ostaje na deviznom računu"
 
@@ -130,6 +139,7 @@ test("'Promeni iznos' - validacija (0 < iznos <= priliv)", async ({ page }) => {
     clientName: "Acme",
     status: "ceka_odobrenje",
     fxProdatoAmount: 60_000,
+    obrazacNatpis: "Odobri promeni iznos validacija",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
@@ -154,6 +164,9 @@ test("'Promeni iznos' - validacija (0 < iznos <= priliv)", async ({ page }) => {
 
 test("dvostruki klik/ponovljen zahtev - Income i prelaz statusa se dešavaju TAČNO JEDNOM", async ({ page }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   const { id } = e2eDb("create-bank-email", {
     subject: "Priliv 300,00 EUR",
     receivedAt: new Date().toISOString(),
@@ -162,6 +175,7 @@ test("dvostruki klik/ponovljen zahtev - Income i prelaz statusa se dešavaju TA�
     currency: "EUR",
     clientName: "Acme",
     status: "ceka_odobrenje",
+    obrazacNatpis: "Odobri dvostruki klik idempotentno",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
@@ -276,6 +290,7 @@ test("neispravna adresa i prazan naslov - greške na srpskom, bez slanja", async
     amount: 30_000,
     currency: "EUR",
     status: "ceka_odobrenje",
+    obrazacNatpis: "Odobri neispravna adresa prazan naslov",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
@@ -305,6 +320,7 @@ test("'Odloži' vraća na detalj BEZ ikakve izmene", async ({ page }) => {
     currency: "EUR",
     status: "ceka_odobrenje",
     staSamUradio: ["Pročitao sam mejl."],
+    obrazacNatpis: "Odobri odlozi bez izmene",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
@@ -321,6 +337,9 @@ test("'Pregledaj dokumenta' na detalju vodi na /odobri; značka u meniju pada za
   page,
 }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
   const { id: id1 } = e2eDb("create-bank-email", {
     subject: "Priliv 300,00 EUR",
     receivedAt: new Date().toISOString(),
@@ -328,6 +347,7 @@ test("'Pregledaj dokumenta' na detalju vodi na /odobri; značka u meniju pada za
     amount: 30_000,
     currency: "EUR",
     status: "ceka_odobrenje",
+    obrazacNatpis: "Odobri pregledaj dokumenta znacka",
   }) as { id: string };
   e2eDb("create-bank-email", {
     subject: "Priliv 400,00 EUR",
@@ -400,6 +420,9 @@ test.describe("Telefon (365px)", () => {
 
   test("pun tok odobravanja na telefonu + potvrda ('Poslato banci' bez adrese)", async ({ page }) => {
     ociscenaBaza();
+    // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+    e2eDb("set-potpis");
+    e2eDb("set-telefon");
     const { id } = e2eDb("create-bank-email", {
       subject: "Priliv 300,00 EUR",
       receivedAt: new Date().toISOString(),
@@ -408,6 +431,7 @@ test.describe("Telefon (365px)", () => {
       currency: "EUR",
       clientName: "Acme",
       status: "ceka_odobrenje",
+      obrazacNatpis: "Odobri telefon pun tok",
     }) as { id: string };
 
     await page.goto(`/mejlovi-banke/${id}/odobri`);
@@ -426,6 +450,9 @@ test.describe("Telefon (365px)", () => {
     page,
   }) => {
     ociscenaBaza();
+    // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+    e2eDb("set-potpis");
+    e2eDb("set-telefon");
     const { id } = e2eDb("create-bank-email", {
       subject: "Priliv deviza sa prodajom",
       receivedAt: new Date().toISOString(),
@@ -435,6 +462,7 @@ test.describe("Telefon (365px)", () => {
       clientName: "Acme",
       status: "ceka_odobrenje",
       fxProdatoAmount: 60_000,
+      obrazacNatpis: "Odobri telefon skrolovanje dno",
     }) as { id: string };
 
     await page.goto(`/mejlovi-banke/${id}/odobri`);

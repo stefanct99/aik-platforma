@@ -22,7 +22,10 @@ export function jedinstvenaAdresaIzTeksta(tekst: string): string | null {
   return poklapanja[0];
 }
 
-function domenAdrese(adresa: string): string {
+// Izvezeno (Korak 8g verifikacija, zadatak tačka 3a) - bank-emails-odobri-db.ts koristi ISTU funkciju da
+// zapamti domen banke pri ručnom slanju (Business.confirmedBankDomains), da "potvrđen domen" znači TAČNO
+// isto ovde i tamo.
+export function domenAdrese(adresa: string): string {
   return adresa.trim().toLowerCase().split("@").pop() ?? "";
 }
 
@@ -36,15 +39,42 @@ export function adreseSePoklapaju(replyTo: string, senderEmail: string): boolean
   return domenSendera !== "" && domenAdrese(adresa) === domenSendera;
 }
 
+// Korak 8g, zadatak tačka 5: adresa primaoca OBRASCA se izvodi iz domena banke
+// (devizniprilivi@/nbnerezidni@ + domen), NIKAD tvrdo kodirana za jednu banku. "bankovaAdresa" je adresa
+// koju je ingestija već razrešila kao adresu banke (adresaZaOdgovor ili pošiljalac, videti
+// mejl-banke-obrada-db.ts) - ako iz nje ne može pouzdano da se izvuče TAČNO JEDAN domen (prazna/više
+// tokena/bez tačke u domenu), vraća se { ok: false } - pozivalac tada šalje mejl u "Treba pomoć" umesto da
+// pogađa adresu (zadatak - "nikad ne šalje na pogađanu adresu").
+export type RezultatIzvedeneAdreseObrasca = { ok: true; adresa: string } | { ok: false };
+
+export function izvediAdresuZaObrazac(bankovaAdresa: string, jeDinarski: boolean): RezultatIzvedeneAdreseObrasca {
+  const jedna = jedinstvenaAdresaIzTeksta(bankovaAdresa);
+  const domen = jedna ? domenAdrese(jedna) : "";
+  if (!domen || !domen.includes(".")) return { ok: false };
+  const lokalniDeo = jeDinarski ? "nbnerezidni" : "devizniprilivi";
+  return { ok: true, adresa: `${lokalniDeo}@${domen}` };
+}
+
 export type RezultatProvereAutoSlanja = { ok: true } | { ok: false; razlog: string };
 
 // Uslovi 2-4 iz zadatka tačka A (uslov 1 garantovan pozivaocem, uslov 5 je DB provera - videti vrh fajla).
+//
+// Korak 8g, zadatak tačka 4 (dopunjeni uslovi za automatsko slanje OBRASCA, isti prekidač "Šaljem
+// automatski" - Mb16/19 - koji ovu funkciju već poziva preko pokusajAutomatskoSlanje, NEMA novog
+// prekidača): "svi obavezni podaci popunjeni" -> šifra osnova neprazna; "dinarski ima partiju knjiženja"
+// -> partija se unosi SAMO ručno na ekranu odobravanja (nema drugog izvora, videti
+// mejl-banke-odobri.ts/OdobriDesktop.tsx), pa dinarski priliv NIKAD ne može da ispuni ovaj uslov
+// automatski - zato se ovde direktno odbija, bez pokušaja da se partija pogodi/izmisli. "domen banke
+// utvrđen" nije poseban uslov OVDE - garantovan je pozivaocem (mejl-banke-obrada-db.ts), isto kao uslov 1
+// u komentaru iznad (status postaje ceka_odobrenje samo kad je domen već uspešno izveden).
 export function proveriUsloveAutoSlanja(ulaz: {
   amount: number | null;
   currency: string | null;
   invoiceId: string | null;
   replyTo: string;
   senderEmail: string;
+  sifraOsnova: string;
+  confirmedBankDomains: string[];
 }): RezultatProvereAutoSlanja {
   if (ulaz.amount == null || !ulaz.currency) {
     return { ok: false, razlog: "Nisam poslao automatski: iznos ili valuta priliva nisu prepoznati." };
@@ -54,6 +84,22 @@ export function proveriUsloveAutoSlanja(ulaz: {
   }
   if (!adreseSePoklapaju(ulaz.replyTo, ulaz.senderEmail)) {
     return { ok: false, razlog: "Nisam poslao automatski: adresa za odgovor se razlikuje od adrese pošiljaoca." };
+  }
+  // Korak 8g verifikacija (zadatak tačka 3a) - domen banke mora biti VEĆ ručno potvrđen (bar jednom ranije
+  // odobreno slanje sa tog domena), nikad na domen viđen prvi put, čak i kad su sve ostale provere prošle.
+  // Posle adreseSePoklapaju iznad, domen pošiljaoca == domen adrese za odgovor - svejedno koji se proverava.
+  const domen = domenAdrese(ulaz.senderEmail);
+  if (!ulaz.confirmedBankDomains.map((d) => d.toLowerCase()).includes(domen)) {
+    return {
+      ok: false,
+      razlog: `Nisam poslao automatski: domen banke (${domen}) još nije ručno potvrđen - prvi priliv sa ove banke mora ići kroz ručno odobravanje.`,
+    };
+  }
+  if (!ulaz.sifraOsnova.trim()) {
+    return { ok: false, razlog: "Nisam poslao automatski: šifra osnova nije popunjena u podešavanjima." };
+  }
+  if (ulaz.currency === "RSD") {
+    return { ok: false, razlog: "Nisam poslao automatski: dinarski priliv zahteva partiju knjiženja, koju ne mogu popuniti bez ručnog unosa." };
   }
   return { ok: true };
 }
@@ -98,8 +144,8 @@ export function izgradiIstorijuAutomatski(ulaz: { receivedAt: Date; sada: Date; 
 // na ekranu, nominativ: "Faktura"/"Raspored priliva"/"Prodaja deviza").
 const NAZIV_AKUZATIV: Record<NazivPriloga, string> = {
   faktura: "fakturu",
-  raspored: "raspored priliva",
-  prodaja: "nalog za prodaju deviza",
+  raspored: "obaveštenje o prilivu",
+  prodaja: "zahtev za prodaju deviza",
 };
 
 function nabrojiSpisak(stavke: string[]): string {
@@ -108,7 +154,7 @@ function nabrojiSpisak(stavke: string[]): string {
   return `${stavke.slice(0, -1).join(", ")} i ${stavke[stavke.length - 1]}`;
 }
 
-export function spisakPrilogaTekst(ulaz: { invoiceNumber: string | null; fxProdatoAmount: number | null }): string {
+export function spisakPrilogaTekst(ulaz: { invoiceNumber: string | null; jeDinarski: boolean }): string {
   return nabrojiSpisak(izracunajPrilozi(ulaz).map((vrsta) => NAZIV_AKUZATIV[vrsta]));
 }
 
@@ -133,9 +179,9 @@ export function dopuniStaSamUradioAutomatski(ulaz: {
     nove.push("Prodaja deviza nije potrebna, jer je priliv u dinarima.");
     nove.push("Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.");
   } else {
-    const spisak = spisakPrilogaTekst({ invoiceNumber: ulaz.invoiceNumber, fxProdatoAmount: ulaz.fxProdatoAmount });
+    const spisak = spisakPrilogaTekst({ invoiceNumber: ulaz.invoiceNumber, jeDinarski: ulaz.jeDinarski });
     nove.push(`Pripremio sam ${spisak}.`);
-    nove.push("Poslao sam sve banci na adresu iz mejla.");
+    nove.push("Poslao sam sve banci na adresu izvedenu iz domena banke.");
     if (ulaz.fxProdatoAmount != null) {
       const koliko = ulaz.fxMode === "prodaj_sve" ? "ceo priliv" : `${Math.round(ulaz.fxProcenat ?? 0)}% priliva`;
       nove.push(`Poslao sam banci nalog da proda ${koliko}. Dinare upisujem kad banka javi kurs.`);

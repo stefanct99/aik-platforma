@@ -15,8 +15,11 @@ import { getBusinessForUser } from "@/lib/business";
 import { getAccountsForUser } from "@/lib/bank-accounts";
 import { nazivPlatiocaIliZamena } from "@/lib/bank-emails";
 import { ucitajBrojCekaOdobrenje, ucitajDetaljMejla } from "@/lib/bank-emails-db";
+import { oznaciMejlTrebaPomoc } from "@/lib/bank-emails-odobri-db";
+import { ucitajPrilogObrascaZaMejl } from "@/lib/obrasci-banke-prilog-db";
+import { RAZLOG_NEMA_OBRASCA } from "@/lib/obrasci-banke-slanje";
 import { formatDinarskiRacun } from "@/lib/identifiers";
-import { pripremiNalogZaProdajuDeviza, pripremiRasporedPriliva } from "@/lib/mejl-banke-dokumenti";
+import { pripremiNalogZaProdajuDeviza } from "@/lib/mejl-banke-dokumenti";
 import { getInvoiceForUser } from "@/lib/invoices";
 import { ucitajSablonZaFakturu } from "@/lib/invoice-templates-db";
 import { ucitajObavestenjaZaZvonce } from "@/lib/obavestenja-db";
@@ -36,6 +39,16 @@ export default async function OdobriPage({ params }: { params: Promise<{ id: str
   if (!mejl) notFound();
   if (mejl.status !== "ceka_odobrenje" || mejl.kind !== "priliv") redirect(`/mejlovi-banke/${id}`);
 
+  // Korak 8h NASTAVAK 3 (zadatak tačka 2, Odluka): ekran odobravanja ima smisla SAMO kad postoji sačuvan
+  // pravi obrazac banke za popunu (aplikacija nikad ne šalje sopstveni imitiran dokument) - u suprotnom
+  // mejl odmah prelazi na "Treba pomoć" (isti mehanizam kao pri slanju, obrasci-banke-slanje.ts), bez
+  // ikakvog novog vizuelnog stanja na OVOM ekranu (korisnik ga nikad i ne vidi).
+  const bajtoviObavestenja = await ucitajPrilogObrascaZaMejl(session.user.id, id);
+  if (!bajtoviObavestenja) {
+    await oznaciMejlTrebaPomoc(session.user.id, id, [...mejl.staSamUradio, RAZLOG_NEMA_OBRASCA]);
+    redirect(`/mejlovi-banke/${id}`);
+  }
+
   const biznis = await getBusinessForUser(session.user.id);
   if (!biznis) notFound();
   const racuni = await getAccountsForUser(session.user.id);
@@ -47,39 +60,29 @@ export default async function OdobriPage({ params }: { params: Promise<{ id: str
   const rsdRacun = racuni.find((r) => r.type === "RSD" && r.isDefault) ?? racuni.find((r) => r.type === "RSD") ?? null;
 
   const posiljalac = nazivPlatiocaIliZamena(mejl.kind, mejl.client?.name ?? null, mejl.posiljaocNaziv);
+  const jeDinarski = mejl.currency === "RSD";
 
   // Isti recept kao Korak 3 (mejl-banke-dokumenti.ts) - datum je trenutak otvaranja ekrana, ne vreme
   // prijema mejla (ta dva se po pravilu poklapaju, ali dokument opisuje "danas", ne mejl).
   const danasZaDokument = new Date();
 
-  const rasporedPodaci = pripremiRasporedPriliva({
-    datum: danasZaDokument,
-    ownerName: biznis.ownerName,
-    businessName: biznis.name,
-    pib: biznis.pib,
-    deviznaBanka: devizniRacun?.bank ?? null,
-    deviznaIban: devizniRacun?.iban ?? null,
-    iznosPriliva: mejl.amount,
-    valutaPriliva: mejl.currency,
-    posiljalac,
-    brojFakture: mejl.invoice?.number ?? null,
-  });
-
-  const prodajaPodaci =
-    mejl.fxProdatoAmount != null
-      ? pripremiNalogZaProdajuDeviza({
-          datum: danasZaDokument,
-          ownerName: biznis.ownerName,
-          businessName: biznis.name,
-          pib: biznis.pib,
-          deviznaBanka: devizniRacun?.bank ?? null,
-          deviznaIban: devizniRacun?.iban ?? null,
-          valutaPriliva: mejl.currency,
-          iznosPriliva: mejl.amount,
-          prodajaAmount: mejl.fxProdatoAmount,
-          racunDinaraFormatted: rsdRacun?.number ? formatDinarskiRacun(rsdRacun.number) : null,
-        })
-      : null;
+  // Zahtev za prodaju deviza (zadatak tačka 1) - UVEK uz devizno obaveštenje, bez obzira na fxProdatoAmount
+  // (ranija odluka ovog istog ekrana je bila suprotna - "samo kad postoji prodaja" - izmenjeno ovim
+  // korakom, videti izveštaj). Dinarski priliv ga nikad nema (nema prodaje deviza).
+  const prodajaPodaci = jeDinarski
+    ? null
+    : pripremiNalogZaProdajuDeviza({
+        datum: danasZaDokument,
+        ownerName: biznis.ownerName,
+        businessName: biznis.name,
+        pib: biznis.pib,
+        deviznaBanka: devizniRacun?.bank ?? null,
+        deviznaIban: devizniRacun?.iban ?? null,
+        valutaPriliva: mejl.currency,
+        iznosPriliva: mejl.amount,
+        prodajaAmount: mejl.fxProdatoAmount,
+        racunDinaraFormatted: rsdRacun?.number ? formatDinarskiRacun(rsdRacun.number) : null,
+      });
 
   // Faktura (tab "Faktura" u panelu "Dokumenta koja šaljem", SAMO ako je mejl povezan sa fakturom) -
   // ISTI podaci kao /fakture/[id]/dokument/page.tsx, preko InvoiceDoc komponente direktno (bez iframe-a,
@@ -145,7 +148,6 @@ export default async function OdobriPage({ params }: { params: Promise<{ id: str
         fxProdatoAmount: mejl.fxProdatoAmount,
       }}
       fakturaDoc={fakturaDoc}
-      rasporedPodaci={rasporedPodaci}
       prodajaPodaci={prodajaPodaci}
       tema={isValidTema(session.user.theme) ? session.user.theme : "sistem"}
       ownerName={biznis.ownerName}

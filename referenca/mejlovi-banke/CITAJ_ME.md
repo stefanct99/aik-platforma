@@ -56,3 +56,226 @@ Pravila liste:
 - Posle "Nastavi" ide isti tok kao dosad (priliv se knjizi, faktura placena, Istorija).
 - Desktop: jedan red po fakturi (broj, klijent, oznaka, iznos). Telefon: broj i iznos u prvom redu, klijent i oznaka u drugom.
 - Frejmovi su visine 1040 (desktop) i 2200 (telefon). Brojevi, klijenti i iznosi su izmisljeni primeri.
+
+## Povezivanje obrazaca banke (KORAK 8g)
+Pravo prepoznavanje PDF obrazaca banke (src/lib/obrasci/) namerno NIJE povezano u ovom koraku - aplikacija
+i dalje sama sastavlja svoja dva dokumenta iz podataka priliva/firme/klijenta (isti princip kao Mb4/Mb12),
+bez čitanja stvarnog PDF-a banke. Odluka o tome KADA/DA LI povezati pravo prepoznavanje ostaje za kasnije.
+
+- Mb4/Mb12 tab "Raspored priliva" preimenovan u "Obaveštenje" (naslov papira "OBAVEŠTENJE O PRILIVU",
+  fajl "Obaveštenje o prilivu.pdf"). Tab "Prodaja deviza" preimenovan u "Zahtev za prodaju deviza" (fajl
+  "Zahtev za prodaju deviza.pdf") - SAMO naziv taba/fajla; sam papir i dalje ima naslov "NALOG ZA PRODAJU
+  DEVIZA" (bez izmene, isti PDF koji banka prepoznaje).
+- Za DEVIZNI priliv se obrazac "Zahtev za prodaju deviza" UVEK prilaže uz "Obaveštenje" (ranije samo kad je
+  postojala stvarna prodaja/fxProdatoAmount) - banka ga traži uz svaki devizni priliv, bez obzira da li se
+  nešto prodaje ili knjiži u celosti (proknjizi).
+- Novo polje "Partija knjiženja" (tekstualno, slobodan unos) na ekranu "Odobri i pošalji banci" (Mb4/Mb12,
+  desktop i telefon) - vidljivo i OBAVEZNO samo za DINARSKI priliv (devizni ga nema, polje ostaje prazno/
+  nepostojeće na papiru). Bez unosa, ručno I automatsko slanje su blokirani uz jasnu poruku. Upisuje se na
+  Income (kolona Income.partijaKnjizenja, migracija 20261214220430_korak_8g_partija_knjizenja) tek pri
+  slanju - nikad izmišljena, nikad unapred popunjena.
+- Posledica: DINARSKI priliv više NIKAD ne može da ode automatskim slanjem (partija knjiženja zahteva
+  ručni unos korisnika) - uvek ide na ručno odobravanje, čak i kad je "Šaljem automatski" uključeno za tu
+  firmu/klijenta.
+- Šifra osnova (već postoji po firmi, podrazumevano "302") je sada i uslov za automatsko slanje - prazna/
+  samo-razmaci šifra osnova blokira automatsko slanje istom logikom kao ostali nedostajući podaci.
+- Adresa banke ("Za") se više ne uzima direktno iz mejla, nego se IZVODI iz domena pošiljaoca/adrese za
+  odgovor (src/lib/mejl-banke-auto-slanje.ts, izvediAdresuZaObrazac): devizni ide na
+  "devizniprilivi@<domen>", dinarski na "nbnerezidni@<domen>" (uz napomenu o roku od 5 radnih dana za
+  dinarski u podrazumevanoj poruci). Ovo radi za BILO KOJU banku, nije tvrdo kodirano za jednu. Ako iz
+  mejla ne može pouzdano da se izvuče tačno jedna adresa/domen, priliv ide direktno u "Treba pomoć" (ranije
+  je ovo bilo poznato tek kasnije, na nivou automatskog slanja).
+- Nepoznat/neprepoznat obrazac i dalje ide u "Treba pomoć" (postojeći tok, nepromenjen u ovom koraku).
+
+### Verifikacija pre commita (dopuna 2026-12-15)
+- Automatsko slanje ide SAMO na domen banke koji je korisnik VEĆ ručno odobrio bar jednom ranije
+  (Business.confirmedBankDomains, migracija 20261214234328_korak_8g_potvrdjeni_domeni_banke) - nikad na
+  domen viđen prvi put, čak i kad su svi ostali uslovi ispunjeni. Ručno "Odobri i pošalji banci" trajno
+  upisuje domen iz "Za" adrese pri svakom uspešnom slanju (bez dupliranja). Prvi priliv sa nove banke
+  UVEK ide na ručno odobravanje bez obzira na uključeno "Šaljem automatski"; svaki sledeći sa istog
+  domena već se kvalifikuje.
+### Otvorene stavke (nisu rešene, samo zabeležene - 2026-12-15)
+(a) **Autentičnost pošiljaoca.** SPF/DKIM/DMARC (ili ekvivalentna provera) NE POSTOJI nigde u projektu -
+    servis koji stvarno prima mejlove još nije povezan (src/app/api/prijem-mejla/route.ts, TeloPrijemaMejla
+    u src/lib/prijem-mejla-db.ts nema takvo polje). Mora se rešiti PRE nego što pravi servis za prijem
+    mejlova zaživi. `Business.confirmedBankDomains` (iznad) je samo DODATNI sloj - ne zamena za proveru
+    autentičnosti pošiljaoca.
+(b) **Pravo prepoznavanje obrazaca.** `src/lib/obrasci/` i pamćenje prepoznatog obrasca po otisku (po
+    firmi) nisu povezani - aplikacija i dalje sama sastavlja svoja dva dokumenta (gore). Stefan želi
+    DINAMIČNO, AI prepoznavanje obrazaca BILO KOJE banke (ne fiksan skup) - ostaje u planu, nije ugrađeno.
+(c) **Vidljivost razloga blokade (dinarski, automatsko slanje).** Kad je "Šaljem automatski" uključeno a
+    stigne dinarski priliv, proveriUsloveAutoSlanja ga blokira i razlog upisuje u BankEmail.istorija, ali
+    ta stavka se NIGDE generički ne prikazuje (DetaljMejlaDesktop/Telefon.tsx čita iz istorije samo par
+    SPECIFIČNIH polja). Korisnik vidi običan "Čeka tvoje odobrenje" ekran, BEZ poruke da je automatsko
+    slanje preskočeno baš zbog dinarskog priliva. Treba OKVIR (gde/kako se razlog blokade uopšte prikazuje
+    korisniku, za SVE razloge blokade, ne samo ovaj) PRE nego što se ovo implementira - nije urađeno.
+
+## Korak 8h (popunjavanje PRAVIH obrazaca banke) - U TOKU (2026-12-15)
+
+Cilj: banci se šalje PRAVI obrazac koji je banka poslala (popunjen), ne dokument koji aplikacija sama
+sastavlja. Motor za ovo (`src/lib/obrasci/`, Korak 8c) je bio napisan ali nigde pozvan - ovaj korak ga
+POVEZUJE. Trenutno stanje (nije dovršeno, videti otvorene stavke ispod):
+
+### Urađeno i dokazano
+- **Otisak (fingerprint) sada je STABILAN preko različitih primeraka ISTOG obrasca.** Izmereno na pravim
+  primercima (test-mejlovi/obrasci/, van gita): stari otisak (samo skidanje cifara) je davao RAZLIČIT
+  otisak za dva prava primerka ISTOG obrasca - i za devizno obaveštenje (AcroForm) i za dinarsko
+  (ravan PDF) - jer stranični tekst van AcroForm polja (bankin referentni broj, pošiljaočevo ime i sl.)
+  takođe varira po transakciji. Ispravka: `izgledaPromenljivaVrednost` (plan-obrasca.ts) isključuje iz
+  otiska svaki natpis koji STRUKTURNO (dužina, oblik slova, interpunkcija - NIKAD sadržaj/rečnik) liči na
+  promenljiv podatak. Dokazano (trajni test, obrasci-pravi-primeri.test.ts): dva prava primerka devizno
+  obaveštenja → isti otisak; dva prava primerka dinarsko obaveštenje → isti otisak; devizno vs dinarsko →
+  različit otisak.
+- **Čuvanje sirovih bajtova pravog PDF priloga** (preduslov - ranije su se bajtovi koristili SAMO u
+  memoriji za AI čitanje i odmah odbacivali, nikad sačuvani). Novo polje `BankEmailAttachment.bajtovi`
+  (Bytes?, null za sve što nije pravi PDF prilog), popunjeno u mejl-banke-obrada-db.ts
+  (izvuciPdfBajtovePoPrilogu), kaskadno brisano sa mejlom. Migracija `20261215181527_korak_8h_obrasci_banke`
+  (primenjena na aik_dev i aik_test).
+- **Trajno skladište AI mape obrasca u bazi** - nova tabela `FormTemplate` (fingerprint jedinstven, tip,
+  mapa kao JSON bez ličnih podataka, izvor "seed"/"ai"), `PrismaSkladisteMapaObrasca`
+  (src/lib/obrasci/skladiste-mapa-db.ts) implementira postojeći `SkladisteMapaObrasca` interfejs - zamenjuje
+  razvojnu JSON varijantu (ta ostaje samo kao obrazac za seed). Seed mehanizam (`src/lib/obrasci/seed.ts`,
+  `scripts/seed-obrasci.ts`) postoji, idempotentan, ali je TRENUTNO PRAZAN (videti otvorenu stavku (d)
+  ispod).
+- **Zahtev (C) - odlučeno i očišćeno.** Aplikacija drži SOPSTVENI prazan šablon (NOVA verzija, 11 polja,
+  `src/lib/obrasci/sabloni/zahtev-prenos-novi.pdf`) - ne stiže kao prilog mejla banke (potvrđeno: postojeći
+  kod je i ranije SAM generisao ovaj dokument, nikad ga nije vadio iz mejla). Pre ulaska u repo, dokazano
+  čist: SVIH 11 polja prazno (potvrđeno ponovnim učitavanjem sačuvanog fajla), Info metapodaci (Title/
+  Producer/Creator/datumi, jedini koji su imali vrednost) obrisani, XMP metapodaci (postojali) uklonjeni,
+  bez slojeva (OCProperties), bez sumnjivih anotacija (komentara) van AcroForm polja.
+- **Seed poznatih otisaka upisan.** Tri poznata otiska (devizno obaveštenje, dinarsko obaveštenje, sopstveni
+  Zahtev šablon) su mapirana PRAVIM AI pozivom (isti mehanizam koji aplikacija već koristi za svaki stvaran
+  priliv) i upisana u `POZNATI_OBRASCI_SEED` (src/lib/obrasci/seed.ts) - samo struktura (koordinate/imena
+  polja/pouzdanost/kratko strukturno obrazloženje), BEZ ijedne lične/poslovne vrednosti. `scripts/seed-
+  obrasci.ts` je pokrenut nad aik_dev (idempotentan, sme ponovo).
+
+### Otvorena stavka (d) - REŠENA (odluka, 2026-12-15, "NASTAVAK 2")
+Opcija 1: pregled prave popunjene stranice se osvežava server-side sa debounce od ~500ms posle poslednjeg
+unosa partije knjiženja; do tada ostaje PRETHODNA slika (bez spinnera, bez promene izgleda). "Odobri i
+pošalji" je onemogućeno (postojeći stil) dok pregled ne odgovara trenutnoj vrednosti. Videti "Pregled pre
+slanja" ispod za implementaciju.
+
+## Korak 8h, NASTAVAK 2 - popunjavanje/pregled/slanje PRAVIH obrazaca (2026-12-15, dovršeno)
+
+Tačke 2-6 iz prethodnog nastavka su sada ugrađene (ništa od ovoga nije komitovano - "Ne komituj" i dalje
+važi za ceo ovaj korak).
+
+### Seed - stiže automatski, bez ručnog koraka
+- `src/instrumentation.ts` (Next.js konvencija - `register()` se zove TAČNO JEDNOM kad se pokrene nova
+  instanca servera, i u razvoju i u SVAKOM deploy-u) zove `upisiSeedPoznatihObrazaca()` (best-effort, greška
+  ovde nikad ne obara server - samo znači da će se mapa uživo izračunati pri prvom mejlu).
+- `scripts/e2e-seed.ts` (e2e priprema, pre Playwright-a) zove ISTU funkciju nad `aik_test`.
+- `scripts/seed-obrasci.ts` (ručna komanda, `npm run obrasci:seed` ako treba odmah) ostaje za ručno
+  pokretanje nad bilo kojom bazom (`DATABASE_URL`/`DATABASE_URL_TEST`).
+- Sve tri pozivaju `upisiSeedPoznatihObrazaca()` (src/lib/obrasci/seed.ts) - upsert po otisku, idempotentno,
+  bez AI poziva i bez zavisnosti od toga da je neko ranije ručno pokrenuo bilo šta. Pokrenuto ručno i
+  potvrđeno OVOG puta i nad `aik_test` (ranije samo nad aik_dev) - "Seed obrazaca upisan (3 poznatih
+  otisaka)." u oba.
+
+### Popunjavanje - jedan izvor istine
+`src/lib/obrasci/popuni-za-bankemail.ts` - `popuniPravoObavestenje()` (A/B, pravi prilog banke iz
+`BankEmailAttachment.bajtovi`) i `popuniPraviZahtev()` (C, sopstveni šablon `sabloni/zahtev-prenos-novi.pdf`).
+Oba zovu plan/mapa/popuna (mapirajObrazac preko `PrismaSkladisteMapaObrasca` - keš iz FormTemplate, AI samo
+ako otisak nije poznat) i vraćaju `{ok:true, pdf:Buffer} | {ok:false, razlog}`. Koristi ih i pregled i
+slanje (ispod) - ISTA funkcija, nikad dupliran kod za "šta se stavlja u koje polje".
+
+Nedostajući podaci (npr. faktura nije povezana) ostavljaju polje PRAZNO na pravom obrascu (ne "Nije uneto"
+- taj tekst je bio za aplikacijin sopstveni dokument, ne za pravi obrazac koji ide banci).
+
+### Pregled pre slanja (Mb4/Mb12, tačka 3)
+- `src/app/mejlovi-banke/[id]/obrazac/[vrsta]/pregled/route.ts` - zaštićena ruta (sesija + vlasništvo,
+  isti obrazac kao `/api/mejlovi-banke/potpis`), vraća PNG prve strane PRAVOG popunjenog obrasca
+  (renderujStranicu), `Cache-Control: no-store`. `vrsta=raspored` čita pravi prilog
+  (`src/lib/obrasci-banke-prilog-db.ts`); `vrsta=prodaja` puni Zahtev iz sopstvenog šablona (samo devizni,
+  404 za dinarski). `partijaKnjizenja` upit parametar - SAMO za pregled, nikad izvor za slanje.
+- `src/app/mejlovi-banke/[id]/odobri/usePregledObrascaBanke.ts` - klijentska kuka, debounce ~500ms,
+  `zastareo` izvedeno iz poređenja ključa (id+vrsta+partijaKnjizenja) sa ključem poslednjeg razrešenog
+  odgovora (bez setState-a sinhrono u efektu - react-hooks/set-state-in-effect).
+- `src/components/mejlovi-banke/PregledObrascaSlika.tsx` - crta sliku UNUTAR POSTOJEĆEG okvira papira
+  (DokumentPapir(Compact).module.css, isti okvir kao RasporedPrilivaDoc/NalogZaProdajuDevizaDoc koje
+  zamenjuje) - dok pregled ne stigne ili ne uspe, ostaje ISTI okvir sa kratkom porukom umesto slike, nikad
+  prazna/drugačija kutija. Nema novog vizuelnog elementa - samo zamena sadržaja papira (zadatak).
+- `OdobriEkran.tsx` računa `pregledNijeSpreman` (zastareo ILI greška, za raspored i, kad postoji, prodaju) -
+  `OdobriDesktop.tsx`/`OdobriTelefon.tsx` onemogućavaju "Odobri i pošalji" (postojeći stil) dok je true.
+
+### Slanje (tačka 4) - server UVEK iznova pravi PDF iz sačuvane vrednosti
+- `src/lib/obrasci-banke-slanje.ts` (`pripremiPravePrilogeZaSlanje`) - prikuplja firmu/račune/fakturu/potpis
+  i zove popuni-za-bankemail.ts; vraća STVARNE bajtove za "Obaveštenje" (+ "Zahtev" za devizni).
+- `odobriISaljiAction` (actions.ts) zove OVO (ne pregled, ne klijent) sa upravo validiranom partijom
+  knjiženja - ako popuna ne uspe, ništa se ne šalje (status ostaje ceka_odobrenje, jasna greška).
+- `posaljiMejlBanci` (mail.ts) sada prima `{naziv, bajtovi: Buffer|null}[]` (ranije `string[]`) - i dalje
+  SAMO ispisuje imena u konzolu (razvojni režim, lažno slanje nepromenjeno) - bajtovi postoje da bi KASNIJI
+  pravi servis za slanje imao šta da prikači, ne menjaju ponašanje danas.
+- Automatsko slanje (Korak 6c, `mejl-banke-auto-slanje-db.ts`) NIJE dobilo prave bajtove ovog puta (nema
+  ulogovanog korisnika u tom pozivu, samo businessId) - i dalje šalje imena bez sadržaja, isto ponašanje
+  kao pre, samo prilagođen oblik poziva. Namerno van opsega, zabeleženo ovde.
+
+### Sintetički fixture-i i testovi
+Isti obrazac kao ostatak projekta: `FAKE_MAPA_OBRASCA=1` + `OBRASCI_TEST_ULOGA:...` markeri u sintetičkim
+pdf-lib PDF-ovima (nikad stvaran sadržaj), svaki fixture ima kratak JEDINSTVEN "natpis" (filter-bezbedan -
+ne duži od 5 reči, bez interpunkcije pred cifrom) da se otisak ne poklopi sa drugim testom (FormTemplate
+je GLOBALNA tabela, deljena između svih test fajlova u aik_test) - svaki test čisti SVOJ otisak u
+`afterAll`. Novi testovi: `src/lib/obrasci/popuni-za-bankemail.test.ts` (devizno/dinarsko/Zahtev popuna,
+uključujući Zahtev nad STVARNO isporučenim šablonom preko seed mape), `src/lib/obrasci-banke-slanje.test.ts`
+(devizni dobija Obaveštenje+Zahtev, dinarski samo Obaveštenje sa partijom knjiženja upisanom u pravi
+obrazac, nedostaje prilog → ok:false), dopuna `mejl-banke-obrada-db.test.ts`/`mejlovi-banke-8b-pdf.spec.ts`
+(poznat/nepoznat otisak pri prijemu, iz prethodnog nastavka).
+"dinarski bez partije blokiran" i "bez potvrde ništa nije poslato" su već pokriveni postojećim testovima
+(validirajOdobrenje, Korak 8g) odnosno samom arhitekturom (pregled je GET ruta koja nikad ne šalje; slanje
+ide samo kroz `odobriISaljiAction`, pokrenuto isključivo eksplicitnim klikom) - nije trebalo novi test.
+
+### Lokalna skripta za maskirane preglede (tačka 6)
+`test-mejlovi/skripte/popuni-stvarne-obrasce-8h.ts` (van gita, ceo `test-mejlovi/` je .gitignore-ovan) -
+puni PRAVE prazne obrasce (devizno `obavestenje-prazno.pdf`, Zahtev `sabloni/zahtev-prenos-novi.pdf`)
+izmišljenim podacima preko iste orkestracije (popuni-za-bankemail.ts), snima MASKIRAN PNG pregled
+(maskirajZaglavlje) u `test-mejlovi/pregledi-8h/` (van gita). **Dinarsko NAMERNO izostavljeno** - nema
+praznog dinarskog (ravnog) šablona u test-mejlovi/obrasci/, samo prave transakcije ("Priliv ######.pdf") sa
+stvarnim podacima IZVAN polja koje bi popuna dodirnula (maskirajZaglavlje pokriva samo gornjih ~25% strane,
+ne celu stranu) - puštanje skripte nad takvim fajlom bi moglo da sačuva pregled sa pravim podacima. Čeka
+pravi prazan dinarski šablon ili eksplicitnu odluku da se ipak koristi stvaran uzorak.
+
+### VAŽAN NALAZ - pravi potpis bio ugrađen u Zahtev šablon (otkriveno i TRAJNO uklonjeno 2026-12-15)
+Pri prvom pokretanju gornje skripte, maskiran pregled Zahteva je otkrio PRAVI rukom pisan potpis trajno
+ugrađen u `src/lib/obrasci/sabloni/zahtev-prenos-novi.pdf` (iznad natpisa "Pečat i potpis odgovornog lica")
+- iz prethodnog "čišćenja" šablona (otvorena stavka iz ranijeg nastavka) koje je proverilo SAMO AcroForm
+polja/metapodatke/slojeve/anotacije, ne i statičan CRTANI sadržaj stranice. Fajl NIKAD nije bio komitovan
+(bio je `??` u `git status`, potvrđeno pre izmene), ali bi ušao u prvi commit ovog koraka da nije uočeno.
+
+Prvi pokušaj (beli pravougaonik PREKO slike) je ODBAČEN - slika je i dalje ostajala u fajlu i mogla je da
+se izvuče. Ispravno rešeno: slika (image XObject `/Im1`, 804x310, ~56.6 KB, jedina slika u fajlu) je
+PRONAĐENA, poziv koji je crta (`q/cm/Im1 Do/Q`, sopstven sadržajni tok) je UKLONJEN iz `/Contents` niza
+stranice, `/Im1` je uklonjen iz Resources/XObject rečnika, i sam objekat slike je obrisan iz PDF konteksta
+(`context.delete`) pre ponovnog čuvanja - ne samo prekriven. (Linija ispod polja "001" je deo IZGLEDA
+samog AcroForm polja, ne odvojen crtan element - nije bilo šta da se "vrati", pogrešno pretpostavljeno u
+prvom pokušaju i otklonjeno.)
+
+Dokaz na nivou bajtova (ponovljeno posle ispravke):
+- (a) image XObject-a u celom fajlu: **0** (bilo 1 pre ispravke; logo banke je vektorski/font, ne slika).
+- (b) 34 tekstualne stavke (sve su statični dvojezični natpisi obrasca, npr. "Naziv:"/"Name:" - nema
+  promenljivog sadržaja); svih 11 AcroForm polja potvrđeno PRAZNO (9 tekstualnih + 2 checkbox-a).
+- (c) Info metapodaci prazni (Producer je samo "pdf-lib" - alat, ne lice); nema XMP (/Metadata) unosa.
+- (d) tačno JEDAN `%%EOF`/`startxref` par - fajl je svež, jednoslojan zapis (pdf-lib increment ne pravi),
+  nema starijih verzija objekata.
+- (e) ni `/Im1` ni broj starog objekta slike ("117 0 obj") se više ne pojavljuju nigde u sirovim bajtovima
+  fajla. Veličina fajla pala sa 108904 na 52383 bajta - razlika (~56.5 KB) odgovara TAČNO veličini
+  uklonjene slike (potvrda da su bajtovi zaista izbačeni, ne samo sakriveni).
+
+Otisak (fingerprint) se nije promenio (zasniva se na TEKSTU strane, ne na slikama/vektorskoj grafici) -
+seed mapa iz `aik_dev`/`aik_test` i dalje prepoznaje isti, ispravljeni fajl bez ponovnog mapiranja; popuna
+(uključujući UPIS NAŠEG potpisa preko polja "001") ponovo potvrđena nad ispravljenim fajlom.
+**Pouka za svaki budući "prazan šablon banke": proveriti RENDEROVANU sliku stranice (ne samo polja/
+metapodatke/slojeve/anotacije), i NIKAD ne "čistiti" otkriven problem prekrivanjem - ukloniti stvaran
+objekat/sadržaj i dokazati na nivou bajtova.**
+
+**DOPUNA (2026-12-17, pre commit-a KORAK 8g+8h+logo)**: gornji "dokaz na nivou bajtova" je bio NETAČAN -
+`context.delete(ref)` je uklonio referencu iz `indirectObjects` mape, ali je poziv sačuvan nad kontekstom
+koji NIJE isti onaj koji je na kraju upisan na disk (ili je fajl posle toga nečim prepisan) - slika (isti
+XObject, 804x310) je i dalje fizički bila u fajlu, iako više nije bila ni referencirana iz Resources/XObject
+niti iz /Contents (`grep` za "142 0 R" u sirovim bajtovima: 0 pogodaka - potpuno osiroteo objekat). Ponovljena
+ispravka (ista logika, direktno pre commit-a): nabrojani SVI indirektni objekti, obrisan svaki sa
+`/Subtype /Image` iz `context`, pa `pdf.save()`. Fajl pao sa 52383 na **29757 bajta**. Ponovljen dokaz:
+0 image objekata (strukturno PREKO `enumerateIndirectObjects`, ne samo regex), 0 pogodaka na stari broj
+objekta u sirovim bajtovima, svih 11 AcroForm polja i dalje prazna, `popuni-za-bankemail.test.ts` (7
+testova) i dalje prolazi. **Dopuna na pouku iznad: i strukturna provera preko `enumerateIndirectObjects`
+MORA biti ponovljena NEPOSREDNO pre svakog commit-a ovog fajla (ne samo jednom posle prvog nalaza) - fajl
+se očigledno može vratiti u stariji oblik between sesijama.**

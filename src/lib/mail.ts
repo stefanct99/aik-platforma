@@ -19,19 +19,24 @@ export async function posaljiRazvojniMejl(to: string, naslov: string, url: strin
 
 // Mejlovi banke (Korak "Mejlovi banke 4", "Odobri i pošalji banci") - ISTA razvojna konvencija kao
 // posaljiRazvojniMejl iznad (samo ispis u konzolu, NIKAD stvarno slanje), drugačiji oblik parametara jer
-// ovde nema jednog "linka" nego naslov/poruku/imena priloga i opcionu kopiju vlasniku.
+// ovde nema jednog "linka" nego naslov/poruku/priloge i opcionu kopiju vlasniku.
+//
+// Korak "Mejlovi banke 8h" (zadatak tačka 2): prilog nosi i STVARNE bajtove popunjenog obrasca banke
+// (obrasci-banke-slanje.ts) - ipak, i dalje se u konzolu ispisuje SAMO ime (nikad sadržaj/bajtovi), isti
+// princip kao do sada - ovaj režim ostaje čisto razvojni, pravo slanje mejla/priloga i dalje ne postoji.
 export async function posaljiMejlBanci(ulaz: {
   to: string;
   cc: string | null;
   naslov: string;
   poruka: string;
-  prilozi: string[];
+  prilozi: { naziv: string; bajtovi: Buffer | null }[];
 }): Promise<void> {
   if (E2E_FAKE_REZIM && ulaz.naslov.includes("E2E_MB_SLANJE_GRESKA")) {
     throw new Error("E2E: simulirana greška slanja banci.");
   }
   const kopija = ulaz.cc ? `\nKopija: ${ulaz.cc}` : "";
+  const naziviPriloga = ulaz.prilozi.map((p) => p.naziv).join(", ");
   console.log(
-    `\n[RAZVOJNI REŽIM] Mejl banci na ${ulaz.to}${kopija}\nNaslov: ${ulaz.naslov}\n\n${ulaz.poruka}\n\nPrilozi: ${ulaz.prilozi.join(", ")}\n`,
+    `\n[RAZVOJNI REŽIM] Mejl banci na ${ulaz.to}${kopija}\nNaslov: ${ulaz.naslov}\n\n${ulaz.poruka}\n\nPrilozi: ${naziviPriloga}\n`,
   );
 }

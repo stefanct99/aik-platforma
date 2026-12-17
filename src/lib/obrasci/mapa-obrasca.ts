@@ -13,7 +13,7 @@
 // npr. valuta priliva), AI-jeva klasifikacija je samo savetodavna (vrstaPredlogAi) i NIKAD ne blokira.
 import Anthropic, { APIConnectionTimeoutError } from "@anthropic-ai/sdk";
 import type { PlanObrasca, PravougaonikPlana } from "./plan-obrasca";
-import { izracunajOtisakObrasca, type OdnosStavke } from "./plan-obrasca";
+import { izracunajOtisakObrasca, jeDegenerisanPlanObrasca, type OdnosStavke } from "./plan-obrasca";
 import {
   detektujCelijeTabele,
   izracunajKandidateZaPotpis,
@@ -514,6 +514,19 @@ export async function mapirajObrazac(
   opcije: OpcijeMapiranjaObrasca = {},
 ): Promise<RezultatMapiranjaObrasca> {
   const otisak = izracunajOtisakObrasca(plan);
+
+  // Korak 8h (poslednje pre pregleda, tačka 1): degenerisan plan (bez polja i bez ijednog stabilnog
+  // natpisa) ne nosi dovoljno strukture da pouzdano identifikuje KONKRETAN obrazac - otisak bi se tada
+  // poklopio sa bilo kojim drugim ovako "praznim" prilogom (dokazano u ovom koraku). Takav prilog je
+  // UVEK nepoznat: bez keš provere, bez AI poziva, bez keš upisa - direktno "treba_pomoc".
+  if (jeDegenerisanPlanObrasca(plan)) {
+    return {
+      ok: false,
+      status: "treba_pomoc",
+      razlog: "Obrazac nema dovoljno prepoznatljive strukture (bez polja i bez stabilnog teksta) da bi se pouzdano identifikovao.",
+      otisak,
+    };
+  }
 
   if (opcije.skladiste) {
     const izKesa = await opcije.skladiste.ucitaj(otisak);

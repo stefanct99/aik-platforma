@@ -627,3 +627,52 @@ describe("mapirajObrazac - skladište (keš po otisku)", () => {
     expect(rezultat.mapa.uloge.potpis?.cilj).toEqual({ tip: "polje", ime: "Potpis" });
   });
 });
+
+// Korak 8h (poslednje pre pregleda, tačka 1): degenerisan plan (bez AcroForm polja i bez ijednog natpisa
+// koji preživi izgledaPromenljivaVrednost) mora UVEK biti "treba_pomoc" - nikad keš pogodak, nikad keš
+// upis, čak i kad je zadata vrsta ista i AI (FAKE) bi inače "uspeo".
+describe("mapirajObrazac - degenerisan otisak (poslednje pre pregleda, tačka 1)", () => {
+  it("dva različita nepoznata priloga sa degenerisanim otiskom se NE poklapaju i ništa se ne upisuje u skladište", async () => {
+    // Markeri su namerno SVI mešavina slova i cifara (isti oblik kao u bagu iz izveštaja) - nijedan natpis
+    // ne preživi filter, bez AcroForm polja -> degenerisan plan. Dva RAZLIČITA priloga (različiti markeri)
+    // i dalje dele IDENTIČAN "sirov" otisak - to je tačno opasnost koju ova popravka mora da zaustavi.
+    const bajtoviA = await sintetickiPdf(["OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:10:50:60:15:0.9"]);
+    const bajtoviB = await sintetickiPdf(["OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:10:140:120:15:0.9"]);
+    const planA = await izvuciPlanObrasca(bajtoviA);
+    const planB = await izvuciPlanObrasca(bajtoviB);
+
+    expect(izracunajOtisakObrasca(planA)).toBe(izracunajOtisakObrasca(planB));
+
+    const skladiste = praznoSkladiste();
+    const rezultatA = await mapirajObrazac(bajtoviA, planA, "obavestenje_devizno", { skladiste });
+    expect(rezultatA).toMatchObject({ ok: false, status: "treba_pomoc" });
+    expect(skladiste.memorija.size).toBe(0);
+
+    const rezultatB = await mapirajObrazac(bajtoviB, planB, "obavestenje_devizno", { skladiste });
+    expect(rezultatB).toMatchObject({ ok: false, status: "treba_pomoc" });
+    expect(skladiste.memorija.size).toBe(0);
+  });
+
+  it("obrazac SA bar jednim stabilnim natpisom (bez polja) NIJE degenerisan - keš i dalje radi", async () => {
+    process.env.FAKE_MAPA_OBRASCA = "1";
+    const bajtovi = await sintetickiPdf([
+      "Obrazac bez polja.",
+      "OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:10:50:60:15:0.9",
+      "OBRASCI_TEST_ULOGA:broj_fakture:TACKA:0:10:80:200:15:0.9",
+      "OBRASCI_TEST_ULOGA:godina_fakture:TACKA:0:10:110:60:15:0.9",
+      "OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:10:140:120:15:0.9",
+    ]);
+    const plan = await izvuciPlanObrasca(bajtovi);
+    expect(plan.imaPolja).toBe(false);
+
+    const skladiste = praznoSkladiste();
+    const rezultat = await mapirajObrazac(bajtovi, plan, "obavestenje_devizno", { skladiste });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    expect(skladiste.memorija.size).toBe(1);
+
+    const otisak = izracunajOtisakObrasca(plan);
+    const drugiPoziv = await mapirajObrazac(bajtovi, plan, "obavestenje_devizno", { skladiste });
+    expect(drugiPoziv).toMatchObject({ ok: true, izCeKa: true, otisak });
+  });
+});

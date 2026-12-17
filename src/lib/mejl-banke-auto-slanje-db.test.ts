@@ -31,7 +31,13 @@ const napravljeniKorisnici: string[] = [];
 
 async function napraviFirmu(
   naziv: string,
-  podesavanja: Partial<{ autoSendMode: string; fxMode: string; fxSellPercent: number | null; contactEmail: string | null }> = {},
+  podesavanja: Partial<{
+    autoSendMode: string;
+    fxMode: string;
+    fxSellPercent: number | null;
+    contactEmail: string | null;
+    confirmedBankDomains: string[];
+  }> = {},
 ) {
   const email = `test-${randomUUID()}@primer.rs`;
   const korisnik = await prisma.user.create({ data: { id: randomUUID(), name: "Test korisnik", email } });
@@ -46,9 +52,14 @@ async function napraviFirmu(
     regDate: new Date("2024-01-01"),
   });
   let biznis = await prisma.business.findFirstOrThrow({ where: { ownerId: korisnik.id } });
-  if (Object.keys(podesavanja).length > 0) {
-    biznis = await prisma.business.update({ where: { id: biznis.id }, data: podesavanja });
-  }
+  // Korak 8g verifikacija (zadatak tačka 3a) - testovi ovde simuliraju banku na erstebank.rs (isti domen
+  // kao ostatak projekta) - podrazumevano VEĆ "ručno potvrđen", da postojeći testovi automatskog slanja ne
+  // moraju svi da prolaze kroz simulirano ručno slanje samo da bi stigli do uslova koji stvarno testiraju.
+  // Testovi koji baš proveravaju OVAJ uslov eksplicitno prosleđuju [] ili drugi domen.
+  biznis = await prisma.business.update({
+    where: { id: biznis.id },
+    data: { confirmedBankDomains: ["erstebank.rs"], ...podesavanja },
+  });
   return { korisnik, biznis };
 }
 
@@ -192,7 +203,10 @@ describe("pokusajAutomatskoSlanje - efektivni režim", () => {
 });
 
 describe("pokusajAutomatskoSlanje - uspešno slanje i devize (zadatak tačka B/C)", () => {
-  it("dinarski priliv - poslato_automatski, Income kreiran, faktura 'placena', bez FX", async () => {
+  // Korak 8g (zadatak tačka 4): dinarski priliv zahteva partiju knjiženja, koja se unosi SAMO ručno na
+  // ekranu odobravanja - zato dinarski NIKAD ne kvalifikuje se za automatsko slanje, čak ni uz
+  // autoSendMode "auto" (ranije je ovde prolazio - namerna izmena ponašanja).
+  it("dinarski priliv - NIKAD automatski (partija knjiženja zahteva ručni unos) - ostaje ceka_odobrenje", async () => {
     const { biznis } = await napraviFirmu("Auto Firma Dinarski", { autoSendMode: "auto" });
     const klijent = await createClient(biznis.ownerId, klijentPodaci("Acme Inc."));
     const faktura = await createInvoiceWithHistory(biznis.id, {
@@ -214,23 +228,17 @@ describe("pokusajAutomatskoSlanje - uspešno slanje i devize (zadatak tačka B/C
     });
 
     const status = await pokusajAutomatskoSlanje(ulazOd(mejl, faktura.number));
-    expect(status).toBe("poslato_automatski");
+    expect(status).toBe("ceka_odobrenje");
+    expect(mockPosaljiMejlBanci).not.toHaveBeenCalled();
 
     const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
-    expect(posle.status).toBe("poslato_automatski");
-    expect(posle.fxProdatoAmount).toBeNull();
-    expect((posle.istorija as { label: string }[]).map((s) => s.label)).toEqual([
-      "Mejl banke je stigao",
-      "Pripremio sam dokumenta",
-      "Poslato automatski",
-    ]);
+    expect(posle.status).toBe("ceka_odobrenje");
+    expect((posle.istorija as { label: string }[])[0].label).toMatch(/partiju knjiženja/);
 
     const fakturaPosle = await prisma.invoice.findUniqueOrThrow({ where: { id: faktura.id } });
-    expect(fakturaPosle.status).toBe("placena");
-
-    const income = await prisma.income.findFirstOrThrow({ where: { invoiceId: faktura.id } });
-    expect(income.source).toBe("mejl_banke");
-    expect(income.kind).toBe("dinarski");
+    expect(fakturaPosle.status).toBe("poslata"); // nepromenjena.
+    const income = await prisma.income.findFirst({ where: { invoiceId: faktura.id } });
+    expect(income).toBeNull();
   });
 
   it("devizni priliv, fxMode 'prodaj_sve' - fxProdatoAmount je ceo iznos", async () => {
@@ -383,6 +391,48 @@ describe("pokusajAutomatskoSlanje - blokade (zadatak tačka A) - ostaje ceka_odo
     expect(mockPosaljiMejlBanci).not.toHaveBeenCalled();
     const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
     expect((posle.istorija as { label: string }[])[0].label).toMatch(/limit od 10/);
+  });
+
+  // Korak 8g (zadatak tačka 4): bez šifre osnova, obrazac ne može pouzdano da se popuni.
+  it("šifra osnova prazna u podešavanjima firme - blokada", async () => {
+    const { biznis, klijent, faktura } = await pripremi("Auto Firma Blok Sifra Osnova");
+    await prisma.business.update({ where: { id: biznis.id }, data: { sifraOsnova: "" } });
+    const mejl = await napraviMejlCekaOdobrenje({ businessId: biznis.id, clientId: klijent.id, invoiceId: faktura.id });
+    const status = await pokusajAutomatskoSlanje(ulazOd(mejl, faktura.number));
+    expect(status).toBe("ceka_odobrenje");
+    expect(mockPosaljiMejlBanci).not.toHaveBeenCalled();
+    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
+    expect((posle.istorija as { label: string }[])[0].label).toMatch(/šifra osnova/);
+  });
+
+  // Korak 8g verifikacija (zadatak tačka 3a) - domen banke mora biti VEĆ ručno potvrđen (bar jednom ranije
+  // odobreno slanje sa tog domena); napraviFirmu podrazumevano VEĆ potvrđuje "erstebank.rs" (vidi komentar
+  // tamo) - ovde se to eksplicitno PONIŠTAVA (prazna lista), da se proveri da blokada stvarno radi i kroz
+  // ceo DB sloj (ne samo u proveriUsloveAutoSlanja, čisto testirano u mejl-banke-auto-slanje.test.ts).
+  it("domen banke još nije ručno potvrđen (prazna lista) - blokada", async () => {
+    const { biznis } = await napraviFirmu("Auto Firma Blok Domen", { autoSendMode: "auto", confirmedBankDomains: [] });
+    const klijent = await createClient(biznis.ownerId, klijentPodaci("Acme Inc."));
+    const faktura = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: PRIMLJENO,
+      dueDays: 15,
+      items: [{ desc: "Usluga", qty: 1, price: 120_000 }],
+      status: "poslata",
+      sentAt: PRIMLJENO,
+    });
+    const mejl = await napraviMejlCekaOdobrenje({ businessId: biznis.id, clientId: klijent.id, invoiceId: faktura.id });
+    const status = await pokusajAutomatskoSlanje(ulazOd(mejl, faktura.number));
+    expect(status).toBe("ceka_odobrenje");
+    expect(mockPosaljiMejlBanci).not.toHaveBeenCalled();
+    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
+    expect((posle.istorija as { label: string }[])[0].label).toMatch(/još nije ručno potvrđen/);
+
+    const fakturaPosle = await prisma.invoice.findUniqueOrThrow({ where: { id: faktura.id } });
+    expect(fakturaPosle.status).toBe("poslata"); // nepromenjena.
+    const income = await prisma.income.findFirst({ where: { invoiceId: faktura.id } });
+    expect(income).toBeNull();
   });
 
   it("neuspelo slanje banci (posaljiMejlBanci baca) - ceka_odobrenje, faktura/Income nepromenjeni", async () => {

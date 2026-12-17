@@ -66,21 +66,25 @@ describe("ukloniDijakritike / nalogodavacPrikaz", () => {
 
 describe("pripremiRasporedPriliva", () => {
   const osnovniUlaz = {
+    jeDinarski: false,
     datum: new Date(Date.UTC(2026, 10, 15)),
     ownerName: "Stefan Milošević",
     businessName: "Stephortless",
     pib: "123456789",
-    deviznaBanka: "Erste Bank",
-    deviznaIban: "RS35123456789012345678",
+    banka: "Erste Bank",
+    racun: "RS35123456789012345678",
     iznosPriliva: 120_000,
     valutaPriliva: "EUR",
     posiljalac: "Acme Inc.",
     brojFakture: "25/26-14",
+    sifraOsnova: "302",
+    partijaKnjizenja: null,
   };
 
-  it("popunjava sva polja kad su svi podaci poznati", () => {
+  it("popunjava sva polja kad su svi podaci poznati (devizni - partija knjiženja je null, ne prikazuje se)", () => {
     const podaci = pripremiRasporedPriliva(osnovniUlaz);
     expect(podaci).toEqual({
+      jeDinarski: false,
       datum: "15.11.2026.",
       nalogodavac: "STEFAN MILOSEVIC STEPHORTLESS",
       pib: "123456789",
@@ -90,22 +94,27 @@ describe("pripremiRasporedPriliva", () => {
       posiljalac: "Acme Inc.",
       brojFakture: "25/26-14",
       osnovPriliva: NIJE_UNETO,
-      sifraOsnova: NIJE_UNETO,
+      sifraOsnova: "302",
+      partijaKnjizenja: null,
       potpis: "Stefan Milošević",
     });
   });
 
-  it("osnov priliva i šifra osnova su UVEK 'Nije uneto' (nema izvora u projektu)", () => {
+  it("osnov priliva je UVEK 'Nije uneto' (nema izvora u projektu), šifra osnova dolazi iz podešavanja firme", () => {
     const podaci = pripremiRasporedPriliva(osnovniUlaz);
     expect(podaci.osnovPriliva).toBe(NIJE_UNETO);
-    expect(podaci.sifraOsnova).toBe(NIJE_UNETO);
+    expect(podaci.sifraOsnova).toBe("302");
   });
 
-  it("nedostajući podaci (banka/iban/iznos/faktura) postaju 'Nije uneto', ne izmišljena vrednost", () => {
+  it("šifra osnova prazna/samo-razmak postaje 'Nije uneto', ne prazan string", () => {
+    expect(pripremiRasporedPriliva({ ...osnovniUlaz, sifraOsnova: "   " }).sifraOsnova).toBe(NIJE_UNETO);
+  });
+
+  it("nedostajući podaci (banka/račun/iznos/faktura) postaju 'Nije uneto', ne izmišljena vrednost", () => {
     const podaci = pripremiRasporedPriliva({
       ...osnovniUlaz,
-      deviznaBanka: null,
-      deviznaIban: null,
+      banka: null,
+      racun: null,
       iznosPriliva: null,
       valutaPriliva: null,
       brojFakture: null,
@@ -114,6 +123,22 @@ describe("pripremiRasporedPriliva", () => {
     expect(podaci.iban).toBe(NIJE_UNETO);
     expect(podaci.iznosPriliva).toBe(NIJE_UNETO);
     expect(podaci.brojFakture).toBe(NIJE_UNETO);
+  });
+
+  it("dinarski: partija knjiženja se prenosi (trim), prazna/null postaje 'Nije uneto'", () => {
+    expect(pripremiRasporedPriliva({ ...osnovniUlaz, jeDinarski: true, partijaKnjizenja: "1-123-45" }).partijaKnjizenja).toBe(
+      "1-123-45",
+    );
+    expect(pripremiRasporedPriliva({ ...osnovniUlaz, jeDinarski: true, partijaKnjizenja: null }).partijaKnjizenja).toBe(
+      NIJE_UNETO,
+    );
+    expect(pripremiRasporedPriliva({ ...osnovniUlaz, jeDinarski: true, partijaKnjizenja: "  " }).partijaKnjizenja).toBe(
+      NIJE_UNETO,
+    );
+  });
+
+  it("devizni: partija knjiženja je UVEK null (ne prikazuje se), bez obzira na ulaz", () => {
+    expect(pripremiRasporedPriliva({ ...osnovniUlaz, jeDinarski: false, partijaKnjizenja: "1-123-45" }).partijaKnjizenja).toBeNull();
   });
 });
 

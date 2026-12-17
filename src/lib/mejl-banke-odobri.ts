@@ -8,17 +8,32 @@ export type GreskeForme = {
   adresa?: string;
   naslov?: string;
   poruka?: string;
+  partijaKnjizenja?: string;
 };
 
 // Validacija pre slanja (zadatak tačka 1): adresa je ispravan mejl (isti grub provera kao InvoiceSendStage
 // posaljiKlik - "sadrži @", ne puni RFC regex, ovo app već koristi taj nivo strogosti svuda), naslov i
 // poruka nisu prazni (posle trim-a - razmaci nisu sadržaj).
-export function validirajOdobrenje(adresa: string, naslov: string, poruka: string): GreskeForme {
+//
+// Korak 8g, zadatak tačka 2: partija knjiženja je OBAVEZNA za dinarski priliv (jeDinarski) - ručno I
+// automatsko slanje su blokirani dok nedostaje (automatsko je blokirano u proveriUsloveAutoSlanja, koja
+// nikad ni ne pokušava da je popuni - videti komentar tamo). Za devizni priliv polje se i ne prikazuje na
+// ekranu (vidi OdobriDesktop/Telefon), zato se ovde ne proverava.
+export function validirajOdobrenje(
+  adresa: string,
+  naslov: string,
+  poruka: string,
+  jeDinarski: boolean,
+  partijaKnjizenja: string,
+): GreskeForme {
   const greske: GreskeForme = {};
   const trimAdresa = adresa.trim();
   if (!trimAdresa || !trimAdresa.includes("@")) greske.adresa = "Upiši ispravnu adresu pre slanja.";
   if (!naslov.trim()) greske.naslov = "Naslov ne sme biti prazan.";
   if (!poruka.trim()) greske.poruka = "Poruka ne sme biti prazna.";
+  if (jeDinarski && !partijaKnjizenja.trim()) {
+    greske.partijaKnjizenja = "Upiši partiju knjiženja pre slanja - obavezna je za dinarski priliv.";
+  }
   return greske;
 }
 
@@ -32,31 +47,33 @@ export function validirajIznosProdaje(iznosProdaje: number, prilivAmount: number
 
 export type NazivPriloga = "faktura" | "raspored" | "prodaja";
 
-// Prilozi (zadatak tačka 1, napomena o odstupanju): Faktura SAMO ako je mejl povezan sa fakturom,
-// Raspored priliva UVEK, Prodaja deviza SAMO ako postoji fxProdatoAmount - dosledno zadatku, bez obzira
-// na valutu (RSD priliv prirodno nikad nema fxProdatoAmount, pa mu se "Prodaja deviza" i dalje sam od
-// sebe isključuje, bez posebne grane za to - videti izveštaj).
+// Prilozi (Korak 8g, zadatak tačka 1: "umesto 'Raspored priliva' prikaži... Obaveštenje... i uz njega
+// Zahtev za prodaju deviza" - ponovo UVEK zajedno za devizni priliv, bez obzira na fxProdatoAmount, što je
+// izmena u odnosu na raniju odluku iz ovog istog fajla - videti izveštaj). Faktura SAMO ako je mejl
+// povezan sa fakturom. Obaveštenje (interni naziv "raspored" ostaje) UVEK. Zahtev za prodaju deviza
+// (interni naziv "prodaja") SAMO za devizni priliv (dinarski priliv nema prodaju deviza - nema šta da se
+// menja u dinare).
 export function izracunajPrilozi(ulaz: {
   invoiceNumber: string | null;
-  fxProdatoAmount: number | null;
+  jeDinarski: boolean;
 }): NazivPriloga[] {
   const prilozi: NazivPriloga[] = [];
   if (ulaz.invoiceNumber) prilozi.push("faktura");
   prilozi.push("raspored");
-  if (ulaz.fxProdatoAmount != null) prilozi.push("prodaja");
+  if (!ulaz.jeDinarski) prilozi.push("prodaja");
   return prilozi;
 }
 
 export function nazivFajlaPriloga(vrsta: NazivPriloga, invoiceNumber: string | null): string {
   if (vrsta === "faktura") return `Faktura ${(invoiceNumber ?? "").replace(/\//g, "-")}.pdf`;
-  if (vrsta === "raspored") return "Raspored priliva.pdf";
-  return "Prodaja deviza.pdf";
+  if (vrsta === "raspored") return "Obaveštenje o prilivu.pdf";
+  return "Zahtev za prodaju deviza.pdf";
 }
 
 export const NAZIV_TABA: Record<NazivPriloga, string> = {
   faktura: "Faktura",
-  raspored: "Raspored priliva",
-  prodaja: "Prodaja deviza",
+  raspored: "Obaveštenje",
+  prodaja: "Zahtev za prodaju deviza",
 };
 
 // Podrazumevani naslov ("Re: " + naslov mejla) i poruka (ljubazan šablon, zadatak tačka 1) - sve
@@ -149,7 +166,7 @@ export function dopuniStaSamUradio(ulaz: {
   if (ulaz.jeDinarski) {
     nove.push("Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.");
   } else {
-    nove.push("Poslao sam sve banci na adresu iz mejla.");
+    nove.push("Poslao sam sve banci na adresu izvedenu iz domena banke.");
     if (ulaz.fxProdatoAmount != null && ulaz.fxProcenat != null) {
       const koliko = ulaz.fxProdatoAmount === ulaz.amount ? "ceo priliv" : `${Math.round(ulaz.fxProcenat)}% priliva`;
       nove.push(`Poslao sam banci nalog da proda ${koliko}. Dinare upisujem kad banka javi kurs.`);

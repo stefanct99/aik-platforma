@@ -6,8 +6,7 @@ import { FixedThemeTogglePill } from "@/components/app-shell/FixedThemeTogglePil
 import { StatusPilula } from "@/app/(app)/mejlovi-banke/StatusPilula";
 import { InvoiceDoc } from "@/components/invoice/InvoiceDoc";
 import { InvoiceDocPreview } from "@/components/invoice/InvoiceDocPreview";
-import { RasporedPrilivaDoc } from "@/components/mejlovi-banke/RasporedPrilivaDoc";
-import { NalogZaProdajuDevizaDoc } from "@/components/mejlovi-banke/NalogZaProdajuDevizaDoc";
+import { PregledObrascaSlika } from "@/components/mejlovi-banke/PregledObrascaSlika";
 import { NAZIV_TABA } from "@/lib/mejl-banke-odobri";
 import type { ZajednickoProps } from "./OdobriEkran";
 import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
@@ -17,7 +16,6 @@ export function OdobriDesktop(props: ZajednickoProps) {
   const {
     mejl,
     fakturaDoc,
-    rasporedPodaci,
     prodajaPodaci,
     prilozi,
     aktivniTab,
@@ -28,6 +26,9 @@ export function OdobriDesktop(props: ZajednickoProps) {
     onNaslov,
     poruka,
     onPoruka,
+    jeDinarski,
+    partijaKnjizenja,
+    onPartijaKnjizenja,
     kopijaMeni,
     onKopijaMeni,
     greske,
@@ -46,6 +47,9 @@ export function OdobriDesktop(props: ZajednickoProps) {
     onSacuvajIznos,
     onOtkaziIznos,
     nazivFajla,
+    pregledRaspored,
+    pregledProdaja,
+    pregledNijeSpreman,
   } = props;
 
   const porukaRef = useAutoResizeTextarea(poruka);
@@ -123,6 +127,18 @@ export function OdobriDesktop(props: ZajednickoProps) {
             </div>
             <span className={styles.pomocniTekst}>Adresa iz mejla banke. Pošiljalac je bio {mejl.senderEmail}.</span>
 
+            {jeDinarski && (
+              <div className={styles.poljeOmot}>
+                <span className={styles.labela}>Partija knjiženja</span>
+                <input
+                  className={styles.unosPolje}
+                  value={partijaKnjizenja}
+                  onChange={(e) => onPartijaKnjizenja(e.target.value)}
+                />
+                {greske.partijaKnjizenja && <span className={styles.greskaTekst}>{greske.partijaKnjizenja}</span>}
+              </div>
+            )}
+
             <div className={styles.poljeOmot}>
               <span className={styles.labela}>Naslov</span>
               <input className={styles.unosPolje} value={naslov} onChange={(e) => onNaslov(e.target.value)} />
@@ -168,7 +184,12 @@ export function OdobriDesktop(props: ZajednickoProps) {
             <Button type="button" varijanta="sekundarno" disabled={uToku} onClick={onOdlozi}>
               Odloži
             </Button>
-            <Button type="button" varijanta="primarno" disabled={uToku} onClick={onOdobriIPosalji}>
+            <Button
+              type="button"
+              varijanta="primarno"
+              disabled={uToku || pregledNijeSpreman}
+              onClick={onOdobriIPosalji}
+            >
               <IkonaPosalji size={18} /> {uToku ? "Šaljem..." : "Odobri i pošalji banci"}
             </Button>
           </div>
@@ -192,8 +213,10 @@ export function OdobriDesktop(props: ZajednickoProps) {
             <div className={styles.papirBox}>
               <InvoiceDocPreview>
                 {aktivniTab === "faktura" && fakturaDoc && <InvoiceDoc {...fakturaDoc} />}
-                {aktivniTab === "raspored" && <RasporedPrilivaDoc podaci={rasporedPodaci} />}
-                {aktivniTab === "prodaja" && prodajaPodaci && <NalogZaProdajuDevizaDoc podaci={prodajaPodaci} />}
+                {aktivniTab === "raspored" && <PregledObrascaSlika {...pregledRaspored} />}
+                {aktivniTab === "prodaja" && prodajaPodaci && pregledProdaja && (
+                  <PregledObrascaSlika {...pregledProdaja} />
+                )}
               </InvoiceDocPreview>
             </div>
           </div>

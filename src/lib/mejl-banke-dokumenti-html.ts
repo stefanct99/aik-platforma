@@ -45,10 +45,10 @@ function red(kljuc: string, vrednost: string): string {
 export function rasporedPrilivaHtml(podaci: RasporedPrilivaPodaci): string {
   return (
     `<div style="${STIL_PAPIRA}">` +
-    `<div style="${STIL_ZAGLAVLJE_REDA}"><b style="${STIL_NASLOV}">RASPORED PRILIVA</b><span>Datum: ${escapeHtml(podaci.datum)}</span></div>` +
+    `<div style="${STIL_ZAGLAVLJE_REDA}"><b style="${STIL_NASLOV}">OBAVEŠTENJE O PRILIVU</b><span>Datum: ${escapeHtml(podaci.datum)}</span></div>` +
     `<div style="${STIL_DVA_STUPCA}">` +
     `<div><b>Nalogodavac:</b><br>${escapeHtml(podaci.nalogodavac)}<br>PIB: ${escapeHtml(podaci.pib)}</div>` +
-    `<div><b>Banka:</b><br>${escapeHtml(podaci.banka)}<br>IBAN: ${escapeHtml(podaci.iban)}</div>` +
+    `<div><b>Banka:</b><br>${escapeHtml(podaci.banka)}<br>${podaci.jeDinarski ? "Račun" : "IBAN"}: ${escapeHtml(podaci.iban)}</div>` +
     `</div>` +
     `<div style="${STIL_TABELA}">` +
     red("Iznos priliva", podaci.iznosPriliva) +
@@ -56,6 +56,7 @@ export function rasporedPrilivaHtml(podaci: RasporedPrilivaPodaci): string {
     red("Faktura br.", podaci.brojFakture) +
     red("Osnov priliva", podaci.osnovPriliva) +
     red("Šifra osnova", podaci.sifraOsnova) +
+    (podaci.partijaKnjizenja != null ? red("Partija knjiženja", podaci.partijaKnjizenja) : "") +
     `</div>` +
     `<span style="${STIL_POTPIS}">Potpis: ${escapeHtml(podaci.potpis)}</span>` +
     `</div>`

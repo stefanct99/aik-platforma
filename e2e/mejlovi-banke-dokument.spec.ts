@@ -80,16 +80,24 @@ test.afterAll(() => {
 });
 
 test.describe("Raspored priliva", () => {
-  test("HTML prikazuje stvarne podatke; osnov priliva i šifra osnova su 'Nije uneto'", async ({ page }) => {
+  // Korak 8g: naslov "OBAVEŠTENJE O PRILIVU" (preimenovano), šifra osnova dolazi iz podešavanja firme
+  // (podrazumevano "302", vidi mejlovi-cisti) umesto da bude UVEK "Nije uneto" - zato sad SAMO JEDAN
+  // "Nije uneto" (osnov priliva - i dalje nema izvora u projektu). Partija knjiženja se ne prikazuje
+  // (devizni priliv), ova ruta nema pristup ekranskom unosu partije ni za dinarski (vidi route.ts).
+  test("HTML prikazuje stvarne podatke; osnov priliva je 'Nije uneto', šifra osnova firme JE poznata", async ({
+    page,
+  }) => {
     await page.goto(`/mejlovi-banke/${mejlId}/dokument/raspored-priliva`);
-    await expect(page.getByText("RASPORED PRILIVA")).toBeVisible();
+    await expect(page.getByText("OBAVEŠTENJE O PRILIVU")).toBeVisible();
     await expect(page.getByText("1.200,00 EUR")).toBeVisible();
     await expect(page.getByText("Acme Inc. (E2E)")).toBeVisible();
     await expect(page.getByText(fakturaBroj)).toBeVisible();
     await expect(page.getByText("PROBNI PETROVIC E2E PROBNA FIRMA")).toBeVisible();
-    // Osnov priliva i šifra osnova - nema izvora u projektu, zato tačno dva "Nije uneto" (ne izmišljena
-    // vrednost), ništa drugo na ovom dokumentu nedostaje (banka/IBAN/iznos/faktura su svi poznati).
-    await expect(page.getByText("Nije uneto")).toHaveCount(2);
+    // { exact: true } - fakturaBroj je "VIZ-<timestamp>" i PO SLUČAJNOSTI ume da sadrži "302" kao
+    // podniz (npr. "...93026230" sadrži "302"), što bez exact pravi strict-mode grešku (2 poklapanja).
+    await expect(page.getByText("302", { exact: true })).toBeVisible();
+    await expect(page.getByText("Partija knjiženja")).toHaveCount(0);
+    await expect(page.getByText("Nije uneto")).toHaveCount(1);
   });
 
   test("PDF sadrži stvaran, izvučen tekst (iznos i naziv firme)", async ({ page }) => {

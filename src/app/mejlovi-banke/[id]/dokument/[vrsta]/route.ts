@@ -74,20 +74,27 @@ export async function GET(
   const rsdRacun = racuni.find((r) => r.type === "RSD" && r.isDefault) ?? racuni.find((r) => r.type === "RSD") ?? null;
 
   const posiljalac = nazivPlatiocaIliZamena(mejl.kind, mejl.client?.name ?? null, mejl.posiljaocNaziv);
+  const jeDinarski = mejl.currency === "RSD";
 
   let telo: string;
   if (vrsta === "raspored-priliva") {
+    // Partija knjiženja (Korak 8g) se unosi RUČNO na ekranu odobravanja - ova ruta je direktan URL, bez
+    // pristupa tom ekranskom stanju, zato uvek null (prikazuje "Nije uneto" za dinarski) - isto ograničenje
+    // kao i za adresu/naslov/poruku, koje ova ruta takođe ne zna.
     const podaci = pripremiRasporedPriliva({
+      jeDinarski,
       datum: new Date(),
       ownerName: biznis.ownerName,
       businessName: biznis.name,
       pib: biznis.pib,
-      deviznaBanka: devizniRacun?.bank ?? null,
-      deviznaIban: devizniRacun?.iban ?? null,
+      banka: (jeDinarski ? rsdRacun?.bank : devizniRacun?.bank) ?? null,
+      racun: jeDinarski ? (rsdRacun?.number ? formatDinarskiRacun(rsdRacun.number) : null) : (devizniRacun?.iban ?? null),
       iznosPriliva: mejl.amount,
       valutaPriliva: mejl.currency,
       posiljalac,
       brojFakture: mejl.invoice?.number ?? null,
+      sifraOsnova: biznis.sifraOsnova,
+      partijaKnjizenja: null,
     });
     telo = rasporedPrilivaHtml(podaci);
   } else {

@@ -119,11 +119,7 @@ export async function izvuciPlanObrasca(bajtovi: Buffer): Promise<PlanObrasca> {
   return { stranice, polja, tekstualneStavke, imaPolja: polja.length > 0 };
 }
 
-// Normalizacija natpisa pre otiska: mala slova, BEZ cifara (brojevi - iznosi, datumi, oznake transakcije -
-// variraju između primeraka ISTOG obrasca, i kod ravnih obrazaca ume da se nađu u istom tekstualnom
-// elementu kao i okolni natpis), skupljeni razmaci. Ovo je najbolja-moguća (ne savršena) heuristika, isti
-// princip kao ocistiNalogodavca u mejl-banke-citanje.ts - cilj je da ISTA struktura obrasca (različita
-// transakcija) daje ISTI otisak, ne apsolutna preciznost razdvajanja natpisa od podatka.
+// Normalizacija natpisa pre otiska: mala slova, BEZ cifara, skupljeni razmaci.
 function normalizujNatpis(tekst: string): string {
   return tekst
     .toLowerCase()
@@ -132,19 +128,67 @@ function normalizujNatpis(tekst: string): string {
     .trim();
 }
 
+// Korak "Mejlovi banke 8h" (popravka stabilnosti otiska) - IZMERENO na pravim primercima (test-mejlovi/
+// obrasci/, van gita): i AcroForm (devizno obaveštenje) i ravan PDF (dinarsko obaveštenje) imaju STRANIČNI
+// tekst koji NIJE AcroForm vrednost a ipak VARIRA po transakciji (npr. bankin referentni broj/šifra priliva
+// odštampana direktno na stranicu, pošiljaočevo ime) - stari pristup (samo skidanje cifara) nije dovoljan,
+// dva prava primerka ISTOG obrasca su davala RAZLIČIT otisak. Ova funkcija vraća true za stavku koja IZGLEDA
+// kao promenljiv podatak (ne fiksan natpis obrasca) - ČISTO STRUKTURNO (dužina, oblik slova, interpunkcija),
+// NIKAD na osnovu KOJIH slova se radi - da ne bi trebalo da "zna" srpski bankarski rečnik niti da ikad čita
+// stvarne lične/poslovne vrednosti. Dokazano (izveštaj) na PRAVIM primercima: dva različita primerka ISTOG
+// obrasca (devizno i dinarsko) sada daju IDENTIČAN filtrirani skup natpisa.
+function izgledaPromenljivaVrednost(sirovTekst: string): boolean {
+  const t = sirovTekst.trim();
+  if (t.length === 0) return true;
+  const reci = t.split(/\s+/).filter(Boolean);
+  // Natpisi obrasca ("Šifra osnova", "Neto iznos u valuti naplate") su kratki - slobodan tekst (ime,
+  // adresa, naziv firme+oblik) je po pravilu duži.
+  if (reci.length > 5) return true;
+  // Interpunkcija neposredno uz cifru (datum "01.12.2026", iznos "1.234,56", IBAN/kod) - tipično za vrednost.
+  if (/[:.,/-]\d/.test(t)) return true;
+  // Reč u celosti velikim slovima, duža od 3 znaka - ime/firma odštampani verzalom, retko ceo natpis obrasca.
+  if (reci.some((r) => r.length > 3 && r === r.toUpperCase() && r !== r.toLowerCase() && /^[A-ZČĆŽŠĐ.]+$/.test(r))) {
+    return true;
+  }
+  // Reč koja mesa slova i cifre (referentni broj transakcije i sl.) - granice takvog teksta variraju od
+  // primerka do primerka čak i posle skidanja cifara (susedni tekst se razdvaja drugačije).
+  if (reci.some((r) => /\d/.test(r) && /[a-zA-ZčćžšđČĆŽŠĐ]/.test(r))) return true;
+  return false;
+}
+
 // Otisak (fingerprint) obrasca: SHA-256 nad normalizovanom STRUKTUROM (dimenzije stranica, sortirana imena
-// polja sa oblikom/stranicom, sortiran SKUP normalizovanih natpisa) - NIKAD nad sirovim bajtovima fajla
-// (zadatak tačka 1). Isti obrazac sa drugim podacima (druga transakcija) → isti otisak. Promenjen obrazac
-// (drugačija polja ili natpisi) → drugačiji otisak.
+// polja sa oblikom/stranicom, sortiran SKUP normalizovanih natpisa KOJI NE IZGLEDAJU kao promenljiv podatak)
+// - NIKAD nad sirovim bajtovima fajla (zadatak tačka 1). Isti obrazac sa drugim podacima (druga transakcija)
+// → isti otisak. Promenjen obrazac (drugačija polja ili natpisi) → drugačiji otisak.
 export function izracunajOtisakObrasca(plan: PlanObrasca): string {
   const dimenzijeStranica = plan.stranice.map((s) => `${Math.round(s.sirina)}x${Math.round(s.visina)}`);
   const imenaPolja = plan.polja.map((p) => `${p.stranica}:${p.tip}:${p.ime}`).sort();
   const natpisi = [
-    ...new Set(plan.tekstualneStavke.map((s) => normalizujNatpis(s.tekst)).filter((t) => t.length > 0)),
+    ...new Set(
+      plan.tekstualneStavke
+        .map((s) => s.tekst)
+        .filter((t) => !izgledaPromenljivaVrednost(t))
+        .map(normalizujNatpis)
+        .filter((t) => t.length > 0),
+    ),
   ].sort();
 
   const struktura = JSON.stringify({ dimenzijeStranica, imenaPolja, natpisi });
   return crypto.createHash("sha256").update(struktura, "utf8").digest("hex");
+}
+
+// Korak 8h (poslednje pre pregleda, tačka 1): otisak računat SAMO iz polja i "stabilnih" natpisa (iznad)
+// može biti IDENTIČAN za dva potpuno RAZLIČITA priloga kad nijedan nema AcroForm polja i nijedan natpis ne
+// preživi filter (npr. prazna/skenirana stranica, ili stranica gde je SVAKI tekst "promenljiva vrednost"
+// po pravilima iznad) - dokazano u ovom koraku da dva takva priloga tada dele isti otisak
+// (hash(dimenzijeStranica, [], [])), što bi FormTemplate keš pogrešno tretirao kao ISTI poznat obrazac.
+// Ova funkcija prepoznaje takav "degenerisan" plan PRE računanja/korišćenja otiska - mapirajObrazac
+// (mapa-obrasca.ts) ga mora tretirati kao UVEK nepoznat (nikad keš pogodak, nikad keš upis).
+export function jeDegenerisanPlanObrasca(plan: PlanObrasca): boolean {
+  if (plan.polja.length > 0) return false;
+  return !plan.tekstualneStavke.some(
+    (s) => !izgledaPromenljivaVrednost(s.tekst) && normalizujNatpis(s.tekst).length > 0,
+  );
 }
 
 // "stavka_odnos" (Korak 8c popravka, tačka 2 - AI za ravne obrasce NIKAD ne vraća sirove koordinate, samo

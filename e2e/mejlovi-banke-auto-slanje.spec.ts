@@ -22,7 +22,7 @@
 //    direktna provera, navedeno ovde i u izveštaju.
 import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
-import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
+import { osnovnoTelo, posaljiMejl, sintetickiPrilogPoznatogObavestenja } from "./mejlovi-banke-prijem-posaljiMejl";
 
 test.describe.configure({ mode: "serial" });
 
@@ -58,11 +58,24 @@ async function posaljiPriliv(
   const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as Inbound;
   const linije = [`E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}`];
   if (odgovoriNa) linije.push(`E2E_MB_ODGOVORI_NA:${odgovoriNa}`);
-  const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({ subject, text: linije.join("\n") }));
+  const odgovor = await posaljiMejl(
+    page,
+    inboundSlug,
+    inboundCode,
+    osnovnoTelo({
+      subject,
+      text: linije.join("\n"),
+      attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
+    }),
+  );
   return { odgovor, telo: await odgovor.json() };
 }
 
-test("a) dinarski priliv, opšte 'auto' - ceo put do poslato_automatski, faktura plaćena, Income, Istorija", async ({
+// Korak 8g (zadatak tačka 4): dinarski priliv zahteva partiju knjiženja, koja se unosi SAMO ručno na
+// ekranu odobravanja - zato dinarski NIKAD ne kvalifikuje se za automatsko slanje, čak ni uz opšte "auto"
+// (ranije je ovde prolazio do "poslato_automatski" - namerna izmena ponašanja, puna provera u
+// e2e/mejlovi-banke-8g.spec.ts).
+test("a) dinarski priliv, opšte 'auto' - NIKAD automatski, ostaje ceka_odobrenje (partija knjiženja zahteva ručni unos)", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -76,22 +89,15 @@ test("a) dinarski priliv, opšte 'auto' - ceo put do poslato_automatski, faktura
   }) as { id: string; broj: string };
 
   const { telo } = await posaljiPriliv(page, "Auto a) dinarski priliv", "50.000,00", "RSD", "Dinarska Firma (E2E)");
-  expect(telo.mejlBanke.status).toBe("poslato_automatski");
+  expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
 
   const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja;
-  expect(mejl.fxProdatoAmount).toBeNull(); // dinarski priliv NIKAD nema prodaju deviza.
-  expect(mejl.istorija.map((s) => s.label)).toEqual([
-    "Mejl banke je stigao",
-    "Pripremio sam dokumenta",
-    "Poslato automatski",
-  ]);
+  expect(mejl.istorija.map((s) => s.label)).toContain(
+    "Nisam poslao automatski: dinarski priliv zahteva partiju knjiženja, koju ne mogu popuniti bez ručnog unosa.",
+  );
 
   const faktura = e2eDb("invoice-by-number", { number: broj }) as { status: string };
-  expect(faktura.status).toBe("placena");
-  const { broj: brojIncome } = e2eDb("count-income-mejl-banke", { id: telo.mejlBanke.bankEmailId }) as {
-    broj: number;
-  };
-  expect(brojIncome).toBe(1);
+  expect(faktura.status).toBe("poslata"); // nepromenjena - ništa nije poslato.
 
   e2eDb("delete-invoice", { id: fakturaId });
 });
@@ -266,7 +272,14 @@ test.describe("f) svaka blokada ostaje ceka_odobrenje sa razlogom u Istoriji", (
     e2eDb("delete-invoice", { id: fakturaId });
   });
 
-  test("f4) više adresa za odgovor", async ({ page }) => {
+  // Korak 8g (zadatak tačka 5): višestruke adrese za odgovor sad se hvataju RANIJE, na samom prijemu
+  // (izvediAdresuZaObrazac ne može pouzdano da odredi JEDAN domen) - priliv ide direktno u "treba_pomoc",
+  // automatsko slanje se uopšte ne pokušava (ranije je stizalo do ceka_odobrenje, pa ga je tek
+  // proveriUsloveAutoSlanja blokirao - ta provera i dalje postoji, ostala je jedinično testirana u
+  // mejl-banke-auto-slanje.test.ts/mejl-banke-auto-slanje-db.test.ts, samo se ovim putem više ne dostiže).
+  test("f4) više adresa za odgovor - treba_pomoc već na prijemu (domen se ne može pouzdano utvrditi)", async ({
+    page,
+  }) => {
     ociscenaBaza();
     e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
     const { id: fakturaId } = e2eDb("create-invoice-poslata", {
@@ -285,12 +298,12 @@ test.describe("f) svaka blokada ostaje ceka_odobrenje sa razlogom u Istoriji", (
       "Acme Inc. (E2E)",
       "jedna@erstebank.rs,druga@erstebank.rs",
     );
-    expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
+    expect(telo.mejlBanke.status).toBe("treba_pomoc");
 
-    const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja;
-    expect(mejl.istorija.map((s) => s.label)).toContain(
-      "Nisam poslao automatski: adresa za odgovor se razlikuje od adrese pošiljaoca.",
-    );
+    const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja & {
+      staSamUradio: string[];
+    };
+    expect(mejl.staSamUradio).toContain("Nisam mogao pouzdano da odredim adresu banke za slanje obrasca.");
 
     e2eDb("delete-invoice", { id: fakturaId });
   });
@@ -364,6 +377,7 @@ test("h) istovremena dva poziva za isti mejl - banci ode tačno jednom", async (
   const telo = osnovnoTelo({
     subject: "Auto h) istovremena dva poziva",
     text: "E2E_MB_PRILIV:3.000,00:EUR:Acme Inc. (E2E)",
+    attachments: await sintetickiPrilogPoznatogObavestenja("Auto h) istovremena dva poziva"),
   });
 
   const [odgovor1, odgovor2] = await Promise.all([

@@ -7,13 +7,65 @@
 //
 // Upotreba: npx tsx --env-file=.env.local scripts/e2e-db.ts <komanda> '<json argumenti>'
 // Ispisuje TAČNO JEDAN red JSON-a na stdout (rezultat), ili grešku na stderr + exit 1.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { config } from "dotenv";
+import { PDFDocument } from "pdf-lib";
 import { proveriDaJeTestBaza } from "../src/lib/test-db-safety";
 
 config({ path: ".env.local" });
 proveriDaJeTestBaza(process.env.DATABASE_URL_TEST);
 process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+
+// Garantovano JEDINSTVENA, ČISTO SLOVNA (bez cifara) reč po pozivu - izgledaPromenljivaVrednost
+// (plan-obrasca.ts) filtrira SVAKU reč koja meša slovo i cifru (npr. "7a", "8g", "9h" - konvencija
+// naziva koraka koju pozivaoci često koriste u "obrazacNatpis" tekstu), pa se otisak NE SME osloniti na
+// to da je pozivaočev tekst slučajno preživeo filter (dokazano: ovako su "8g"/"7a"/"9h" nazivi kolidirali
+// preko deljenog FormTemplate keša, aik_test - videti izveštaj).
+function nasumicnaRecStabilnosti(): string {
+  return randomBytes(8)
+    .toString("hex")
+    .replace(/[0-9]/g, (c) => "abcdefghij"[Number(c)]);
+}
+
+const MARKERI_DEVIZNO_PREPOZNAT = [
+  // Svaka uloga na SOPSTVENOM redu (različit y) - širok broj_fakture (do 200pt) bi se inače preklopio sa
+  // godina_fakture/neto_iznos da su na istom redu (provera posle popune eksplicitno odbija preklapanje).
+  "OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:10:50:60:15:0.9",
+  "OBRASCI_TEST_ULOGA:broj_fakture:TACKA:0:10:80:200:15:0.9",
+  "OBRASCI_TEST_ULOGA:godina_fakture:TACKA:0:10:110:60:15:0.9",
+  "OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:10:140:120:15:0.9",
+  // Korak 8h ISPRAVKE (zadatak tačka 1) - "potpis" uloga mora biti prepoznatljiva i u FAKE režimu, inače
+  // proveriMapu blokira svaki e2e test koji sad ima sačuvan potpis firme. x=300 (desna polovina strane),
+  // y=20 (ispod svih ostalih ciljeva, koji počinju na y=50) - bez preklapanja.
+  "OBRASCI_TEST_ULOGA:potpis:TACKA:0:300:20:150:30:0.9",
+];
+const MARKERI_DINARSKO_PREPOZNAT = [
+  ...MARKERI_DEVIZNO_PREPOZNAT,
+  "OBRASCI_TEST_ULOGA:partija_knjizenja:TACKA:0:10:170:200:15:0.9",
+];
+
+// Korak 8h NASTAVAK 3 (zadatak tačka 1/2): mejl koji "create-bank-email" pravi DIREKTNO u "ceka_odobrenje"
+// sad mora imati STVARAN, prepoznatljiv prilog (ekran odobravanja, page.tsx, u suprotnom ODMAH prebacuje
+// mejl na "Treba pomoć" - aplikacija nikad ne šalje/prikazuje sopstveni imitiran dokument). Server čita
+// ovaj sintetički PDF preko FAKE_MAPA_OBRASCA=1 (postavljeno u scripts/e2e-server.ts), isti princip kao
+// e2e/mejlovi-banke-8b-pdf.spec.ts. "natpis" MORA biti jedinstven po pozivu - izgledaPromenljivaVrednost
+// (plan-obrasca.ts) filtrira brojeve iz markera, pa bi dva poziva sa istim/praznim natpisom dobila ISTI
+// otisak i lažno se poklopila preko deljenog FormTemplate keša (aik_test).
+async function sintetickiPrilogPoznatogObavestenja(natpis: string, jeDinarski: boolean): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  // Korak 8h ISPRAVKE: strana je viša (340, bila 300) i marker-tekst red počinje više (300, bio 260) -
+  // dodat "potpis" marker (6. red za dinarski) bi inače sišao na y=185, baš na gornju ivicu polja
+  // partija_knjizenja (y:170-185) - ovako ostaje bezbedno iznad svih TACKA ciljeva (najniži je y=50).
+  const stranica = pdf.addPage([500, 340]);
+  stranica.drawText(natpis, { x: 10, y: 320, size: 10 });
+  stranica.drawText(nasumicnaRecStabilnosti(), { x: 10, y: 310, size: 10 });
+  const markeri = jeDinarski ? MARKERI_DINARSKO_PREPOZNAT : MARKERI_DEVIZNO_PREPOZNAT;
+  // Redovi markera su iznad y=225 - TACKA ciljevi (u markerima) su ispod y=195, da upisana vrednost
+  // NIKAD ne preklopi sam tekst markera (provera posle popune eksplicitno odbija preklapanje sa postojećim
+  // tekstom stranice).
+  markeri.forEach((marker, i) => stranica.drawText(marker, { x: 10, y: 300 - i * 15, size: 10 }));
+  return Buffer.from(await pdf.save());
+}
 
 async function main() {
   const komanda = process.argv[2];
@@ -1032,6 +1084,12 @@ async function main() {
           fxSellPercent: null,
           autoSendOdlukaDonetaAt: new Date(),
           sifraOsnova: "302",
+          // Korak 8g verifikacija (zadatak tačka 3a) - resetuje se na "već potvrđen" (isti domen koji SVI
+          // mejlovi-banke testovi koriste, erstebank.rs), da postojeći testovi automatskog slanja ne
+          // "procure" u zavisnost od redosleda testova u istom pokretanju (bez ovoga bi prvi uspešan ručni
+          // send bilo gde u paketu trajno "otključao" automatsko slanje za sve ostale). Testovi koji baš
+          // proveravaju OVAJ uslov eksplicitno pozivaju "set-confirmed-bank-domains" sa [].
+          confirmedBankDomains: ["erstebank.rs"],
         },
       });
       await prisma.client.updateMany({ where: { businessId: biznis.id }, data: { autoSendMode: "nasledi" } });
@@ -1099,6 +1157,18 @@ async function main() {
       ctx.fillRect(4, 4, 52, 22);
       const rezultat = await sacuvajPotpisFirme(biznis.ownerId, canvas.toBuffer("image/png"));
       if (!rezultat.ok) throw new Error(rezultat.greska);
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "set-telefon": {
+      // Korak 8h ISPRAVKE (zadatak tačka 5) - devizno slanje sad zahteva Business.phone (RAZLOG_NEMA_
+      // POTPISA stil greške, obrasci-banke-slanje.ts); testovi koji stvarno šalju devizni priliv ovo
+      // moraju da postave unapred, isti princip kao set-potpis.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.business.update({
+        where: { id: biznis.id },
+        data: { phone: typeof argumenti.telefon === "string" ? argumenti.telefon : "011/000-0000" },
+      });
       console.log(JSON.stringify({ ok: true }));
       break;
     }
@@ -1178,6 +1248,19 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "set-confirmed-bank-domains": {
+      // Korak 8g verifikacija (zadatak tačka 3a) - DIREKTAN upis Business.confirmedBankDomains, isti
+      // princip kao "set-podesavanja-slanja" iznad. "mejlovi-cisti" ga podrazumevano resetuje na
+      // ["erstebank.rs"] (već potvrđen) - ovo je za testove koji baš proveravaju samu proveru domena
+      // (prazna lista = "nikad viđen", drugi domen = "potvrđen, ali ne ovaj").
+      const a = argumenti as { businessId?: string; domains: string[] };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.business.update({ where: { id: biznis.id }, data: { confirmedBankDomains: a.domains } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "count-poslato-automatski": {
       // Korak 6c dopuna - brojač za scenario "istovremena dva poziva" (banci ode tačno jednom) i za pripremu
       // scenarija "limit 10/sat" (klizeći prozor po sentAt, isti princip kao brojMejlovaBankeUPoslednjemSatu
@@ -1220,6 +1303,12 @@ async function main() {
         fxKurs?: number | null;
         fxDobijenoRsd?: number | null;
         attachments?: string[];
+        // Korak 8h NASTAVAK 3 (zadatak tačka 1/2): kad je prosleđeno, pravi SE SINTETIČKI prilog "pravog"
+        // obaveštenja banke (STVARNI bajtovi, prepoznat preko FAKE_MAPA_OBRASCA=1) uz postojeće, ime-samo
+        // priloge iz "attachments" - obavezno za SVAKI test koji pravi red SA status="ceka_odobrenje" i
+        // kind="priliv" (ekran odobravanja ga u suprotnom odmah prebacuje na "Treba pomoć"). Vrednost mora
+        // biti JEDINSTVENA po pozivu (videti komentar na sintetickiPrilogPoznatogObavestenja).
+        obrazacNatpis?: string;
       };
       const biznis = a.businessId
         ? { id: a.businessId }
@@ -1230,6 +1319,13 @@ async function main() {
       const faktura = a.invoiceNumber
         ? await prisma.invoice.findFirst({ where: { businessId: biznis.id, number: a.invoiceNumber } })
         : null;
+      const prilozi: { naziv: string; bajtovi: Uint8Array<ArrayBuffer> | null; velicina: number | null }[] = (
+        a.attachments ?? []
+      ).map((naziv) => ({ naziv, bajtovi: null, velicina: null }));
+      if (a.obrazacNatpis) {
+        const bajtovi = await sintetickiPrilogPoznatogObavestenja(a.obrazacNatpis, a.currency === "RSD");
+        prilozi.push({ naziv: "obavestenje.pdf", bajtovi: new Uint8Array(bajtovi), velicina: bajtovi.length });
+      }
       const mejl = await prisma.bankEmail.create({
         data: {
           businessId: biznis.id,
@@ -1252,7 +1348,7 @@ async function main() {
           fxProdatoAmount: a.fxProdatoAmount ?? null,
           fxKurs: a.fxKurs ?? null,
           fxDobijenoRsd: a.fxDobijenoRsd ?? null,
-          attachments: a.attachments?.length ? { create: a.attachments.map((naziv) => ({ naziv })) } : undefined,
+          attachments: prilozi.length ? { create: prilozi } : undefined,
         },
       });
       console.log(JSON.stringify({ id: mejl.id }));
@@ -1340,6 +1436,8 @@ async function main() {
                 rate: prihod.rate,
                 amountRsd: prihod.amountRsd,
                 invoiceId: prihod.invoiceId,
+                // Korak 8g: provera da je partija knjiženja uneta na ekranu odobravanja stvarno upisana.
+                partijaKnjizenja: prihod.partijaKnjizenja,
               }
             : null,
         ),

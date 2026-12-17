@@ -9,6 +9,11 @@ import { e2eDb } from "./db";
 test.describe.configure({ mode: "serial" });
 
 let fakturaId = "";
+// Jedinstven broj (ne automatski dodeljen) - "Acme" je deljeni klijent koji koriste desetine drugih e2e
+// fajlova, pa pod punim paketom ".first()" na samom imenu klijenta ume da pogodi TUĐ, noviji "Acme" red
+// (bez fakture) umesto reda koji OVAJ test napravi. Broj fakture je jedini podatak koji garantovano niko
+// drugi ne koristi (vidi "create-paid-invoice" - "broj" je opcioni override).
+const FAKTURA_BROJ = "TT-TAMNA-BOJE-E2E";
 
 test.beforeAll(() => {
   const { id } = e2eDb("create-paid-invoice", {
@@ -16,6 +21,7 @@ test.beforeAll(() => {
     valuta: "RSD",
     iznos: 100000,
     datum: "2026-11-01",
+    broj: FAKTURA_BROJ,
   });
   fakturaId = id;
 });
@@ -62,7 +68,7 @@ for (const tema of ["light", "dark"] as const) {
     );
 
     await neaktivan.click();
-    await page.locator("tbody tr", { hasText: "Acme" }).first().click();
+    await page.locator("tbody tr", { hasText: FAKTURA_BROJ }).click();
     const link = page.getByRole("link", { name: "Otvori", exact: true });
     await expect(link).toHaveCSS(
       "color",

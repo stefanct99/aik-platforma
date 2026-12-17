@@ -22,8 +22,10 @@ import {
   type NazivPriloga,
 } from "@/lib/mejl-banke-odobri";
 import { formatNovacPunoKod } from "@/lib/money";
-import { izracunajProdajuDeviza, formatProcenatCeo, type RasporedPrilivaPodaci, type NalogZaProdajuDevizaPodaci } from "@/lib/mejl-banke-dokumenti";
+import { izracunajProdajuDeviza, formatProcenatCeo, type NalogZaProdajuDevizaPodaci } from "@/lib/mejl-banke-dokumenti";
 import type { InvoiceDocProps } from "@/components/invoice/InvoiceDoc";
+import type { PregledObrascaBanke } from "./usePregledObrascaBanke";
+import { usePregledObrascaBanke } from "./usePregledObrascaBanke";
 import { OdobriDesktop } from "./OdobriDesktop";
 import { OdobriTelefon } from "./OdobriTelefon";
 
@@ -51,7 +53,6 @@ export type ZajednickoProps = {
   id: string;
   mejl: MejlZaOdobri;
   fakturaDoc: InvoiceDocProps | null;
-  rasporedPodaci: RasporedPrilivaPodaci;
   prodajaPodaci: NalogZaProdajuDevizaPodaci | null;
   prilozi: NazivPriloga[];
   aktivniTab: NazivPriloga;
@@ -62,6 +63,9 @@ export type ZajednickoProps = {
   onNaslov: (v: string) => void;
   poruka: string;
   onPoruka: (v: string) => void;
+  jeDinarski: boolean;
+  partijaKnjizenja: string;
+  onPartijaKnjizenja: (v: string) => void;
   kopijaMeni: boolean;
   onKopijaMeni: (v: boolean) => void;
   greske: GreskeForme;
@@ -81,13 +85,18 @@ export type ZajednickoProps = {
   onSacuvajIznos: () => void;
   onOtkaziIznos: () => void;
   nazivFajla: (vrsta: NazivPriloga) => string;
+  pregledRaspored: PregledObrascaBanke;
+  pregledProdaja: PregledObrascaBanke | null;
+  // Korak 8h, zadatak tačka 1: "Odobri i pošalji" onemogućeno (postojeći stil) dok pregled ne odgovara
+  // trenutnoj vrednosti (zastareo) ILI dok pravi obrazac uopšte ne može da se pripremi (greška) - NIKAD
+  // se ne šalje nešto što pregled nije uspeo da potvrdi.
+  pregledNijeSpreman: boolean;
 };
 
 export function OdobriEkran({
   id,
   mejl,
   fakturaDoc,
-  rasporedPodaci,
   prodajaPodaci,
   tema,
   ownerName,
@@ -101,7 +110,6 @@ export function OdobriEkran({
   id: string;
   mejl: MejlZaOdobri;
   fakturaDoc: InvoiceDocProps | null;
-  rasporedPodaci: RasporedPrilivaPodaci;
   prodajaPodaci: NalogZaProdajuDevizaPodaci | null;
   tema: Tema;
   // Potpis u podrazumevanoj poruci i "Nalogodavac" na dokumentima (biznis.ownerName) - NIJE isto što i
@@ -129,6 +137,11 @@ export function OdobriEkran({
   );
   // Podrazumevano štriklirano (zadatak - Mb4/Mb12/PhMb4/PhMb12 frejmovi je prikazuju štrikliranu).
   const [kopijaMeni, setKopijaMeni] = useState(true);
+  const jeDinarski = mejl.currency === "RSD";
+  // Partija knjiženja (Korak 8g, zadatak tačka 2) - OBAVEZNA samo za dinarski priliv, unosi se ovde (nema
+  // drugog izvora). Pregled pre slanja (desni papir) se preračunava ispod dok korisnik kuca, da uvek
+  // prikazuje TAČNU verziju koja će biti poslata (zadatak tačka 3).
+  const [partijaKnjizenja, setPartijaKnjizenja] = useState("");
   const [greske, setGreske] = useState<GreskeForme>({});
   const [opstaGreska, setOpstaGreska] = useState<string | null>(null);
   const [uToku, setUToku] = useState(false);
@@ -137,8 +150,8 @@ export function OdobriEkran({
   // prodaja DELIMIČNA (prototip/js/mejlovi.js - ApproveSendPanel), inače "raspored". Računa se JEDNOM pri
   // učitavanju - dalje je to obično stanje klika na tab.
   const prilozi = useMemo(
-    () => izracunajPrilozi({ invoiceNumber: mejl.invoiceNumber, fxProdatoAmount: mejl.fxProdatoAmount }),
-    [mejl.invoiceNumber, mejl.fxProdatoAmount],
+    () => izracunajPrilozi({ invoiceNumber: mejl.invoiceNumber, jeDinarski }),
+    [mejl.invoiceNumber, jeDinarski],
   );
   const [aktivniTab, setAktivniTab] = useState<NazivPriloga>(() => {
     const delimicna = mejl.fxProdatoAmount != null && mejl.amount != null && mejl.fxProdatoAmount < mejl.amount;
@@ -149,6 +162,16 @@ export function OdobriEkran({
     mejl.fxProdatoAmount != null && mejl.amount != null
       ? izracunajProdajuDeviza(mejl.amount, mejl.fxProdatoAmount)
       : null;
+
+  // Pregled pravog popunjenog obrasca (Korak 8h, zadatak tačka 1/3) - "raspored" zavisi od partije
+  // knjiženja SAMO kod dinarskog priliva (devizni je nepromenjen posle učitavanja, pa se debounce ovde
+  // svodi na JEDAN zahtev pri montiranju). "prodaja" (Zahtev) postoji samo kad je priliv devizni.
+  const pregledRaspored = usePregledObrascaBanke(id, "raspored", jeDinarski ? partijaKnjizenja : undefined);
+  const jePronadjenaProdaja = prilozi.includes("prodaja");
+  const pregledProdajaSirovo = usePregledObrascaBanke(id, "prodaja", undefined, jePronadjenaProdaja);
+  const pregledProdaja = jePronadjenaProdaja ? pregledProdajaSirovo : null;
+  const pregledNijeSpreman =
+    pregledRaspored.zastareo || pregledRaspored.greska != null || Boolean(pregledProdaja?.zastareo || pregledProdaja?.greska);
 
   const [editujIznos, setEditujIznos] = useState(false);
   const [iznosUnos, setIznosUnos] = useState(
@@ -200,6 +223,7 @@ export function OdobriEkran({
     fd.set("naslov", naslov);
     fd.set("poruka", poruka);
     fd.set("kopijaMeni", kopijaMeni ? "1" : "0");
+    fd.set("partijaKnjizenja", partijaKnjizenja);
     const rezultat = await odobriISaljiAction(id, fd);
     setUToku(false);
     if ("errors" in rezultat) {
@@ -213,7 +237,6 @@ export function OdobriEkran({
     id,
     mejl,
     fakturaDoc,
-    rasporedPodaci,
     prodajaPodaci,
     prilozi,
     aktivniTab,
@@ -224,6 +247,9 @@ export function OdobriEkran({
     onNaslov: setNaslov,
     poruka,
     onPoruka: setPoruka,
+    jeDinarski,
+    partijaKnjizenja,
+    onPartijaKnjizenja: setPartijaKnjizenja,
     kopijaMeni,
     onKopijaMeni: setKopijaMeni,
     greske,
@@ -247,6 +273,9 @@ export function OdobriEkran({
     onSacuvajIznos: sacuvajIznosKlik,
     onOtkaziIznos: otkaziIznosKlik,
     nazivFajla: (vrsta: NazivPriloga) => nazivFajlaPriloga(vrsta, mejl.invoiceNumber),
+    pregledRaspored,
+    pregledProdaja,
+    pregledNijeSpreman,
   };
 
   return (

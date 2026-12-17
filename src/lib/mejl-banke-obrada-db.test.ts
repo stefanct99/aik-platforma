@@ -2,7 +2,9 @@
 // prijem-mejla-db.test.ts: AI čitanje (mejl-banke-citanje.ts) je MOCK-ovano, baza je STVARNA.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PDFDocument } from "pdf-lib";
 import { prisma } from "./prisma";
+import { izvuciPlanObrasca, izracunajOtisakObrasca } from "./obrasci/plan-obrasca";
 import { saveOnboardingStep1 } from "./business";
 import { createClient } from "./clients";
 import { createInvoiceWithHistory } from "./invoices";
@@ -32,6 +34,56 @@ function nasumicniPib() {
 }
 
 const napravljeniKorisnici: string[] = [];
+const otisciZaCiscenje: string[] = [];
+
+// Korak 8h NASTAVAK 3 (zadatak tačka 1): SVAKI priliv sad mora imati STVARAN, prepoznat obrazac banke da
+// bi ušao u "ceka_odobrenje" (bez izuzetka - videti mejl-banke-obrada-db.ts) - zato je FAKE_MAPA_OBRASCA
+// potreban za CEO fajl, ne samo za describe blok "Korak 8h" (ranije ovde, premešteno zbog toga).
+const stariFakeMapaObrasca = process.env.FAKE_MAPA_OBRASCA;
+
+// Korak 8h, zadatak tačka 0/2: PRAVI PDF prilog (devizno/dinarsko obaveštenje) mora biti PREPOZNAT (otisak
+// poznat ILI mapiranje uspešno) pre nego što mejl uđe u "ceka_odobrenje" - u suprotnom ide u "Treba pomoć".
+// FAKE_MAPA_OBRASCA=1 (mapa-obrasca.ts, laznaMapaObrasca) - isti princip kao mockProcitajMejlBanke iznad,
+// samo preko env markera (mapa-obrasca.ts ne izlaže sopstvenu uvoznu tačku za zamenu modula ovde, zato
+// marker a ne vi.mock). Markeri su STRUKTURNI (imena uloga/koordinate), nikad lični/stvaran podatak.
+// Svaki marker (OBRASCI_TEST_ULOGA:...) ima brojeve odmah posle dvotačke - izgledaPromenljivaVrednost
+// (plan-obrasca.ts, otisak stabilnosti) ih zato ISKLjUČUJE iz otiska (liče na promenljivu vrednost, isto
+// kao na pravim obrascima). Svaki test ovde zato dobija i SOPSTVENU kratku "stabilnu" natpis-liniju (bez
+// brojeva/interpunkcije-pred-cifrom, do 5 reči) - samo da otisak bude RAZLIČIT po testu, ne i prazan (dva
+// testa sa PRAZNIM otiskom bi se lažno poklopila preko deljenog FormTemplate keša, aik_test).
+function sintetickiPdfSaMarkerima(natpis: string, markeri: string[] = []): Promise<Buffer> {
+  return (async () => {
+    const pdf = await PDFDocument.create();
+    const stranica = pdf.addPage([500, 300]);
+    stranica.drawText(natpis, { x: 10, y: 280, size: 10 });
+    // Redovi markera su iznad y=200 - TACKA ciljevi ispod (u markerima) su ispod y=195, da upisana vrednost
+    // NIKAD ne preklopi sam tekst markera (provera posle popune eksplicitno odbija preklapanje).
+    markeri.forEach((marker, i) => stranica.drawText(marker, { x: 10, y: 260 - i * 15, size: 10 }));
+    return Buffer.from(await pdf.save());
+  })();
+}
+
+const MARKERI_DEVIZNO_PREPOZNAT = [
+  // Svaka uloga na SOPSTVENOM redu (različit y) - širok broj_fakture (do 200pt) bi se inače preklopio sa
+  // godina_fakture/neto_iznos da su na istom redu (provera posle popune eksplicitno odbija preklapanje).
+  "OBRASCI_TEST_ULOGA:sifra_osnova:TACKA:0:10:50:60:15:0.9",
+  "OBRASCI_TEST_ULOGA:broj_fakture:TACKA:0:10:80:200:15:0.9",
+  "OBRASCI_TEST_ULOGA:godina_fakture:TACKA:0:10:110:60:15:0.9",
+  "OBRASCI_TEST_ULOGA:neto_iznos:TACKA:0:10:140:120:15:0.9",
+];
+const MARKERI_DINARSKO_PREPOZNAT = [
+  ...MARKERI_DEVIZNO_PREPOZNAT,
+  "OBRASCI_TEST_ULOGA:partija_knjizenja:TACKA:0:10:170:200:15:0.9",
+];
+
+// Prilog recognizovanog obaveštenja (zadatak tačka 0/2) - kratak helper da se svaki test koji inače NE
+// testira obrasce (klijent/auto-slanje/fx procenat...) ne ponavlja ceo poziv ispod. "natpis" MORA biti
+// jedinstven po testu (videti komentar iznad sintetickiPdfSaMarkerima).
+async function prilogPoznatogObavestenja(natpis: string, jeDinarski = false) {
+  const pdfBajtovi = await sintetickiPdfSaMarkerima(natpis, jeDinarski ? MARKERI_DINARSKO_PREPOZNAT : MARKERI_DEVIZNO_PREPOZNAT);
+  otisciZaCiscenje.push(izracunajOtisakObrasca(await izvuciPlanObrasca(pdfBajtovi)));
+  return [{ fileName: "obavestenje.pdf", mimeType: "application/pdf", contentBase64: pdfBajtovi.toString("base64") }];
+}
 
 async function napraviFirmu(naziv: string) {
   const email = `test-${randomUUID()}@primer.rs`;
@@ -56,12 +108,20 @@ afterAll(async () => {
   await prisma.client.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
   await prisma.business.deleteMany({ where: { ownerId: { in: napravljeniKorisnici } } });
   await prisma.user.deleteMany({ where: { id: { in: napravljeniKorisnici } } });
+  // FormTemplate (skladiste-mapa-db.ts) je DELjENA (globalna, ne po firmi) tabela u aik_test - testovi
+  // ovde moraju da obrišu SVOJ otisak posle sebe, da ne zagade sledeći test/fajl koji slučajno računa isti
+  // otisak (isti princip kao napravljeniKorisnici iznad, samo za ovu tabelu).
+  if (otisciZaCiscenje.length > 0) {
+    await prisma.formTemplate.deleteMany({ where: { fingerprint: { in: otisciZaCiscenje } } });
+  }
+  process.env.FAKE_MAPA_OBRASCA = stariFakeMapaObrasca;
 });
 
 beforeEach(() => {
   mockProcitajMejlBanke.mockReset();
   mockProcitajKursIzOdgovora.mockReset();
   mockProcitajKursIzOdgovora.mockResolvedValue({ ok: true, rezultat: { kursTekst: null, dinariTekst: null } });
+  process.env.FAKE_MAPA_OBRASCA = "1";
 });
 
 const TELO_PRILIV = (telo?: Partial<{ from: string; subject: string; text: string; messageId: string }>) => ({
@@ -124,13 +184,19 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
       },
     });
 
-    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test klijent jasno pronadjen") },
+    );
     expect(ishod.ishod).toBe("sacuvano");
     if (ishod.ishod !== "sacuvano") return;
     expect(ishod.status).toBe("ceka_odobrenje");
 
     const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
     expect(mejl.status).toBe("ceka_odobrenje");
+    // Korak 8g (zadatak tačka 5): devizni priliv - replyTo je IZVEDENA devizniprilivi@ adresa (domen banke
+    // iz pošiljaočeve adrese, adresaZaOdgovor je null ovde), NE doslovna adresa pošiljaoca.
+    expect(mejl.replyTo).toBe("devizniprilivi@erstebank.rs");
     expect(mejl.clientId).not.toBeNull();
     expect(mejl.invoiceId).toBeNull(); // nema fakture koja čeka uplatu - veza je opciona, status ostaje ok.
     expect(mejl.amount).toBe(50_000);
@@ -172,7 +238,10 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
       },
     });
 
-    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test klijent i faktura poklapanje") },
+    );
     expect(ishod.ishod).toBe("sacuvano");
     if (ishod.ishod !== "sacuvano") return;
     expect(ishod.status).toBe("ceka_odobrenje");
@@ -205,6 +274,42 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
     const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
     expect(mejl.clientId).toBeNull();
     expect(mejl.invoiceId).toBeNull();
+  });
+
+  // Korak 8g (zadatak tačka 5): dinarski priliv dobija nbnerezidni@ adresu (NE devizniprilivi@).
+  it("dinarski priliv - replyTo je IZVEDENA nbnerezidni@ adresa istog domena", async () => {
+    const { biznis } = await napraviFirmu("Obrada Firma 3b Dinarski Domen");
+    await createClient(biznis.ownerId, {
+      name: "Acme Inc.",
+      address: "Negde 3b",
+      country: "RS",
+      defaultCurrency: "RSD",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "50.000,00",
+        valuta: "RSD",
+        posiljaocPriliva: "Acme Inc.",
+        adresaZaOdgovor: null,
+        staSamUradio: [],
+      },
+    });
+
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test dinarski replyTo domen", true) },
+    );
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("ceka_odobrenje");
+
+    const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+    expect(mejl.replyTo).toBe("nbnerezidni@erstebank.rs");
   });
 
   it("DVOSMISLEN pošiljalac (dva klijenta sa istim normalizovanim nazivom) - treba_pomoc, ne biramo nijednog", async () => {
@@ -270,6 +375,44 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
     const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
     expect(mejl.kind).toBe("zahtev_dodatni_dokument");
     expect(mejl.replyTo).toBe("dokumenta@erstebank.rs");
+  });
+
+  // Korak 8g (zadatak tačka 5): kad domen banke ne može pouzdano da se utvrdi (ovde: adresaZaOdgovor je
+  // null, a adresa pošiljaoca nema domen sa tačkom), priliv ide u "Treba pomoć" ČAK I kad je klijent
+  // prepoznat - obrazac ne sme da se šalje na pogađanu adresu.
+  it("domen banke ne može pouzdano da se utvrdi (priliv) - treba_pomoc, iako je klijent prepoznat", async () => {
+    const { biznis } = await napraviFirmu("Obrada Firma 5b Domen");
+    await createClient(biznis.ownerId, {
+      name: "Acme Inc.",
+      address: "Negde 5b",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "500,00",
+        valuta: "EUR",
+        posiljaocPriliva: "Acme Inc.",
+        adresaZaOdgovor: null,
+        staSamUradio: [],
+      },
+    });
+
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      TELO_PRILIV({ from: "Erste Bank <bez-tacke@localhost>" }),
+    );
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+
+    const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+    expect(mejl.clientId).not.toBeNull(); // klijent JESTE prepoznat - razlog za treba_pomoc je domen, ne klijent.
   });
 
   it("tip 'nepoznato' - treba_pomoc", async () => {
@@ -457,7 +600,12 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
 describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak 6c tačka F)", () => {
   it("firma u režimu 'auto', faktura se poklapa - ishod.status je ODMAH poslato_automatski", async () => {
     const { biznis } = await napraviFirmu("Obrada Auto Firma 1");
-    await prisma.business.update({ where: { id: biznis.id }, data: { autoSendMode: "auto" } });
+    // Korak 8g verifikacija (zadatak tačka 3a) - domen banke (erstebank.rs, TELO_PRILIV ispod) mora biti
+    // VEĆ ručno potvrđen da bi automatsko slanje uopšte moglo da prođe (vidi mejl-banke-auto-slanje.ts).
+    await prisma.business.update({
+      where: { id: biznis.id },
+      data: { autoSendMode: "auto", confirmedBankDomains: ["erstebank.rs"] },
+    });
     const klijent = await createClient(biznis.ownerId, {
       name: "Delta Trade",
       address: "Negde 20",
@@ -489,7 +637,10 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
       },
     });
 
-    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test auto slanje poklapanje") },
+    );
     expect(ishod.ishod).toBe("sacuvano");
     if (ishod.ishod !== "sacuvano") return;
     expect(ishod.status).toBe("poslato_automatski");
@@ -532,7 +683,14 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
       },
     });
 
-    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      // Korak 8h (poslednje pre pregleda, tačka 1): natpis mora imati NAJVIŠE 5 reči
+      // (izgledaPromenljivaVrednost, plan-obrasca.ts) - preko toga se natpis filtrira iz otiska, a ovaj
+      // PDF nema AcroForm polja, pa bi otisak postao DEGENERISAN (bez polja i bez stabilnog natpisa) i
+      // mapirajObrazac bi ga UVEK tretirao kao nepoznat (popravka ove tačke), bez obzira na markere ispod.
+      { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test ask mod ceka odobrenje") },
+    );
     expect(ishod.ishod).toBe("sacuvano");
     if (ishod.ishod !== "sacuvano") return;
     expect(ishod.status).toBe("ceka_odobrenje");
@@ -627,7 +785,10 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
         },
       });
 
-      const ishod = await obradiMejlBanke({ id: biznis.id, fxMode: "prodaj_sve", fxSellPercent: null }, TELO_PRILIV());
+      const ishod = await obradiMejlBanke(
+        { id: biznis.id, fxMode: "prodaj_sve", fxSellPercent: null },
+        { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test prodaj sve fx procenat") },
+      );
       expect(ishod.ishod).toBe("sacuvano");
       if (ishod.ishod !== "sacuvano") return;
       expect(ishod.status).toBe("ceka_odobrenje");
@@ -673,7 +834,10 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
         },
       });
 
-      const ishod = await obradiMejlBanke({ id: biznis.id, fxMode: "prodaj_deo", fxSellPercent: 33 }, TELO_PRILIV());
+      const ishod = await obradiMejlBanke(
+        { id: biznis.id, fxMode: "prodaj_deo", fxSellPercent: 33 },
+        { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test prodaj deo fx procenat") },
+      );
       expect(ishod.ishod).toBe("sacuvano");
       if (ishod.ishod !== "sacuvano") return;
 
@@ -809,6 +973,155 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
       const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
       expect(mejl.fxProdatoAmount).toBeNull();
     });
+  });
+});
+
+describe("obradiMejlBanke - Korak 8h (prepoznavanje pravog obrasca banke u prilogu)", () => {
+  it("poznat otisak (markeri za obavezne uloge devizno obaveštenja) - ostaje ceka_odobrenje", async () => {
+    const { biznis } = await napraviFirmu("Obrada 8h Poznat Otisak");
+    const klijent = await createClient(biznis.ownerId, {
+      name: "Theta Trade",
+      address: "Negde 40",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-01-01"),
+      dueDays: 15,
+      items: [{ desc: "Usluga", qty: 1, price: 50_000 }],
+      status: "poslata",
+      sentAt: new Date("2026-01-01"),
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "500,00",
+        valuta: "EUR",
+        posiljaocPriliva: "Theta Trade",
+        adresaZaOdgovor: null,
+        staSamUradio: [],
+      },
+    });
+
+    const pdfBajtovi = await sintetickiPdfSaMarkerima("Test obavestenje devizno poznato", MARKERI_DEVIZNO_PREPOZNAT);
+    otisciZaCiscenje.push(izracunajOtisakObrasca(await izvuciPlanObrasca(pdfBajtovi)));
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      {
+        ...TELO_PRILIV(),
+        attachments: [
+          { fileName: "obavestenje.pdf", mimeType: "application/pdf", contentBase64: pdfBajtovi.toString("base64") },
+        ],
+      },
+    );
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("ceka_odobrenje");
+  });
+
+  it("nepoznat otisak (prilog bez markera za obavezne uloge) - ide u Treba pomoć", async () => {
+    const { biznis } = await napraviFirmu("Obrada 8h Nepoznat Otisak");
+    const klijent = await createClient(biznis.ownerId, {
+      name: "Iota Trade",
+      address: "Negde 41",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-01-01"),
+      dueDays: 15,
+      items: [{ desc: "Usluga", qty: 1, price: 50_000 }],
+      status: "poslata",
+      sentAt: new Date("2026-01-01"),
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "500,00",
+        valuta: "EUR",
+        posiljaocPriliva: "Iota Trade",
+        adresaZaOdgovor: null,
+        staSamUradio: [],
+      },
+    });
+
+    // Bez OBRASCI_TEST_ULOGA markera - laznaMapaObrasca ne prepoznaje nijednu obaveznu ulogu.
+    const pdfBajtovi = await sintetickiPdfSaMarkerima("Test obavestenje nepoznati otisak");
+    otisciZaCiscenje.push(izracunajOtisakObrasca(await izvuciPlanObrasca(pdfBajtovi)));
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      {
+        ...TELO_PRILIV(),
+        attachments: [
+          { fileName: "obavestenje.pdf", mimeType: "application/pdf", contentBase64: pdfBajtovi.toString("base64") },
+        ],
+      },
+    );
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+  });
+
+  // Korak 8h NASTAVAK 3 (zadatak tačka 1, ispravka): priliv BEZ ikakvog priloženog PDF-a sad takođe ide u
+  // Treba pomoć (ranije ponašanje - ulazak u ceka_odobrenje bez priloga - je UKINUTO: nema šta da se
+  // popuni/pošalje na ekranu odobravanja ako banka nije poslala obrazac, zadatak tačka 2 "bez izuzetka").
+  it("bez priloženog PDF-a - ide u Treba pomoć (nema šta da se popuni), bez sačuvanih bajtova priloga", async () => {
+    const { biznis } = await napraviFirmu("Obrada 8h Bez Priloga");
+    const klijent = await createClient(biznis.ownerId, {
+      name: "Kappa Trade",
+      address: "Negde 42",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-01-01"),
+      dueDays: 15,
+      items: [{ desc: "Usluga", qty: 1, price: 50_000 }],
+      status: "poslata",
+      sentAt: new Date("2026-01-01"),
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "500,00",
+        valuta: "EUR",
+        posiljaocPriliva: "Kappa Trade",
+        adresaZaOdgovor: null,
+        staSamUradio: [],
+      },
+    });
+
+    const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+
+    const sacuvan = await prisma.bankEmail.findUniqueOrThrow({
+      where: { id: ishod.bankEmailId },
+      include: { attachments: { select: { bajtovi: true } } },
+    });
+    expect(sacuvan.attachments.every((p) => p.bajtovi === null)).toBe(true);
   });
 });
 
@@ -1359,7 +1672,10 @@ describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)",
       expect(drugi).toEqual({ ishod: "duplikat", bankEmailId: prvi.bankEmailId });
     });
 
-    it("adresaZaOdgovor (NE adresaZaKonsultacije) postaje replyTo - konsultaciona adresa se nikad ne koristi za slanje", async () => {
+    // Korak 8g (zadatak tačka 5): replyTo je sad IZVEDENA adresa obrasca (devizniprilivi@/nbnerezidni@
+    // domen banke), ne više doslovna adresaZaOdgovor - domen i dalje mora doći iz adresaZaOdgovor, NE iz
+    // adresaZaKonsultacije (zato dva RAZLIČITA domena ovde, da se razlika vidi u rezultatu).
+    it("adresaZaOdgovor (NE adresaZaKonsultacije) određuje domen izvedene adrese obrasca", async () => {
       const { biznis } = await napraviFirmu("Obrada 8b dve adrese");
       mockProcitajMejlBanke.mockResolvedValueOnce({
         ok: true,
@@ -1370,7 +1686,7 @@ describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)",
           valuta: "EUR",
           posiljaocPriliva: "Nepostojeća Firma DOO",
           adresaZaOdgovor: "dokumentacija@erstebank.rs",
-          adresaZaKonsultacije: "kurs@erstebank.rs",
+          adresaZaKonsultacije: "kurs@nekadrugabanka.rs",
           staSamUradio: [],
         },
       });
@@ -1380,7 +1696,7 @@ describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)",
       if (ishod.ishod !== "sacuvano") return;
 
       const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
-      expect(mejl.replyTo).toBe("dokumentacija@erstebank.rs");
+      expect(mejl.replyTo).toBe("devizniprilivi@erstebank.rs");
     });
   });
 });

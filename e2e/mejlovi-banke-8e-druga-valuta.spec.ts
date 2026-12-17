@@ -4,14 +4,12 @@
 // obrazac MORAJU uvek koristiti valutu i iznos PRILIVA (EUR), nikad valutu/iznos POVEZANE fakture (USD) -
 // faktura doprinosi SAMO svojim brojem (za obrazac) i time što postaje plaćena.
 //
-// Nalaz (istraženo pre pisanja ovog testa, korisnik odlučio "van obima, testiraj kroz Ispravi"): korak
-// "Potvrdi i upiši" u mejlovima banke (bank-emails-potvrda-kursa-db.ts) upisuje kurs SAMO na BankEmail
-// (fxKurs/fxDobijenoRsd) - NIKAD na povezani Income red (rate/amountRsd), koji knjiga prihoda i limit
-// stvarno koriste (prihodi-db.ts). Taj red se upisuje JEDINO preko odvojenog panela "Ispravi" u Knjizi
-// prihoda (ispraviPrihod) - postojeći, nepovezan gap (NBS integracija je, po komentaru u schema.prisma,
-// namerno odložena, poseban kasniji korak), zato ovaj test POSLE "Potvrdi i upiši" u mejlovima banke
-// dodatno ide u Knjigu prihoda i upisuje ISTI kurs preko "Ispravi", da proveri da dinarski iznos tad
-// ispravno koristi EUR (priliv), ne USD (faktura).
+// Korak 8g verifikacija (druga, zadatak tačka 2, odluka (b)) - Korak 9h (bank-emails-odobri-db.ts)
+// sad SAM traži i upisuje kurs na Income PRE slanja (getSrednjiKurs, keš-prvo), čim mejl ima stranu
+// valutu - test više ne pretpostavlja da rate/amountRsd ostaju null do ručnog "Ispravi". EUR je seedovan
+// kao FIKSAN keš red (e2eDb "seed-exchange-rate", isti mehanizam kao GBP u kursevi-9h.spec.ts, samo
+// direktno u keš umesto u deljeni mock fajl - EUR/USD mock fajl i dalje namerno NE dodiruje, da se
+// ponašanje SVIH ostalih, EUR/USD-koristećih e2e testova ne promeni), NIKAD živa NBS mreža.
 import { test, expect } from "@playwright/test";
 import { e2eDb } from "./db";
 import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
@@ -20,14 +18,24 @@ test.describe.configure({ mode: "serial" });
 
 function ociscenaBaza() {
   e2eDb("mejlovi-cisti");
+  e2eDb("kursevi-cisti");
 }
 
 test.beforeAll(() => ociscenaBaza());
 test.afterAll(() => ociscenaBaza());
 
+// Isti kalendarski-dan-u-Beogradu izračun kao src/lib/kursevi/datumi.ts (beogradskiDan) - MORA da pogodi
+// tačno isti rateDate koji getSrednjiKurs sâm traži (vidi isti obrazac u e2e/kursevi-9h.spec.ts).
+function beogradskiDanIso(datum: Date): string {
+  const dan = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Belgrade" }).format(datum);
+  return `${dan}T00:00:00.000Z`;
+}
+
 // 1.000,00 EUR (priliv) x 117,20 = 117.200,00 RSD - TAČNO (za razliku od 1.300,00 USD x 117,20 =
 // 152.360,00, iznos fakture - ako bi se greškom koristio iznos fakture, ovaj test bi to uhvatio jer su
-// brojevi namerno različiti, ne slučajno isti).
+// brojevi namerno različiti, ne slučajno isti). Isti 117,20 je i FIKSAN keš kurs seedovan ispod - Korak
+// 9h ga upiše na Income PRE slanja, banka ga kasnije samo POTVRĐUJE (ista vrednost, ne slučajnost - test
+// time dokazuje da "Potvrdi i upiši" ne pregazi već upisan kurs, vidi prihod2 ispod).
 const KURS_TEKST = "117,20";
 const DINARI_TEKST = "117.200,00";
 
@@ -35,6 +43,12 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
   page,
 }) => {
   ociscenaBaza();
+  // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
+  // Fiksan keš kurs za EUR, danas - Korak 9h ga nalazi PRE nego što bi ikad pokušao pravu mrežu
+  // (getSrednjiKurs gleda keš prvo, kursevi-db.ts).
+  e2eDb("seed-exchange-rate", { rateDate: beogradskiDanIso(new Date()), currency: "EUR", rate: 117.2 });
   e2eDb("create-client", { name: "Western Imports LLC" });
   const { id: fakturaId, broj: fakturaBroj } = e2eDb("create-unpaid-invoice", {
     clientName: "Western Imports LLC",
@@ -51,6 +65,7 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
     posiljaocNaziv: "Western Imports LLC",
     status: "treba_pomoc",
     fxProdatoAmount: 100_000, // ceo priliv na prodaju (da "Potvrdi i upiši" korak uopšte postoji).
+    obrazacNatpis: "Druga valuta test priliv",
   }) as { id: string };
 
   // 1) Povezivanje - faktura DRUGE valute (USD), status "poslata" (nacrt/placena/tuđa se ne nude - Korak
@@ -103,7 +118,9 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
   const fakturaPosle = e2eDb("invoice-by-number", { number: fakturaBroj }) as { status: string };
   expect(fakturaPosle.status).toBe("placena");
 
-  // Prihod - EUR/1.000,00 (priliv), NIKAD USD/1.300,00 (faktura); kurs/dinarski iznos još nisu upisani.
+  // Prihod - EUR/1.000,00 (priliv), NIKAD USD/1.300,00 (faktura); Korak 9h je VEĆ upisao kurs/dinarski
+  // iznos pri odobravanju, iz EUR (priliva), NIKAD iz USD (fakture) - 1.000,00 EUR x 117,20, ne
+  // 1.300,00 USD x 117,20 (= 152.360,00, namerno drugačiji broj, vidi komentar na vrhu fajla).
   const prihod1 = e2eDb("get-income-za-mejl", { id }) as {
     amount: number;
     currency: string;
@@ -116,11 +133,12 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
   expect(prihod1.currency).toBe("EUR");
   expect(prihod1.kind).toBe("devizni");
   expect(prihod1.invoiceId).toBe(fakturaId);
-  expect(prihod1.rate).toBeNull();
-  expect(prihod1.amountRsd).toBeNull();
+  expect(prihod1.rate).toBe(117.2);
+  expect(prihod1.amountRsd).toBe(11_720_000);
 
   // 3) Banka odgovara sa kursom, "Potvrdi i upiši" (Korak 7c) - upisuje SAMO BankEmail.fxKurs/
-  // fxDobijenoRsd (vidi komentar na vrhu fajla - Income se OVDE namerno ne dira).
+  // fxDobijenoRsd (vidi komentar na vrhu fajla - Income se OVDE namerno ne dira, ostaje na vrednosti
+  // koju je Korak 9h VEĆ upisao pri odobravanju, korak 1 iznad).
   const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as {
     inboundSlug: string;
     inboundCode: string;
@@ -158,15 +176,17 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
     "Kurs upisan",
   ]);
 
-  // Income.rate/amountRsd OSTAJU null posle "Potvrdi i upiši" u mejlovima banke - potvrđuje nalaz iz
-  // komentara na vrhu fajla (postojeći, nepovezan gap, van obima ove dopune).
+  // Income.rate/amountRsd OSTAJU TAČNO ono što je Korak 9h upisao pri odobravanju - "Potvrdi i upiši" u
+  // mejlovima banke ga ne dira (isti broj kao prihod1, ne nov - dokazuje da se ne pregazi).
   const prihod2 = e2eDb("get-income-za-mejl", { id }) as { rate: number | null; amountRsd: number | null };
-  expect(prihod2.rate).toBeNull();
-  expect(prihod2.amountRsd).toBeNull();
+  expect(prihod2.rate).toBe(117.2);
+  expect(prihod2.amountRsd).toBe(11_720_000);
 
-  // 4) Knjiga prihoda - "Ispravi" upisuje isti kurs na SAM Income red (jedini put koji amountRsd stvarno
-  // postavlja, vidi prihodi-db.ts ispraviPrihod). Dinarski iznos mora biti 1.000,00 EUR x 117,20 =
-  // 117.200,00 din, NIKAD 1.300,00 USD x 117,20 = 152.360,00 din.
+  // 4) Knjiga prihoda - "Ispravi" panel VEĆ prikazuje kurs koji je Korak 9h upisao (red.kurs != null,
+  // PrihodPanel.tsx unapred popuni polje, bez ikakvog novog predloga servisa - taj se javlja SAMO kad je
+  // kurs==null). Eksplicitno ponovo upisujemo ISTI kurs (umesto da samo potvrdimo postojeću vrednost) da
+  // dokažemo da i ručna ispravka i dalje ispravno koristi EUR (priliv), ne USD (fakturu) - dinarski iznos
+  // mora ostati 1.000,00 EUR x 117,20 = 117.200,00 din, NIKAD 1.300,00 USD x 117,20 = 152.360,00 din.
   await page.goto("/knjiga-prihoda");
   const red = page.locator("tbody tr", { hasText: "Western Imports LLC" });
   await expect(red).toBeVisible();
@@ -175,7 +195,7 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
   await expect(panel).toBeVisible();
   await page.getByRole("button", { name: "Ispravi" }).click();
   const kursPolje = page.getByLabel("Kurs", { exact: true });
-  await expect(kursPolje).toHaveValue("");
+  await expect(kursPolje).toHaveValue("117.2"); // VEĆ popunjeno - Korak 9h ga je upisao pri odobravanju.
   await kursPolje.fill("117.2"); // input[type=number] - tačka, ne zarez (prikaz koristi zarez, vidi KURS_TEKST niže).
   await page.getByRole("button", { name: "Sačuvaj" }).click();
 

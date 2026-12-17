@@ -79,6 +79,8 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
       invoiceId: ulaz.invoiceId,
       replyTo: ulaz.replyTo,
       senderEmail: ulaz.senderEmail,
+      sifraOsnova: biznis.sifraOsnova,
+      confirmedBankDomains: biznis.confirmedBankDomains,
     });
     if (!provera.ok) {
       await zabeleziRazlogBlokade(ulaz.bankEmailId, provera.razlog);
@@ -103,8 +105,12 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
       ulaz.currency!,
     );
 
-    const prilozi = izracunajPrilozi({ invoiceNumber: ulaz.invoiceNumber, fxProdatoAmount });
-    const naziviPriloga = prilozi.map((vrsta) => nazivFajlaPriloga(vrsta, ulaz.invoiceNumber));
+    const prilozi = izracunajPrilozi({ invoiceNumber: ulaz.invoiceNumber, jeDinarski: ulaz.currency === "RSD" });
+    // Korak 8h: ručno odobravanje (actions.ts odobriISaljiAction) sada šalje STVARNO popunjene obrasce
+    // (obrasci-banke-slanje.ts). Automatsko slanje (Korak 6c) nema ulogovanog korisnika u ovom pozivu
+    // (samo businessId) - prikačinjanje pravih bajtova ovde ostaje VAN OPSEGA ovog koraka (javljeno u
+    // izveštaju), prilozi ostaju imena bez sadržaja - isto ponašanje kao do sada, samo prilagođen oblik.
+    const priloziZaSlanje = prilozi.map((vrsta) => ({ naziv: nazivFajlaPriloga(vrsta, ulaz.invoiceNumber), bajtovi: null }));
     const posiljalac = nazivPlatiocaIliZamena("priliv", klijent?.name ?? null, ulaz.posiljaocNaziv);
     const poruka = podrazumevanaPoruka({
       amount: ulaz.amount,
@@ -120,7 +126,7 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
         cc: null, // zadatak tačka B: automatsko slanje NE šalje kopiju korisniku kao CC
         naslov: podrazumevaniNaslov(ulaz.subject),
         poruka,
-        prilozi: naziviPriloga,
+        prilozi: priloziZaSlanje,
       });
     } catch {
       await zabeleziRazlogBlokade(ulaz.bankEmailId, RAZLOG_SLANJE_NIJE_USPELO);

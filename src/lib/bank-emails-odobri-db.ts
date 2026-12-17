@@ -6,6 +6,7 @@ import { prisma } from "./prisma";
 import type { IstorijaStavka } from "./mejl-banke-odobri";
 import { getSrednjiKurs } from "./kursevi";
 import { izracunajIznosRsd } from "./prihodi";
+import { domenAdrese } from "./mejl-banke-auto-slanje";
 
 // "Promeni iznos" (Mb12) - menja SAMO fxProdatoAmount, SAMO dok mejl čeka odobrenje (posle slanja je
 // istorija zaključana - nema izmene prodatog iznosa nakon što je nalog već "poslat" banci). Vraća null
@@ -40,6 +41,10 @@ type UlazOznacavanja = {
   // vrednost (uključujući null za "bez prodaje") - automatsko slanje nema prethodni korak koji bi to
   // upisao.
   fxProdatoAmount?: number | null;
+  // Korak 8g - partija knjiženja (OBAVEZNA za dinarski priliv, videti validirajOdobrenje). Automatsko
+  // slanje je po dizajnu NIKAD dinarsko (proveriUsloveAutoSlanja odbija dinarski pre nego što stigne
+  // ovde) - zato automatski put prosleđuje null, nikad vrednost koju nema kako da sazna.
+  partijaKnjizenja: string | null;
   istorija: IstorijaStavka[];
   staSamUradio: string[];
   sada: Date;
@@ -79,6 +84,29 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
     // Izgubljena trka (neko drugi je u međuvremenu već preveo status) - ne diraj fakturu/prihod, neko ih
     // je već napravio u svojoj transakciji.
     if (promena.count === 0) return "vec_poslato" as const;
+
+    // Korak 8g verifikacija (zadatak tačka 3a) - RUČNO slanje (targetStatus "poslato_banci") trajno
+    // zapamti domen banke (iz replyTo) kao "potvrđen" za ovu firmu - automatsko slanje (proveriUsloveAutoSlanja)
+    // kasnije sme da ide SAMO na domen koji je već ovde. Automatsko slanje (targetStatus "poslato_automatski")
+    // samo NA OVAJ domen uopšte i stiže, pa ovde nema šta novo da doda.
+    if (ulaz.targetStatus === "poslato_banci" && ulaz.replyTo != null) {
+      const domen = domenAdrese(ulaz.replyTo);
+      if (domen) {
+        const trenutniBiznis = await tx.business.findUnique({
+          where: { id: businessId },
+          select: { confirmedBankDomains: true },
+        });
+        const vecPotvrdjen = (trenutniBiznis?.confirmedBankDomains ?? []).some(
+          (d) => d.toLowerCase() === domen,
+        );
+        if (!vecPotvrdjen) {
+          await tx.business.update({
+            where: { id: businessId },
+            data: { confirmedBankDomains: { push: domen } },
+          });
+        }
+      }
+    }
 
     if (mejl.invoiceId) {
       const faktura = await tx.invoice.findUnique({ where: { id: mejl.invoiceId } });
@@ -128,6 +156,7 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
           currency: mejl.currency,
           amount: mejl.amount,
           kind: mejl.currency === "RSD" ? "dinarski" : "devizni",
+          partijaKnjizenja: ulaz.partijaKnjizenja,
           source: "mejl_banke",
           // Korak 9h (zadatak tačka 3): kurs je već dobijen PRE transakcije (iznad) - ako nije uspeo,
           // ostaje kao do sada (rate/amountRsd null, bez greške korisniku; popuniKurseveKojiNedostaju
@@ -150,17 +179,43 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
 export async function oznaciMejlPoslatim(
   userId: string,
   id: string,
-  ulaz: { adresa: string; istorija: IstorijaStavka[]; staSamUradio: string[]; sada: Date },
+  ulaz: {
+    adresa: string;
+    partijaKnjizenja: string | null;
+    istorija: IstorijaStavka[];
+    staSamUradio: string[];
+    sada: Date;
+  },
 ): Promise<RezultatOdobrenja> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ishod: "nije_moguce" };
   return izvrsiOznacavanjePoslatim(biznis.id, id, {
     targetStatus: "poslato_banci",
     replyTo: ulaz.adresa,
+    partijaKnjizenja: ulaz.partijaKnjizenja,
     istorija: ulaz.istorija,
     staSamUradio: ulaz.staSamUradio,
     sada: ulaz.sada,
   });
+}
+
+// Korak 8h NASTAVAK 3 (zadatak tačka 2, Odluka): kad pravi obrazac banke ne može da se pripremi pri
+// slanju (nema sačuvanog priloga/nije prepoznat), mejl se NE šalje imitiranim dokumentom nego prelazi na
+// "treba_pomoc" (postojeći ekran/stil poruke) - atomski (isti princip kao gore, WHERE status=ceka_odobrenje).
+export type RezultatTrebaPomoc = { ishod: "treba_pomoc" } | { ishod: "nije_moguce" };
+
+export async function oznaciMejlTrebaPomoc(userId: string, id: string, staSamUradio: string[]): Promise<RezultatTrebaPomoc> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ishod: "nije_moguce" };
+  const mejl = await prisma.bankEmail.findFirst({ where: { id, businessId: biznis.id } });
+  if (!mejl) return { ishod: "nije_moguce" };
+  if (mejl.status === "treba_pomoc") return { ishod: "treba_pomoc" };
+  if (mejl.status !== "ceka_odobrenje") return { ishod: "nije_moguce" };
+  await prisma.bankEmail.updateMany({
+    where: { id, businessId: biznis.id, status: "ceka_odobrenje" },
+    data: { status: "treba_pomoc", staSamUradio },
+  });
+  return { ishod: "treba_pomoc" };
 }
 
 // Automatsko slanje (Korak 6c, zadatak tačka B: "iskoristi ISTU logiku kao ručno odobravanje") - nema
@@ -175,6 +230,7 @@ export async function oznaciMejlPoslatimAutomatski(
     targetStatus: "poslato_automatski",
     replyTo: null,
     fxProdatoAmount: ulaz.fxProdatoAmount,
+    partijaKnjizenja: null,
     istorija: ulaz.istorija,
     staSamUradio: ulaz.staSamUradio,
     sada: ulaz.sada,

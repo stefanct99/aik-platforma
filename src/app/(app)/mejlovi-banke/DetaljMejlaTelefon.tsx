@@ -82,7 +82,7 @@ export function DetaljMejlaTelefon({
   const kursZabelezenAt = mejl.fxKursZabelezenAt ?? mejl.updatedAt;
   const poslatoBanciPrilozi = izracunajPrilozi({
     invoiceNumber: mejl.invoice?.number ?? null,
-    fxProdatoAmount: mejl.fxProdatoAmount,
+    jeDinarski: mejl.currency === "RSD",
   }).map((vrsta) => nazivFajlaPriloga(vrsta, mejl.invoice?.number ?? null));
 
   return (

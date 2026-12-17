@@ -43,6 +43,20 @@ const child = spawn("npx", ["next", "dev", "-p", port], {
     FAKE_RESENJE_CITANJE: "1",
     // Korak "Mejlovi banke 2": isti princip kao FAKE_RESENJE_CITANJE iznad, za mejl-banke-citanje.ts.
     FAKE_MEJL_BANKE_CITANJE: "1",
+    // Korak "Mejlovi banke 8h": isti princip, za prepoznavanje/mapiranje PRAVOG obrasca banke
+    // (mapa-obrasca.ts) - e2e nikad ne zove pravi AI servis za ovo, koristi laznaMapaObrasca preko
+    // OBRASCI_TEST_* markera u sintetičkim fixture-ima (e2e/fixtures/obrasci/).
+    FAKE_MAPA_OBRASCA: "1",
+    // Korak 8h NASTAVAK 3 (zadatak tačka 3, regresija otkrivena dok su pravljeni testovi za tačku 1/2) -
+    // isti princip kao FAKE_MAPA_OBRASCA iznad, za vizuelnu AI proveru POSLE popune (popuni-obrazac.ts,
+    // "popravka tačka 3"). Ova promenljiva je OTKAD je ta provera uvedena nedostajala ovde - e2e nijednom
+    // ranije nije stvarno prolazio kroz popunu/pregled RAVNOG obrasca (dinarsko obaveštenje ili bilo koji
+    // sintetički test PDF bez AcroForm polja uvek pokreće proveru, trebaVizuelnaProvera), pa je ovaj pravi
+    // (spor, mrežni) AI poziv ostao neprimećen dok tačka 1/2 ovog zadatka nije prvi put naterala postojeće
+    // e2e testove da stvarno pozovu /odobri sa pravim prepoznatim prilogom. Bez ovoga e2e pravi stvaran,
+    // spor poziv ka Anthropic API-ju (nekoliko sekundi po pozivu, x2 za oba taba kad je devizni) i zavisi
+    // od interneta - isti razlog kao svi ostali FAKE_* flagovi.
+    FAKE_VIZUELNA_PROVERA_POPUNE: "1",
     // Korak "Mejlovi banke 3": dozvoljava "?fxProdatoAmount=" upit-parametar na ruti dokument/[vrsta]
     // SAMO ovde (E2E server) - u produkciji ta promenljiva ne postoji, pa upit nikad ne menja stvarni iznos
     // prodaje (zadatak - vidi izveštaj).

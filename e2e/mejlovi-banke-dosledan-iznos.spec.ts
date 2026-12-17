@@ -8,7 +8,7 @@
 // "Prepoznao sam priliv od ..." - isti izvor, mejl-banke-citanje.ts/mejl-banke-obrada-db.ts).
 import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
-import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
+import { osnovnoTelo, posaljiMejl, sintetickiPrilogPoznatogObavestenja } from "./mejlovi-banke-prijem-posaljiMejl";
 
 test.describe.configure({ mode: "serial" });
 
@@ -27,16 +27,25 @@ async function posaljiPriliv(page: Page, subject: string, iznosTekst: string, va
     page,
     inboundSlug,
     inboundCode,
-    osnovnoTelo({ subject, text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}` }),
+    osnovnoTelo({
+      subject,
+      text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}`,
+      attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
+    }),
   );
   return (await odgovor.json()) as { mejlBanke: { status: string; bankEmailId: string } };
 }
 
+// Korak 8g: dinarski priliv NIKAD ne kvalifikuje se za automatsko slanje (partija knjiženja zahteva ručni
+// unos, vidi e2e/mejlovi-banke-auto-slanje.spec.ts test "a") - ova provera doslednosti iznosa i dalje važi
+// za dinarski, samo kroz RUČNO odobravanje (status "poslato_banci" umesto "poslato_automatski").
 test("dinarski priliv (18.000,00 RSD) - naslov, 'Šta sam uradio', lista i dokument 'Raspored priliva' prikazuju ISTI iznos", async ({
   page,
 }) => {
   ociscenaBaza();
-  e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
+  // Korak 8h ISPRAVKE (zadatak tačka 1) - slanje (i dinarsko) sad zahteva sačuvan potpis firme.
+  e2eDb("set-potpis");
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "proknjizi" });
   const { id: fakturaId } = e2eDb("create-invoice-poslata", {
     klijent: "Dinarska",
     valuta: "RSD",
@@ -46,7 +55,13 @@ test("dinarski priliv (18.000,00 RSD) - naslov, 'Šta sam uradio', lista i dokum
   }) as { id: string };
 
   const { mejlBanke } = await posaljiPriliv(page, "Doslednost iznosa - dinarski", "18.000,00", "RSD", "Dinarska Firma (E2E)");
-  expect(mejlBanke.status).toBe("poslato_automatski");
+  expect(mejlBanke.status).toBe("ceka_odobrenje");
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}/odobri`);
+  const odobriDesktop = page.getByTestId("odobri-desktop");
+  await odobriDesktop.locator("input:not([type='checkbox'])").nth(1).fill("1-900-11");
+  await odobriDesktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
+  await page.waitForURL(`**/mejlovi-banke/${mejlBanke.bankEmailId}/poslato`);
 
   await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
   const desktop = page.getByTestId("mejl-detalj-desktop");

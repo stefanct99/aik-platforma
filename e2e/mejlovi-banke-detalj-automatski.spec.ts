@@ -5,7 +5,7 @@
 // uslovima automatskog slanja (ti su već pokriveni tamo).
 import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
-import { osnovnoTelo, posaljiMejl } from "./mejlovi-banke-prijem-posaljiMejl";
+import { osnovnoTelo, posaljiMejl, sintetickiPrilogPoznatogObavestenja } from "./mejlovi-banke-prijem-posaljiMejl";
 
 test.describe.configure({ mode: "serial" });
 
@@ -24,25 +24,38 @@ async function posaljiPriliv(page: Page, subject: string, iznosTekst: string, va
     page,
     inboundSlug,
     inboundCode,
-    osnovnoTelo({ subject, text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}` }),
+    osnovnoTelo({
+      subject,
+      text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}`,
+      // Korak 8h NASTAVAK 3 (zadatak tačka 1/2): bez STVARNOG, prepoznatog priloga obrasca banke ovi
+      // testovi ne stižu dalje od "Treba pomoć" (mejl-banke-obrada-db.ts, obavezna provera) - svi testovi
+      // u ovom fajlu koji očekuju uspešno slanje/prikaz kompozicije trebaju ovaj prilog.
+      attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
+    }),
   );
   return (await odgovor.json()) as { mejlBanke: { status: string; bankEmailId: string } };
 }
 
-test("opšti uzrok, dinarski - 'Otvori fakturu' (stvaran link), kartica 'Slanje', 'Poslato banci' sa dva priloga, Šta sam uradio", async ({
+// Korak 8g (zadatak tačka 4): dinarski priliv NIKAD ne kvalifikuje se za automatsko slanje (partija
+// knjiženja zahteva ručni unos) - ranije je ovaj scenario koristio dinarski priliv da pokaže "Poslato
+// automatski" kompoziciju, sad je prebačen na devizni/proknjizi (BEZ fx prodaje - "Faktura+Obaveštenje+
+// Zahtev za prodaju deviza" kartica sa punom listom priloga se prikazuje SAMO kad nema fx prodaje,
+// PoslatoBanciKartica/DetaljMejlaDesktop.tsx: "!kompozicija.imaFxProdaju"; dinarski-nikad-automatski je
+// već pokriven u e2e/mejlovi-banke-auto-slanje.spec.ts test "a").
+test("opšti uzrok, devizni (proknjizi) - 'Otvori fakturu' (stvaran link), kartica 'Slanje', 'Poslato banci' sa tri priloga, Šta sam uradio", async ({
   page,
 }) => {
   ociscenaBaza();
   e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
   const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
-    klijent: "Dinarska",
-    valuta: "RSD",
+    klijent: "Acme",
+    valuta: "EUR",
     issueDateIso: new Date().toISOString(),
     dueDays: 15,
-    cenaPara: 18_000_000,
+    cenaPara: 180_000,
   }) as { id: string; broj: string };
 
-  const { mejlBanke } = await posaljiPriliv(page, "6d a) opšti uzrok dinarski", "180.000,00", "RSD", "Dinarska Firma (E2E)");
+  const { mejlBanke } = await posaljiPriliv(page, "6d a) opšti uzrok devizni", "1.800,00", "EUR", "Acme Inc. (E2E)");
   expect(mejlBanke.status).toBe("poslato_automatski");
 
   await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
@@ -53,20 +66,16 @@ test("opšti uzrok, dinarski - 'Otvori fakturu' (stvaran link), kartica 'Slanje'
   await expect(desktop.getByRole("link", { name: "Promeni podešavanje" })).toHaveCount(0);
 
   await expect(desktop.getByText("Slanje", { exact: true })).toBeVisible();
-  await expect(desktop.getByText("Za Dinarska Firma (E2E) šaljem automatski, bez pitanja.")).toBeVisible();
+  await expect(desktop.getByText("Za Acme Inc. (E2E) šaljem automatski, bez pitanja.")).toBeVisible();
 
   await expect(desktop.getByText(`Faktura ${broj.replace(/\//g, "-")}.pdf`)).toBeVisible();
-  await expect(desktop.getByText("Raspored priliva.pdf")).toBeVisible();
+  await expect(desktop.getByText("Obaveštenje o prilivu.pdf")).toBeVisible();
+  await expect(desktop.getByText("Zahtev za prodaju deviza.pdf")).toBeVisible();
 
-  await expect(desktop.getByText("Prodaja deviza nije potrebna, jer je priliv u dinarima.")).toBeVisible();
-  await expect(desktop.getByText("Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.")).toBeVisible();
-
-  const mejl = e2eDb("get-bank-email", { id: mejlBanke.bankEmailId }) as { staSamUradio: string[] };
-  expect(mejl.staSamUradio).toEqual([
-    ...mejl.staSamUradio.slice(0, mejl.staSamUradio.length - 2),
-    "Prodaja deviza nije potrebna, jer je priliv u dinarima.",
-    "Ceo iznos knjižim u dinarima i označavam fakturu kao plaćenu.",
-  ]);
+  await expect(
+    desktop.getByText("Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno."),
+  ).toBeVisible();
+  await expect(desktop.getByText(`Faktura ${broj} je označena kao plaćena.`)).toBeVisible();
 
   e2eDb("delete-invoice", { id: fakturaId });
 });
@@ -174,18 +183,22 @@ test("stanje sa POZNATIM kursom - 'Kurs upisan' u Istoriji, stvaran kurs/iznos u
   await expect(desktop.getByText("Kurs upisan")).toBeVisible();
 });
 
+// Korak 8g: dinarski ne može više da stigne do poslato_automatski (vidi napomenu iznad) - devizni
+// (proknjizi) ovde daje identičnu kompoziciju za uzrok "opste" (klijent/faktura/link su jedino bitno).
+// "Dinarska Firma (E2E)" ostaje korišćena kao klijent (RAZLIČIT od "Acme" dole), samo je FAKTURA/PRILIV
+// sad u EUR (klijentova podrazumevana valuta ne ograničava valutu konkretne fakture/priliva).
 test("sva tri linka vode gde treba (faktura, podešavanja, #klijent-{id} sa isticanjem)", async ({ page }) => {
   ociscenaBaza();
   e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
   const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Dinarska" }) as { id: string };
   const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
     klijent: "Dinarska",
-    valuta: "RSD",
+    valuta: "EUR",
     issueDateIso: new Date().toISOString(),
     dueDays: 15,
-    cenaPara: 9_000_000,
+    cenaPara: 90_000,
   }) as { id: string; broj: string };
-  const { mejlBanke } = await posaljiPriliv(page, "6d e) linkovi opšti uzrok", "90.000,00", "RSD", "Dinarska Firma (E2E)");
+  const { mejlBanke } = await posaljiPriliv(page, "6d e) linkovi opšti uzrok", "900,00", "EUR", "Dinarska Firma (E2E)");
 
   await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
   const desktop = page.getByTestId("mejl-detalj-desktop");
@@ -218,18 +231,19 @@ test("sva tri linka vode gde treba (faktura, podešavanja, #klijent-{id} sa isti
   e2eDb("set-client-autosend", { clientId: clientId2, autoSendMode: "nasledi" });
 });
 
+// Korak 8g: isto obrazloženje kao test iznad - devizni (EUR) umesto dinarskog priliva, isti klijent.
 test("promena podešavanja klijenta POSLE slanja NE menja prikaz uzroka starog slanja", async ({ page }) => {
   ociscenaBaza();
   e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
   const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Dinarska" }) as { id: string };
   const { id: fakturaId, broj } = e2eDb("create-invoice-poslata", {
     klijent: "Dinarska",
-    valuta: "RSD",
+    valuta: "EUR",
     issueDateIso: new Date().toISOString(),
     dueDays: 15,
-    cenaPara: 7_000_000,
+    cenaPara: 70_000,
   }) as { id: string; broj: string };
-  const { mejlBanke } = await posaljiPriliv(page, "6d f) uzrok se ne menja retroaktivno", "70.000,00", "RSD", "Dinarska Firma (E2E)");
+  const { mejlBanke } = await posaljiPriliv(page, "6d f) uzrok se ne menja retroaktivno", "700,00", "EUR", "Dinarska Firma (E2E)");
 
   // Podešavanje klijenta se menja NA "auto" (bio bi "izuzetak" da je mejl poslat SADA) - stari mejl i dalje
   // mora da prikazuje "opšte" (zabeleženo u trenutku slanja).

@@ -8,6 +8,7 @@ import { findKD2025, isValidKD2025Code } from "@/lib/kd-sifre";
 import { parseDatumSrpski } from "@/lib/datum";
 import { updateBusinessProfile } from "@/lib/business";
 import { sacuvajLogoFirme, ukloniLogoFirme } from "@/lib/logo-db";
+import { Prisma } from "../../../../../generated/prisma/client";
 
 export type ProfilFirmeStanje = {
   errors: Partial<
@@ -87,20 +88,35 @@ export async function sacuvajProfilFirmeAction(
     return { errors, values, sacuvano: false };
   }
 
-  await updateBusinessProfile(korisnik.id, {
-    name: values.name,
-    ownerName: values.ownerName,
-    pib: values.pib,
-    mb: values.mb,
-    delatnostCode: values.delatnostCode,
-    delatnostName: values.delatnostName,
-    regDate: regDate!,
-    street: values.street,
-    city: values.city,
-    zip: values.zip,
-    contactEmail: values.contactEmail,
-    phone: values.phone,
-  });
+  try {
+    await updateBusinessProfile(korisnik.id, {
+      name: values.name,
+      ownerName: values.ownerName,
+      pib: values.pib,
+      mb: values.mb,
+      delatnostCode: values.delatnostCode,
+      delatnostName: values.delatnostName,
+      regDate: regDate!,
+      street: values.street,
+      city: values.city,
+      zip: values.zip,
+      contactEmail: values.contactEmail,
+      phone: values.phone,
+    });
+  } catch (greska) {
+    // PIB je jedinstven (Business.pib @unique, "business_pib_key") - popravka: ovo je rušilo ekran
+    // (P2002 crveni Next.js ekran) kad korisnik promeni PIB na vrednost koju već koristi DRUGI nalog.
+    // Isti obrazac kao saveStep1Action (onboarding/actions.ts) - obična poruka na polju, bez otkrivanja
+    // podataka o drugom nalogu (ime firme, ID). Matični broj (mb) NIJE @unique u šemi - nema isti rizik.
+    if (greska instanceof Prisma.PrismaClientKnownRequestError && greska.code === "P2002") {
+      return {
+        errors: { pib: "Ovaj PIB je već povezan sa drugim nalogom." },
+        values,
+        sacuvano: false,
+      };
+    }
+    throw greska;
+  }
 
   return { errors: {}, values, sacuvano: true };
 }

@@ -308,6 +308,44 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "create-firma-sa-pib": {
+      // Druga, NEZAVISNA probna firma sa UNAPRED ZADATIM (validnim) PIB-om - za
+      // profil-firma-pib-duplikat.spec.ts (popravka: čuvanje PIB-a koji je već zauzet nije smelo da sruši
+      // ekran, P2002 na business_pib_key). Isti obrazac kao "create-other-business", samo sa PIB-om koji
+      // test posle unosi KROZ pravu formu glavnog probnog naloga (zato mora proći isValidPib - obična
+      // nasumična cifra NE prolazi kontrolnu sumu). Čisti se preko "delete-other-business" (generičko,
+      // samo briše korisnika po id-u).
+      const { randomBytes } = await import("node:crypto");
+      const { auth } = await import("../src/lib/auth");
+      const { saveOnboardingStep1, getBusinessForUser } = await import("../src/lib/business");
+      const pib = String(argumenti.pib);
+      const sufiks = randomBytes(6).toString("hex");
+      const email = `e2e-firma-pib-${sufiks}@aik-test.local`;
+      await auth.api.signUpEmail({
+        body: {
+          name: "Firma Sa Pib Vlasnik",
+          email,
+          password: `E2e-${randomBytes(9).toString("hex")}`,
+        },
+        headers: new Headers(),
+        asResponse: false,
+      });
+      const korisnik = await prisma.user.findUniqueOrThrow({ where: { email } });
+      await prisma.user.update({ where: { id: korisnik.id }, data: { emailVerified: true } });
+      await saveOnboardingStep1(korisnik.id, {
+        ownerName: "Firma Sa Pib Vlasnik",
+        name: "Firma Sa Zauzetim Pib-om (E2E)",
+        pib,
+        mb: `9${sufiks}`.slice(0, 8),
+        delatnostCode: "62.10",
+        delatnostName: "Računarsko programiranje",
+        regDate: new Date("2024-01-01"),
+      });
+      const biznis = await getBusinessForUser(korisnik.id);
+      if (!biznis) throw new Error("Firma sa PIB-om nije napravljena.");
+      console.log(JSON.stringify({ userId: korisnik.id, businessId: biznis.id }));
+      break;
+    }
     case "create-paid-invoice": {
       // Faktura NASTAJE već kao "placena" (ne nacrt pa posle oznaka) - createInvoiceWithHistory (isti kod
       // koji koristi i razvojni seed) tad SAMA pravi Income zapis (src/lib/invoices.ts) - baš ono što

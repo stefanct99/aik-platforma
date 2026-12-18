@@ -64,9 +64,9 @@ describe("podrazumevaniNaslovZahteva/podrazumevanaPorukaZahteva", () => {
   });
 
   it("poruka sadrži kratak tekst i potpis", () => {
-    const poruka = podrazumevanaPorukaZahteva("Stefan Milošević");
+    const poruka = podrazumevanaPorukaZahteva("Petar Petrovic");
     expect(poruka).toContain("u prilogu šaljem zahtev za prodaju deviza");
-    expect(poruka).toContain("Stefan Milošević");
+    expect(poruka).toContain("Petar Petrovic");
   });
 });
 

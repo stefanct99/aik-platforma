@@ -118,13 +118,13 @@ describe("podrazumevanaPoruka", () => {
       currency: "EUR",
       posiljalac: "Acme Inc.",
       invoiceNumber: "25/26-14",
-      ownerName: "Stefan Milošević",
+      ownerName: "Petar Petrovic",
       posaljiZahtev: false,
     });
     expect(poruka).toContain("1.200,00 EUR");
     expect(poruka).toContain("Acme Inc.");
     expect(poruka).toContain("fakturu 25/26-14");
-    expect(poruka).toContain("Stefan Milošević");
+    expect(poruka).toContain("Petar Petrovic");
   });
 
   it("bez fakture izostavlja nabrajanje dokumenata", () => {
@@ -133,7 +133,7 @@ describe("podrazumevanaPoruka", () => {
       currency: "EUR",
       posiljalac: "Acme Inc.",
       invoiceNumber: null,
-      ownerName: "Stefan Milošević",
+      ownerName: "Petar Petrovic",
       posaljiZahtev: false,
     });
     expect(poruka).not.toContain("fakturu");
@@ -146,7 +146,7 @@ describe("podrazumevanaPoruka", () => {
       currency: null,
       posiljalac: "Acme Inc.",
       invoiceNumber: null,
-      ownerName: "Stefan Milošević",
+      ownerName: "Petar Petrovic",
       posaljiZahtev: false,
     });
     expect(poruka).not.toMatch(/\d/);
@@ -158,7 +158,7 @@ describe("podrazumevanaPoruka", () => {
       currency: "EUR",
       posiljalac: "Acme Inc.",
       invoiceNumber: "25/26-14",
-      ownerName: "Stefan Milošević",
+      ownerName: "Petar Petrovic",
       posaljiZahtev: true,
     });
     expect(poruka).toContain("fakturu 25/26-14, obaveštenje o prilivu i zahtev za prodaju deviza");
@@ -170,7 +170,7 @@ describe("podrazumevanaPoruka", () => {
       currency: "RSD",
       posiljalac: "Acme Inc.",
       invoiceNumber: "25/26-14",
-      ownerName: "Stefan Milošević",
+      ownerName: "Petar Petrovic",
       posaljiZahtev: false,
     });
     expect(poruka).not.toContain("prodaju deviza");

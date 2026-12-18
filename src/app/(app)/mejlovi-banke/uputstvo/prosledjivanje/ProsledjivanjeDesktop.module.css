@@ -1,0 +1,174 @@
+/* Mb33/Mb34/Mb35 (Korak 9j) - isti obrazac "dve pune grane u DOM-u" kao MejloviBankeDesktop/Telefon. */
+.desktop {
+  display: none;
+  flex-direction: column;
+  gap: 24px;
+}
+@media (min-width: 1280px) {
+  .desktop {
+    display: flex;
+  }
+}
+
+.zaglavljeRed {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+.naslovBlok {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+.naslov2 {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  max-width: 640px;
+}
+
+.okvir {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 0;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+}
+.kolona {
+  width: 600px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Tabovi (Mb33/34/35): tačno isti tokeni kao aktivna/neaktivna FilterPilule stanja (--color-pill-bg-active
+   je reagujuće - #0F2A22/belo svetla tema, #C8F169/#0F2A22 tamna tema - potvrđeno poklapanjem sa oba
+   dela istog frejma; neaktivan tab se poklapa sa --color-bg/--color-text). */
+.tabRed {
+  display: flex;
+  gap: 8px;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: var(--radius-full);
+  border: 0;
+  font-family: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+.tabAktivan {
+  background: var(--color-pill-bg-active);
+  color: var(--color-pill-text-active);
+}
+
+.korak {
+  display: flex;
+  gap: 14px;
+}
+.brojKrug {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-full);
+  background: var(--color-icon-chip-bg);
+  color: var(--color-zvonce-link);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+}
+.korakSadrzaj {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.korakNaslov {
+  font-size: 1rem;
+}
+.korakOpis {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.adresaBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  font-size: 1rem;
+  word-break: break-all;
+}
+.adresaTekst {
+  flex: 1;
+}
+.link {
+  font-size: 0.875rem;
+  color: var(--color-zvonce-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cekanje {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--color-badge-warning-text);
+}
+.cekanjeTacka {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-badge-warning-text);
+}
+
+.kodBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--color-bg);
+}
+.kodTekst {
+  font-size: 2rem;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+.napomena {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--color-badge-warning-bg);
+  color: var(--color-badge-warning-text);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}

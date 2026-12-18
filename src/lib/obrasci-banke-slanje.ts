@@ -17,7 +17,6 @@ type MejlZaPopunu = {
   id: string;
   currency: string | null;
   amount: number | null;
-  fxProdatoAmount: number | null;
   invoice: { id: string; number: string } | null;
 };
 
@@ -41,6 +40,10 @@ export async function pripremiPravePrilogeZaSlanje(
   userId: string,
   mejl: MejlZaPopunu,
   partijaKnjizenja: string | null,
+  // Korak 9i-2 (zamenjuje raniju odluku "UVEK pun iznos priliva, bez obzira na fxProdatoAmount/fxMode" -
+  // Zahtev sad prati IZBOR korisnika na ekranu odobravanja): null = "Samo proknjiži", Zahtev se NE pravi
+  // niti prilaže. Non-null = iznos koji korisnik prodaje (ceo priliv ili deo, već validiran kod pozivaoca).
+  fxProdatoAmount: number | null,
 ): Promise<RezultatPripremePriloga> {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, razlog: "Firma ne postoji." };
@@ -86,7 +89,9 @@ export async function pripremiPravePrilogeZaSlanje(
 
   const prilozi: PrilogZaSlanje[] = [{ naziv: nazivRaspored, bajtovi: rezultatObavestenja.pdf }];
 
-  if (!jeDinarski) {
+  // Korak 9i-2 (zadatak tačka 1): Zahtev se pravi SAMO kad je korisnik izabrao prodaju ("Prodaj ceo
+  // iznos"/"Prodaj deo" - fxProdatoAmount non-null) - "Samo proknjiži" (null) nikad ne prilaže Zahtev.
+  if (!jeDinarski && fxProdatoAmount != null) {
     if (!mejl.currency) return { ok: false, razlog: "Valuta priliva nije poznata." };
     // Korak 8h ISPRAVKE (zadatak tačka 5): kontakt telefon na Zahtevu dolazi iz Business.phone - bez njega
     // nema šta da se upiše, pa se devizno slanje blokira (isti stil/mesto kao RAZLOG_NEMA_POTPISA iznad).
@@ -107,10 +112,7 @@ export async function pripremiPravePrilogeZaSlanje(
       naziv: biznis.name,
       telefon: biznis.phone,
       maticniBroj: biznis.mb,
-      // Korak 8h ISPRAVKE (zadatak tačka 3): iznos Zahteva je UVEK pun iznos priliva (mejl.amount, već
-      // potvrđen non-null iznad), bez obzira na fxProdatoAmount/fxMode - stara pretpostavka "prazno dok
-      // prodaja nije odlučena" je bila pogrešna (zadatak), uklonjena.
-      iznosPara: mejl.amount,
+      iznosPara: fxProdatoAmount,
       valuta: mejl.currency,
       deviznRacun: devizniRacun?.iban ?? null,
       tekuciRacun: rsdRacun?.number ?? null,

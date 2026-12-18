@@ -24,6 +24,15 @@ test("prazno stanje (Mb2/PhMb2) - bez ijednog mejla, onboarding kartica, bez tab
   await expect(page.getByText("Nema mejlova za ovaj filter.")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Sve/ })).toHaveCount(0);
 
+  // Korak 9j (Mb31): korak 2 "Javi banci" nudi DVE kartice, svaka sa sopstvenim uputstvom.
+  const desktop = page.getByTestId("mejlovi-desktop");
+  await expect(desktop.getByText("Podesi u banci").first()).toBeVisible();
+  await expect(desktop.getByText("Automatsko prosleđivanje").first()).toBeVisible();
+  const uputstva = desktop.getByRole("link", { name: "Otvori uputstvo" });
+  await expect(uputstva).toHaveCount(2);
+  await expect(uputstva.nth(0)).toHaveAttribute("href", "/mejlovi-banke/uputstvo/podesi-u-banci");
+  await expect(uputstva.nth(1)).toHaveAttribute("href", "/mejlovi-banke/uputstvo/prosledjivanje");
+
   // Značka u meniju mora biti skrivena na 0 (zadatak tačka 4).
   const sidebarStavka = page.locator("nav[aria-label='Glavni meni']").getByRole("link", { name: /Mejlovi banke/ });
   await expect(sidebarStavka).toBeVisible();

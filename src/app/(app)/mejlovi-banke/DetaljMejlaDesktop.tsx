@@ -85,6 +85,9 @@ export function DetaljMejlaDesktop({
   const poslatoBanciPrilozi = izracunajPrilozi({
     invoiceNumber: mejl.invoice?.number ?? null,
     jeDinarski: mejl.currency === "RSD",
+    // Korak 9i-2 - fxProdatoAmount non-null znači, za sve podatke od ovog koraka nadalje, da je Zahtev
+    // zaista i sačinjen/poslat (videti izveštaj za objašnjenje ove veze).
+    posaljiZahtev: mejl.fxProdatoAmount != null,
   }).map((vrsta) => nazivFajlaPriloga(vrsta, mejl.invoice?.number ?? null));
 
   return (

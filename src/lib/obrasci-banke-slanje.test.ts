@@ -128,12 +128,12 @@ describe("pripremiPravePrilogeZaSlanje", () => {
     await addAccount(korisnik.id, { type: "RSD", currency: "RSD", bank: "Test Banka", number: "160000001234567890", isDefault: true });
 
     const pdfPriloga = await sintetickiPdfSaMarkerima("Devizno obavestenje slanje", MARKERI_DEVIZNO);
-    // fxProdatoAmount NIJE zadat (null, kao fxMode "proknjizi" - prodaja nije odlučena) - Zahtev MORA ipak
-    // dobiti PUN iznos priliva (zadatak tačka 3), ne prazno polje.
+    // Korak 9i-2: Zahtev se pravi SAMO kad je fxProdatoAmount non-null (korisnik je izabrao prodaju na
+    // ekranu odobravanja) - ovde simuliramo izbor "Prodaj ceo iznos" (pun iznos priliva).
     const mejl = await napraviMejl(biznis.id, { amount: 191_997, currency: "EUR" });
     await dodajPrilogObrasca(mejl.id, pdfPriloga);
 
-    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null);
+    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null, 191_997);
 
     expect(rezultat.ok).toBe(true);
     if (!rezultat.ok) return;
@@ -147,7 +147,7 @@ describe("pripremiPravePrilogeZaSlanje", () => {
     const planZahteva = await izvuciPlanObrasca(rezultat.prilozi[1].bajtovi);
     const tekstZahteva = planZahteva.tekstualneStavke.map((s) => s.tekst).join(" ");
     expect(tekstZahteva).toContain(biznis.name);
-    // Zadatak tačka 3: pun iznos priliva (ne prazno, fxProdatoAmount je null iznad).
+    // Zadatak tačka 3: pun iznos priliva (ne prazno) - fxProdatoAmount je eksplicitno prosleđen iznad.
     expect(tekstZahteva).toContain("1919.97");
     // Zadatak tačka 4: valuta iz priliva (EUR ovde), ne fiksna vrednost.
     expect(tekstZahteva).toContain("EUR");
@@ -170,7 +170,7 @@ describe("pripremiPravePrilogeZaSlanje", () => {
     const mejl = await napraviMejl(biznis.id, { amount: 24_528, currency: "USD" });
     await dodajPrilogObrasca(mejl.id, pdfPriloga);
 
-    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null);
+    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null, 24_528);
 
     expect(rezultat.ok).toBe(true);
     if (!rezultat.ok) return;
@@ -186,7 +186,7 @@ describe("pripremiPravePrilogeZaSlanje", () => {
     const mejl = await napraviMejl(biznis.id, { amount: 191_997, currency: "EUR" });
     await dodajPrilogObrasca(mejl.id, pdfPriloga);
 
-    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null);
+    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null, 191_997);
 
     expect(rezultat.ok).toBe(false);
     if (rezultat.ok) return;
@@ -201,7 +201,7 @@ describe("pripremiPravePrilogeZaSlanje", () => {
     const mejl = await napraviMejl(biznis.id, { amount: 2_711_367_8, currency: "RSD" });
     await dodajPrilogObrasca(mejl.id, pdfPriloga);
 
-    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, "160-0000000000000-02");
+    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, "160-0000000000000-02", null);
 
     expect(rezultat.ok).toBe(true);
     if (!rezultat.ok) return;
@@ -244,6 +244,7 @@ describe("pripremiPravePrilogeZaSlanje", () => {
       korisnik.id,
       { ...mejl, invoice: { id: faktura.id, number: faktura.number } },
       "160-0000000000000-02",
+      null,
     );
 
     expect(rezultat.ok).toBe(true);
@@ -263,7 +264,7 @@ describe("pripremiPravePrilogeZaSlanje", () => {
     const mejl = await napraviMejl(biznis.id, { amount: 100_000, currency: "RSD" });
     await dodajPrilogObrasca(mejl.id, pdfPriloga);
 
-    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, "160-0000000000000-02");
+    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, "160-0000000000000-02", null);
 
     expect(rezultat.ok).toBe(false);
     if (rezultat.ok) return;
@@ -277,7 +278,7 @@ describe("pripremiPravePrilogeZaSlanje", () => {
     const { biznis, korisnik } = await napraviFirmu("Slanje Bez Priloga DOO");
     const mejl = await napraviMejl(biznis.id, { amount: 100_000, currency: "EUR" });
 
-    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null);
+    const rezultat = await pripremiPravePrilogeZaSlanje(korisnik.id, { ...mejl, invoice: null }, null, null);
 
     expect(rezultat.ok).toBe(false);
     if (rezultat.ok) return;

@@ -81,11 +81,16 @@ test("dinarski priliv (18.000,00 RSD) - naslov, 'Šta sam uradio', lista i dokum
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("devizni priliv sa prodajom (2.400,00 EUR) - naslov, 'Šta sam uradio', lista, 'Prodaja deviza' i dokument 'Nalog za prodaju deviza' prikazuju ISTI iznos", async ({
+// Korak 9i-2: automatsko slanje NIKAD ne prodaje devize - "Prodaj ceo iznos" je sad UVEK eksplicitan
+// izbor korisnika na ekranu ručnog odobravanja (Mb24-26), zato ovaj scenario ide kroz RUČNO odobravanje
+// (status "poslato_banci" umesto "poslato_automatski" - isto prilagođavanje kao dinarski test iznad).
+test("devizni priliv sa prodajom (2.400,00 EUR, izbor 'Prodaj ceo iznos') - naslov, 'Šta sam uradio', lista, 'Prodaja deviza' i dokument 'Nalog za prodaju deviza' prikazuju ISTI iznos", async ({
   page,
 }) => {
   ociscenaBaza();
-  e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "prodaj_sve" });
+  e2eDb("set-potpis");
+  e2eDb("set-telefon");
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "proknjizi" });
   const { id: fakturaId } = e2eDb("create-invoice-poslata", {
     klijent: "Acme",
     valuta: "EUR",
@@ -95,7 +100,13 @@ test("devizni priliv sa prodajom (2.400,00 EUR) - naslov, 'Šta sam uradio', lis
   }) as { id: string };
 
   const { mejlBanke } = await posaljiPriliv(page, "Doslednost iznosa - devizni", "2.400,00", "EUR", "Acme Inc. (E2E)");
-  expect(mejlBanke.status).toBe("poslato_automatski");
+  expect(mejlBanke.status).toBe("ceka_odobrenje");
+
+  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}/odobri`);
+  const odobriDesktop = page.getByTestId("odobri-desktop");
+  await odobriDesktop.getByRole("button", { name: /Prodaj ceo iznos/ }).click();
+  await odobriDesktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
+  await page.waitForURL(`**/mejlovi-banke/${mejlBanke.bankEmailId}/poslato`);
 
   await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
   const desktop = page.getByTestId("mejl-detalj-desktop");

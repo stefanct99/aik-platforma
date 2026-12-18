@@ -90,17 +90,21 @@ export async function GET(
           });
         })()
       : await (async () => {
-          // Korak 8h ISPRAVKE (zadatak tačka 3): iznos Zahteva je UVEK pun iznos priliva, bez obzira na
-          // fxProdatoAmount/fxMode - stara pretpostavka "prazno dok prodaja nije odlučena" je bila pogrešna
-          // (zadatak), uklonjena. Isti popuni-za-bankemail.ts poziv kao slanje (obrasci-banke-slanje.ts) -
-          // pregled i slanje se ne smeju razlikovati u logici popune.
+          // Korak 9i-2 (zamenjuje raniju odluku "UVEK pun iznos priliva"): iznos Zahteva u pregledu je sad
+          // iznos koji korisnik upravo bira na ekranu odobravanja (Mb25 "Prodaj ceo iznos"/Mb26 "Prodaj
+          // deo", query parametar "iznosProdaje" u parama) - isti popuni-za-bankemail.ts poziv kao slanje
+          // (obrasci-banke-slanje.ts), pregled i slanje se ne smeju razlikovati u logici popune.
           if (!mejl.currency) return { ok: false as const, razlog: "Valuta priliva nije poznata." };
-          if (mejl.amount == null) return { ok: false as const, razlog: "Iznos priliva nije poznat." };
+          const iznosProdajeUpit = new URL(zahtev.url).searchParams.get("iznosProdaje");
+          const iznosProdaje = iznosProdajeUpit != null ? Number(iznosProdajeUpit) : null;
+          if (iznosProdaje == null || !Number.isFinite(iznosProdaje)) {
+            return { ok: false as const, razlog: "Iznos prodaje nije poznat." };
+          }
           return popuniPraviZahtev({
             naziv: biznis.name,
             telefon: biznis.phone,
             maticniBroj: biznis.mb,
-            iznosPara: mejl.amount,
+            iznosPara: iznosProdaje,
             valuta: mejl.currency,
             deviznRacun: devizniRacun?.iban ?? null,
             tekuciRacun: rsdRacun?.number ?? null,

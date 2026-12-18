@@ -145,7 +145,6 @@ export default async function OdobriPage({ params }: { params: Promise<{ id: str
         currency: mejl.currency,
         posiljalac,
         invoiceNumber: mejl.invoice?.number ?? null,
-        fxProdatoAmount: mejl.fxProdatoAmount,
       }}
       fakturaDoc={fakturaDoc}
       prodajaPodaci={prodajaPodaci}

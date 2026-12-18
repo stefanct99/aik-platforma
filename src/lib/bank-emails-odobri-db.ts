@@ -8,24 +8,6 @@ import { getSrednjiKurs } from "./kursevi";
 import { izracunajIznosRsd } from "./prihodi";
 import { domenAdrese } from "./mejl-banke-auto-slanje";
 
-// "Promeni iznos" (Mb12) - menja SAMO fxProdatoAmount, SAMO dok mejl čeka odobrenje (posle slanja je
-// istorija zaključana - nema izmene prodatog iznosa nakon što je nalog već "poslat" banci). Vraća null
-// kad mejl ne postoji/nije ove firme/nije u pravom statusu - pozivalac (server akcija) to prevodi u
-// grešku, bez specifične poruke ovde (DB sloj ne zna tekst poruke korisniku).
-export async function azurirajIznosProdaje(
-  userId: string,
-  id: string,
-  iznosProdaje: number,
-): Promise<{ ok: true } | { ok: false }> {
-  const biznis = await getBusinessForUser(userId);
-  if (!biznis) return { ok: false };
-  const rezultat = await prisma.bankEmail.updateMany({
-    where: { id, businessId: biznis.id, status: "ceka_odobrenje" },
-    data: { fxProdatoAmount: iznosProdaje },
-  });
-  return rezultat.count === 1 ? { ok: true } : { ok: false };
-}
-
 export type RezultatOdobrenja =
   | { ishod: "poslato" }
   | { ishod: "vec_poslato" }
@@ -36,11 +18,15 @@ type UlazOznacavanja = {
   // null = ne menjaj replyTo (Korak 6c, automatsko slanje: adresa je već prošla proveru A4, ništa od
   // korisnika nije bilo da je izmeni) - ručno odobravanje UVEK prosleđuje adresu iz forme.
   replyTo: string | null;
-  // undefined = ne menjaj fxProdatoAmount (ručno odobravanje: već upisano RANIJE preko
-  // azurirajIznosProdaje, "Promeni iznos" Mb12 - ovde se ne diraj). Korak 6c prosleđuje IZRAČUNATU
-  // vrednost (uključujući null za "bez prodaje") - automatsko slanje nema prethodni korak koji bi to
-  // upisao.
-  fxProdatoAmount?: number | null;
+  // Korak 9i-2: UVEK se piše eksplicitno (ne više opciono/"ne diraj", kao dok je postojala
+  // azurirajIznosProdaje/"Promeni iznos" Mb12) - oba puta (ručno odobravanje I automatsko slanje) sad
+  // određuju fxProdatoAmount TAČNO u ovom trenutku, iz izbora korisnika (ručno) ili uvek null (automatski,
+  // koji nikad ne pita korisnika - videti mejl-banke-auto-slanje-db.ts).
+  fxProdatoAmount: number | null;
+  // Korak 9i-2 (zadatak tačka 2, obe tačke 1 i 2 pišu u istu tabelu) - red za FxProdaja SAMO kad je
+  // fxProdatoAmount != null (stvarno se nešto prodaje). bankAccountId je null kad devizni račun za valutu
+  // priliva nije pronađen (redak slučaj, ne blokira slanje - videti izveštaj).
+  fxProdaja?: { bankAccountId: string | null; iznos: number; valuta: string; adresa: string };
   // Korak 8g - partija knjiženja (OBAVEZNA za dinarski priliv, videti validirajOdobrenje). Automatsko
   // slanje je po dizajnu NIKAD dinarsko (proveriUsloveAutoSlanja odbija dinarski pre nego što stigne
   // ovde) - zato automatski put prosleđuje null, nikad vrednost koju nema kako da sazna.
@@ -76,7 +62,7 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
         status: ulaz.targetStatus,
         sentAt: ulaz.sada,
         ...(ulaz.replyTo != null ? { replyTo: ulaz.replyTo } : {}),
-        ...(ulaz.fxProdatoAmount !== undefined ? { fxProdatoAmount: ulaz.fxProdatoAmount } : {}),
+        fxProdatoAmount: ulaz.fxProdatoAmount,
         istorija: ulaz.istorija,
         staSamUradio: ulaz.staSamUradio,
       },
@@ -84,6 +70,23 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
     // Izgubljena trka (neko drugi je u međuvremenu već preveo status) - ne diraj fakturu/prihod, neko ih
     // je već napravio u svojoj transakciji.
     if (promena.count === 0) return "vec_poslato" as const;
+
+    // Korak 9i-2 (zadatak tačka 2): evidencija prodaje, SAMO kad je stvarno nešto prodato - izvor "priliv"
+    // (zajednička tabela sa samostalnom prodajom, videti prodaja-deviza-db.ts).
+    if (ulaz.fxProdatoAmount != null && ulaz.fxProdaja) {
+      await tx.fxProdaja.create({
+        data: {
+          businessId,
+          bankAccountId: ulaz.fxProdaja.bankAccountId,
+          bankEmailId: id,
+          iznos: ulaz.fxProdaja.iznos,
+          valuta: ulaz.fxProdaja.valuta,
+          adresa: ulaz.fxProdaja.adresa,
+          poslatoAt: ulaz.sada,
+          izvor: "priliv",
+        },
+      });
+    }
 
     // Korak 8g verifikacija (zadatak tačka 3a) - RUČNO slanje (targetStatus "poslato_banci") trajno
     // zapamti domen banke (iz replyTo) kao "potvrđen" za ovu firmu - automatsko slanje (proveriUsloveAutoSlanja)
@@ -181,6 +184,11 @@ export async function oznaciMejlPoslatim(
   id: string,
   ulaz: {
     adresa: string;
+    // Korak 9i-2 (zadatak tačka 1): izbor "Šta radimo sa devizama?" sa ekrana odobravanja (Mb24-26) -
+    // null za "Samo proknjiži", inače izračunato preko izracunajFxProdatoAmountIzIzbora. fxProdaja je
+    // non-null TAČNO kad je fxProdatoAmount non-null (pozivalac garantuje, videti actions.ts).
+    fxProdatoAmount: number | null;
+    fxProdaja?: { bankAccountId: string | null; iznos: number; valuta: string; adresa: string };
     partijaKnjizenja: string | null;
     istorija: IstorijaStavka[];
     staSamUradio: string[];
@@ -192,6 +200,8 @@ export async function oznaciMejlPoslatim(
   return izvrsiOznacavanjePoslatim(biznis.id, id, {
     targetStatus: "poslato_banci",
     replyTo: ulaz.adresa,
+    fxProdatoAmount: ulaz.fxProdatoAmount,
+    fxProdaja: ulaz.fxProdaja,
     partijaKnjizenja: ulaz.partijaKnjizenja,
     istorija: ulaz.istorija,
     staSamUradio: ulaz.staSamUradio,

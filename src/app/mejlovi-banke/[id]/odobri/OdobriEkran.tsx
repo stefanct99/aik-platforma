@@ -1,28 +1,30 @@
-// Mejlovi banke, Korak "Mejlovi banke 4" ("Odobri i pošalji banci", Mb4/Mb12/PhMb4/PhMb12) - klijentski
-// omotač koji drži SVE stanje forme (adresa/naslov/poruka/kopijaMeni/aktivni tab/izmena iznosa) na jednom
-// mestu i prosleđuje ga i Desktop i Telefon grani (OBE su uvek u DOM-u, prelom na 1280px preko CSS-a, isti
-// obrazac kao MejloviBankeEkran.tsx) - da se stanje ne izgubi/udvostruči ako se prozor promeni širinu
-// tačno na granici. Ovde je i appShell/TemaProvider omotač (standalone ruta, van (app) grupe - isti
-// princip kao PosaljiPonovoClient.tsx).
+// Mejlovi banke, Korak "Mejlovi banke 4"/9i-2 ("Odobri i pošalji banci", Mb4/Mb24-26/PhMb4/PhMb24-26) -
+// klijentski omotač koji drži SVE stanje forme (adresa/naslov/poruka/kopijaMeni/aktivni tab/fx izbor) na
+// jednom mestu i prosleđuje ga i Desktop i Telefon grani (OBE su uvek u DOM-u, prelom na 1280px preko
+// CSS-a, isti obrazac kao MejloviBankeEkran.tsx) - da se stanje ne izgubi/udvostruči ako se prozor
+// promeni širinu tačno na granici. Ovde je i appShell/TemaProvider omotač (standalone ruta, van (app)
+// grupe - isti princip kao PosaljiPonovoClient.tsx).
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TemaProvider } from "@/components/app-shell/TemaContext";
 import type { Tema } from "@/lib/theme";
 import type { ObavestenjeZaPrikaz } from "@/components/app-shell/Zvonce";
-import { odobriISaljiAction, promeniIznosProdajeAction } from "@/app/(app)/mejlovi-banke/actions";
+import { odobriISaljiAction } from "@/app/(app)/mejlovi-banke/actions";
 import {
+  izracunajFxProdatoAmountIzIzbora,
   izracunajPrilozi,
   nazivFajlaPriloga,
   podrazumevanaPoruka,
   podrazumevaniNaslov,
   validirajIznosProdaje,
+  type FxIzbor,
   type GreskeForme,
   type NazivPriloga,
 } from "@/lib/mejl-banke-odobri";
 import { formatNovacPunoKod } from "@/lib/money";
-import { izracunajProdajuDeviza, formatProcenatCeo, type NalogZaProdajuDevizaPodaci } from "@/lib/mejl-banke-dokumenti";
+import { izracunajProdajuDeviza, type NalogZaProdajuDevizaPodaci } from "@/lib/mejl-banke-dokumenti";
 import type { InvoiceDocProps } from "@/components/invoice/InvoiceDoc";
 import type { PregledObrascaBanke } from "./usePregledObrascaBanke";
 import { usePregledObrascaBanke } from "./usePregledObrascaBanke";
@@ -37,7 +39,6 @@ export type MejlZaOdobri = {
   currency: string | null;
   posiljalac: string;
   invoiceNumber: string | null;
-  fxProdatoAmount: number | null;
 };
 
 function parsirajSrpskiBroj(tekst: string): number | null {
@@ -73,17 +74,15 @@ export type ZajednickoProps = {
   uToku: boolean;
   onOdobriIPosalji: () => void;
   onOdlozi: () => void;
-  proracunProdaje: { ostajeAmount: number; procenat: number } | null;
-  prodajemTekst: string | null;
+  // Korak 9i-2 ("Šta radimo sa devizama?", Mb24-26/PhMb24-26) - izbor je UVEK korisnikov, "proknjizi" je
+  // podrazumevano (zadatak tačka 1). fxIznosUnos je tekstualni unos za "prodaj_deo" ("Iznos koji
+  // prodajem"), fxIznosGreska se postavlja TEK pri pokušaju slanja (ne dok korisnik kuca).
+  fxIzbor: FxIzbor;
+  onFxIzbor: (v: FxIzbor) => void;
+  fxIznosUnos: string;
+  onFxIznosUnos: (v: string) => void;
+  fxIznosGreska: string | null;
   ostajeTekst: string | null;
-  editujIznos: boolean;
-  onEditujIznos: () => void;
-  iznosUnos: string;
-  onIznosUnos: (v: string) => void;
-  iznosGreska: string | null;
-  uTokuIznos: boolean;
-  onSacuvajIznos: () => void;
-  onOtkaziIznos: () => void;
   nazivFajla: (vrsta: NazivPriloga) => string;
   pregledRaspored: PregledObrascaBanke;
   pregledProdaja: PregledObrascaBanke | null;
@@ -126,18 +125,40 @@ export function OdobriEkran({
 
   const [adresa, setAdresa] = useState(mejl.replyTo);
   const [naslov, setNaslov] = useState(podrazumevaniNaslov(mejl.subject));
-  const [poruka, setPoruka] = useState(
-    podrazumevanaPoruka({
+  const jeDinarski = mejl.currency === "RSD";
+
+  // "Šta radimo sa devizama?" (Mb24-26/PhMb24-26, zadatak tačka 1) - UVEK "proknjizi" na početku, nikad
+  // uslovljeno ničim (ni fxMode, ni prethodnim mejlovima). Dinarski priliv nema ovaj izbor uopšte (polje se
+  // ni ne prikazuje na ekranu, isto kao partijaKnjizenja ispod za devizni).
+  const [fxIzbor, setFxIzbor] = useState<FxIzbor>("proknjizi");
+  const [fxIznosUnos, setFxIznosUnos] = useState("");
+  const [fxIznosGreska, setFxIznosGreska] = useState<string | null>(null);
+  const posaljiZahtev = !jeDinarski && fxIzbor !== "proknjizi";
+
+  const fxIznosDeoPara = fxIzbor === "prodaj_deo" ? parsirajSrpskiBroj(fxIznosUnos) : null;
+  const fxIznosDeoParaCeo = fxIznosDeoPara != null ? Math.round(fxIznosDeoPara * 100) : null;
+  const fxProdatoAmount = izracunajFxProdatoAmountIzIzbora(fxIzbor, mejl.amount, fxIznosDeoParaCeo);
+
+  function izracunajPodrazumevanuPoruku(saljiZahtev: boolean) {
+    return podrazumevanaPoruka({
       amount: mejl.amount,
       currency: mejl.currency,
       posiljalac: mejl.posiljalac,
       invoiceNumber: mejl.invoiceNumber,
       ownerName,
-    }),
-  );
+      posaljiZahtev: saljiZahtev,
+    });
+  }
+  // Poruka (zadatak tačka 1: "poruka u mejlu se menja u skladu sa [izborom]") - podrazumevana vrednost prati
+  // posaljiZahtev DOK korisnik ručno ne izmeni tekst (poređenje sa POSLEDNJIM auto-generisanim tekstom, ne
+  // sa "bilo kojim mogućim" tekstom) - posle toga ostaje njegova verzija, isto kao i svako drugo polje.
+  // Ažurira se DIREKTNO u fxIzborKlik ispod (ne preko efekta koji prati posaljiZahtev - React-ove huk
+  // provere traže da se ovakva "odgovor na klik" logika piše u samom hendleru, ne u efektu).
+  const [poruka, setPoruka] = useState(() => izracunajPodrazumevanuPoruku(posaljiZahtev));
+  const poslednjiDefaultRef = useRef(poruka);
+
   // Podrazumevano štriklirano (zadatak - Mb4/Mb12/PhMb4/PhMb12 frejmovi je prikazuju štrikliranu).
   const [kopijaMeni, setKopijaMeni] = useState(true);
-  const jeDinarski = mejl.currency === "RSD";
   // Partija knjiženja (Korak 8g, zadatak tačka 2) - OBAVEZNA samo za dinarski priliv, unosi se ovde (nema
   // drugog izvora). Pregled pre slanja (desni papir) se preračunava ispod dok korisnik kuca, da uvek
   // prikazuje TAČNU verziju koja će biti poslata (zadatak tačka 3).
@@ -146,70 +167,47 @@ export function OdobriEkran({
   const [opstaGreska, setOpstaGreska] = useState<string | null>(null);
   const [uToku, setUToku] = useState(false);
 
-  // Prodaja deviza (Mb12/PhMb12, samo kad postoji fxProdatoAmount): podrazumevani tab je "prodaja" kad je
-  // prodaja DELIMIČNA (prototip/js/mejlovi.js - ApproveSendPanel), inače "raspored". Računa se JEDNOM pri
-  // učitavanju - dalje je to obično stanje klika na tab.
   const prilozi = useMemo(
-    () => izracunajPrilozi({ invoiceNumber: mejl.invoiceNumber, jeDinarski }),
-    [mejl.invoiceNumber, jeDinarski],
+    () => izracunajPrilozi({ invoiceNumber: mejl.invoiceNumber, jeDinarski, posaljiZahtev }),
+    [mejl.invoiceNumber, jeDinarski, posaljiZahtev],
   );
-  const [aktivniTab, setAktivniTab] = useState<NazivPriloga>(() => {
-    const delimicna = mejl.fxProdatoAmount != null && mejl.amount != null && mejl.fxProdatoAmount < mejl.amount;
-    return delimicna ? "prodaja" : "raspored";
-  });
+
+  // Tab aktivan u pregledu (Mb25/26 okvir: biranje prodaje AUTOMATSKI prebacuje pregled na "Zahtev") - ne
+  // reaguje na aktivniTab samo (korisnik i dalje može ručno da prebacuje tabove dok je prodaja aktivna).
+  // Ažurira se DIREKTNO u fxIzborKlik ispod, zajedno sa porukom (isti razlog kao iznad).
+  const [aktivniTab, setAktivniTab] = useState<NazivPriloga>("raspored");
+
+  function fxIzborKlik(izbor: FxIzbor) {
+    setFxIzbor(izbor);
+    const novoPosaljiZahtev = !jeDinarski && izbor !== "proknjizi";
+    setAktivniTab((trenutni) => {
+      if (novoPosaljiZahtev) return "prodaja";
+      return trenutni === "prodaja" ? "raspored" : trenutni;
+    });
+    const noviDefault = izracunajPodrazumevanuPoruku(novoPosaljiZahtev);
+    setPoruka((trenutna) => (trenutna === poslednjiDefaultRef.current ? noviDefault : trenutna));
+    poslednjiDefaultRef.current = noviDefault;
+  }
 
   const proracunProdaje =
-    mejl.fxProdatoAmount != null && mejl.amount != null
-      ? izracunajProdajuDeviza(mejl.amount, mejl.fxProdatoAmount)
-      : null;
+    fxProdatoAmount != null && mejl.amount != null ? izracunajProdajuDeviza(mejl.amount, fxProdatoAmount) : null;
 
-  // Pregled pravog popunjenog obrasca (Korak 8h, zadatak tačka 1/3) - "raspored" zavisi od partije
+  // Pregled pravog popunjenog obrasca (Korak 8h/9i-2, zadatak tačka 1/3) - "raspored" zavisi od partije
   // knjiženja SAMO kod dinarskog priliva (devizni je nepromenjen posle učitavanja, pa se debounce ovde
-  // svodi na JEDAN zahtev pri montiranju). "prodaja" (Zahtev) postoji samo kad je priliv devizni.
+  // svodi na JEDAN zahtev pri montiranju). "prodaja" (Zahtev) postoji samo kad je izabrana prodaja, i
+  // njegov iznos prati fxProdatoAmount UŽIVO (Mb26 "Prodaj deo" - pregled se osvežava dok korisnik kuca).
   const pregledRaspored = usePregledObrascaBanke(id, "raspored", jeDinarski ? partijaKnjizenja : undefined);
   const jePronadjenaProdaja = prilozi.includes("prodaja");
-  const pregledProdajaSirovo = usePregledObrascaBanke(id, "prodaja", undefined, jePronadjenaProdaja);
+  const pregledProdajaSirovo = usePregledObrascaBanke(
+    id,
+    "prodaja",
+    undefined,
+    jePronadjenaProdaja,
+    fxProdatoAmount ?? undefined,
+  );
   const pregledProdaja = jePronadjenaProdaja ? pregledProdajaSirovo : null;
   const pregledNijeSpreman =
     pregledRaspored.zastareo || pregledRaspored.greska != null || Boolean(pregledProdaja?.zastareo || pregledProdaja?.greska);
-
-  const [editujIznos, setEditujIznos] = useState(false);
-  const [iznosUnos, setIznosUnos] = useState(
-    mejl.fxProdatoAmount != null ? (mejl.fxProdatoAmount / 100).toLocaleString("sr-RS", { minimumFractionDigits: 2 }) : "",
-  );
-  const [iznosGreska, setIznosGreska] = useState<string | null>(null);
-  const [uTokuIznos, setUTokuIznos] = useState(false);
-
-  async function sacuvajIznosKlik() {
-    if (mejl.amount == null) return;
-    const broj = parsirajSrpskiBroj(iznosUnos);
-    if (broj == null) {
-      setIznosGreska("Upiši ispravan iznos.");
-      return;
-    }
-    const iznosCenti = Math.round(broj * 100);
-    const greska = validirajIznosProdaje(iznosCenti, mejl.amount);
-    if (greska) {
-      setIznosGreska(greska);
-      return;
-    }
-    setIznosGreska(null);
-    setUTokuIznos(true);
-    const rezultat = await promeniIznosProdajeAction(id, iznosCenti);
-    setUTokuIznos(false);
-    if (!rezultat.ok) {
-      setIznosGreska(rezultat.greska);
-      return;
-    }
-    setEditujIznos(false);
-    router.refresh();
-  }
-
-  function otkaziIznosKlik() {
-    setEditujIznos(false);
-    setIznosGreska(null);
-    setIznosUnos(mejl.fxProdatoAmount != null ? (mejl.fxProdatoAmount / 100).toLocaleString("sr-RS", { minimumFractionDigits: 2 }) : "");
-  }
 
   function odloziKlik() {
     router.push(`/mejlovi-banke/${id}`);
@@ -217,6 +215,22 @@ export function OdobriEkran({
 
   async function odobriIPosaljiKlik() {
     setOpstaGreska(null);
+    setFxIznosGreska(null);
+
+    // Validacija "Iznos koji prodajem" (Mb26) - PRE poziva servera, isti stil kao validacija forme ispod
+    // (validirajOdobrenje se poziva TAMO, ovo polje nije njen deo jer ne postoji za dinarski priliv).
+    if (fxIzbor === "prodaj_deo") {
+      if (fxIznosDeoParaCeo == null) {
+        setFxIznosGreska("Upiši ispravan iznos.");
+        return;
+      }
+      const greska = validirajIznosProdaje(fxIznosDeoParaCeo, mejl.amount);
+      if (greska) {
+        setFxIznosGreska(greska);
+        return;
+      }
+    }
+
     setUToku(true);
     const fd = new FormData();
     fd.set("adresa", adresa);
@@ -224,6 +238,8 @@ export function OdobriEkran({
     fd.set("poruka", poruka);
     fd.set("kopijaMeni", kopijaMeni ? "1" : "0");
     fd.set("partijaKnjizenja", partijaKnjizenja);
+    fd.set("fxIzbor", fxIzbor);
+    if (fxIzbor === "prodaj_deo" && fxIznosDeoParaCeo != null) fd.set("fxIznosProdaje", String(fxIznosDeoParaCeo));
     const rezultat = await odobriISaljiAction(id, fd);
     setUToku(false);
     if ("errors" in rezultat) {
@@ -257,21 +273,12 @@ export function OdobriEkran({
     uToku,
     onOdobriIPosalji: odobriIPosaljiKlik,
     onOdlozi: odloziKlik,
-    proracunProdaje,
-    prodajemTekst:
-      mejl.fxProdatoAmount != null && mejl.currency && proracunProdaje
-        ? `${formatNovacPunoKod(mejl.fxProdatoAmount, mejl.currency)} (${formatProcenatCeo(proracunProdaje.procenat)} %)`
-        : null,
-    ostajeTekst:
-      mejl.currency && proracunProdaje ? formatNovacPunoKod(proracunProdaje.ostajeAmount, mejl.currency) : null,
-    editujIznos,
-    onEditujIznos: () => setEditujIznos(true),
-    iznosUnos,
-    onIznosUnos: setIznosUnos,
-    iznosGreska,
-    uTokuIznos,
-    onSacuvajIznos: sacuvajIznosKlik,
-    onOtkaziIznos: otkaziIznosKlik,
+    fxIzbor,
+    onFxIzbor: fxIzborKlik,
+    fxIznosUnos,
+    onFxIznosUnos: setFxIznosUnos,
+    fxIznosGreska,
+    ostajeTekst: mejl.currency && proracunProdaje ? formatNovacPunoKod(proracunProdaje.ostajeAmount, mejl.currency) : null,
     nazivFajla: (vrsta: NazivPriloga) => nazivFajlaPriloga(vrsta, mejl.invoiceNumber),
     pregledRaspored,
     pregledProdaja,

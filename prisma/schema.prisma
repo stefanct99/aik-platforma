@@ -178,8 +178,10 @@ model Business {
   notifications      Notification[]
   calendarEvents     CalendarEvent[]
   bankEmails         BankEmail[]
+  fxProdaje          FxProdaja[]
   signature          BusinessSignature?
   logo               BusinessLogo?
+  gmailPotvrdniKod   GmailPotvrdniKod?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -225,6 +227,26 @@ model BusinessLogo {
   @@map("business_logo")
 }
 
+// Mejlovi banke, Korak 9j ("Automatsko prosleđivanje", Mb33/Mb34) - poslednji potvrdni kod koji je Gmail
+// poslao OVOJ firmi kad je korisnik dodavao našu adresu kao adresu za prosleđivanje. Prepoznavanje je u
+// src/lib/gmail-prosledjivanje.ts (OBIČNA pravila, bez AI čitanja - mejl NIKAD ne ide u BankEmail/AI tok).
+// Jedan red po firmi (businessId @unique) - nov kod ZAMENJUJE stari (zadatak: "ako stigne novi kod, važi
+// samo najnoviji"), isti obrazac kao BusinessSignature iznad. Istek (48h od primljenoAt) se računa pri
+// čitanju (src/lib/gmail-prosledjivanje-db.ts), red se ne briše automatski - nije potreban posle isteka,
+// samo se više ne prikazuje.
+model GmailPotvrdniKod {
+  id          String   @id @default(cuid())
+  businessId  String   @unique
+  business    Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  kod         String
+  primljenoAt DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("gmail_potvrdni_kod")
+}
+
 // Korak 7, spec 7.13 (Računi): dinarski ili devizni račun firme. "Samo jedan podrazumevani po valuti" je
 // pravilo APLIKACIJE (src/lib/bank-accounts.ts), ne šeme - isti pristup kao "jedna firma po korisniku"
 // na Business (vidi komentar tamo), da kasnija izmena pravila ne traži migraciju.
@@ -244,6 +266,11 @@ model BankAccount {
 
   isDefault Boolean @default(false)
 
+  // Korak 9i-2 ("Prodaj devize", Mb27/29) - rezervna adresa za Zahtev kad mejlovi te banke još nisu
+  // doneli adresaZaProdajuDeviza (Mb29): korisnik je jednom upiše, upisuje se ovde pri uspešnom slanju, i
+  // sledeći put se koristi kao podrazumevana (dok AI-pročitana adresa iz mejla ostaje prioritet kad postoji).
+  zapamcenaAdresaZaProdajuDeviza String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -252,9 +279,46 @@ model BankAccount {
   // accounts.ts), sad nad stvarnim podacima.
   invoices          Invoice[]
   defaultForClients Client[]
+  fxProdaje         FxProdaja[]
 
   @@index([businessId])
   @@map("bank_account")
+}
+
+// Korak 9i-2 - evidencija SVAKE prodaje deviza, bez obzira da li je pokrenuta iz toka priliva (Mb24-26,
+// izvor "priliv") ili sa samostalnog ekrana "Prodaj devize" (Mb27-30, izvor "samostalno") - JEDNA tabela za
+// oba, da izveštaj o prodatim devizama ne mora da spaja dva izvora. bankAccountId je OPCIONO (null kad
+// devizni račun za valutu priliva nije pronađen - redak slučaj, ne blokira slanje Zahteva, videti
+// izveštaj) - za samostalnu prodaju je UVEK postavljen (korisnik ga bira sa ekrana, obavezno polje tamo).
+// kurs/dobijenoRsd ostaju null dok banka ne odgovori - isti princip kao BankEmail.fxKurs/fxDobijenoRsd
+// ispod, KOJI OSTAJU NEDIRNUTI (Korak 7c tok se i dalje upisuje tamo za priliv-poreklo, ne ovde - ovo je
+// NOVA evidencija, ne zamena stare, videti izveštaj o predlogu spajanja).
+model FxProdaja {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  bankAccountId String?
+  bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
+
+  iznos  Int // u najmanjoj jedinici valute (para/centi), isti oblik kao BankEmail.amount
+  valuta String
+
+  adresa      String // adresa na koju je Zahtev poslat
+  poslatoAt   DateTime
+  izvor       String // "priliv" | "samostalno"
+
+  bankEmailId String?
+  bankEmail   BankEmail? @relation(fields: [bankEmailId], references: [id], onDelete: SetNull)
+
+  kurs          Float?
+  dobijenoRsd   Int?
+
+  createdAt DateTime @default(now())
+
+  @@index([businessId])
+  @@index([bankAccountId])
+  @@map("fx_prodaja")
 }
 
 // Korak 7, spec 7.13 (Obaveštenja): po jedan red po korisniku, Mejl/Push prekidač za svaku od šest vrsta
@@ -824,6 +888,7 @@ model BankEmail {
   fxKursZabelezenAt DateTime?
 
   attachments BankEmailAttachment[]
+  fxProdaje   FxProdaja[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

@@ -1,12 +1,14 @@
+import Link from "next/link";
+import dugmeStyles from "@/components/ui/Button.module.css";
 import { KopirajPolje } from "@/components/ui/KopirajPolje";
-import { KopirajLink } from "./KopirajLink";
 import styles from "./PraznoStanjeKartica.module.css";
 
-// Prazno stanje (Mb2/PhMb2) - nijedan mejl banke još nije stigao. Nema ni "Tvoja adresa za prijem"
-// kartice ni filtera ni "Podešavanja slanja" dugmeta u ovom stanju (potvrđeno: 0 pojavljivanja u oba
-// raw HTML-a) - ovo je JEDINI sadržaj stranice.
+// Prazno stanje (Mb31/PhMb31, Korak 9j) - nijedan mejl banke još nije stigao. Nema ni "Tvoja adresa za
+// prijem" kartice ni filtera ni "Podešavanja slanja" dugmeta u ovom stanju (0 pojavljivanja u oba raw
+// HTML-a) - ovo je JEDINI sadržaj stranice. Korak 2 ("Javi banci") je PROMENJEN u odnosu na stariju verziju
+// (bio je jedan predloženi tekst + "Kopiraj tekst") - sad nudi dve kartice ("Podesi u banci" i "Automatsko
+// prosleđivanje"), svaka sa sopstvenim uputstvom (videti mejlovi-banke/uputstvo/*).
 function Sadrzaj({ adresa, kolonaKlasa }: { adresa: string; kolonaKlasa: string }) {
-  const tekstPredloga = `Poštovani, molim vas da sve obrasce i zahteve za devizne priliv šaljete i na adresu ${adresa}.`;
   return (
     <div className={kolonaKlasa}>
       <div className={styles.naslovBlok}>
@@ -30,13 +32,29 @@ function Sadrzaj({ adresa, kolonaKlasa }: { adresa: string; kolonaKlasa: string 
         <span className={styles.brojKrug}>2</span>
         <div className={styles.korakSadrzaj}>
           <span className={styles.korakNaslov}>Javi banci</span>
-          <span className={styles.korakOpis}>
-            Pošalji banci ovaj tekst, ili podesi prosleđivanje u internet bankarstvu.
-          </span>
-          <div className={styles.tekstPredloga}>{tekstPredloga}</div>
-          <span>
-            <KopirajLink vrednost={tekstPredloga}>Kopiraj tekst</KopirajLink>
-          </span>
+          <span className={styles.korakOpis}>Izaberi kako će banka da šalje mejlove na moju adresu.</span>
+          <div className={styles.javiBankiRed}>
+            <div className={styles.javiBankiKartica}>
+              <span className={styles.korakNaslov}>Podesi u banci</span>
+              <span className={styles.korakOpis}>Banka menja adresu firme, mejlovi stižu samo ovde.</span>
+              <Link
+                href="/mejlovi-banke/uputstvo/podesi-u-banci"
+                className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+              >
+                Otvori uputstvo
+              </Link>
+            </div>
+            <div className={styles.javiBankiKartica}>
+              <span className={styles.korakNaslov}>Automatsko prosleđivanje</span>
+              <span className={styles.korakOpis}>Mejlovi i dalje stižu tebi, a kopija ide meni.</span>
+              <Link
+                href="/mejlovi-banke/uputstvo/prosledjivanje"
+                className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}
+              >
+                Otvori uputstvo
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
 

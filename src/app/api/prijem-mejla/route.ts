@@ -62,5 +62,10 @@ export async function POST(request: Request) {
   if ("mejlBanke" in rezultat) {
     return NextResponse.json({ ok: true, mejlBanke: rezultat.mejlBanke }, { status: 200 });
   }
+  // Korak 9j: Gmail-ov potvrdni mejl za prosleđivanje - odgovor NIKAD ne sadrži kod (upisan je, ekran
+  // prosleđivanja ga čita preko /api/mejlovi-banke/gmail-potvrda, ne iz ovog odgovora).
+  if ("gmailPotvrda" in rezultat) {
+    return NextResponse.json({ ok: true, gmailPotvrda: true }, { status: 200 });
+  }
   return NextResponse.json({ ok: true, rezultati: rezultat.rezultati }, { status: 200 });
 }

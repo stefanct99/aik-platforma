@@ -7,7 +7,6 @@ import {
   efektivnoAutoSendKlijenta,
   odrediUzrokAutoSlanja,
   type AutoSendMode,
-  type FxMode,
   type KlijentAutoSendMode,
 } from "./mejl-banke-podesavanja";
 import {
@@ -16,8 +15,6 @@ import {
   RAZLOG_SLANJE_NIJE_USPELO,
   dopuniStaSamUradioAutomatski,
   izgradiIstorijuAutomatski,
-  izracunajFxProdajuAutomatski,
-  procenatProdaje,
   proveriUsloveAutoSlanja,
 } from "./mejl-banke-auto-slanje";
 import { izracunajPrilozi, nazivFajlaPriloga, podrazumevanaPoruka, podrazumevaniNaslov, type IstorijaStavka } from "./mejl-banke-odobri";
@@ -96,16 +93,17 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
       return "ceka_odobrenje";
     }
 
-    // Od ovde nadalje uslovi su ispunjeni (amount/currency garantovano not-null od proveri gore - TS to ne
-    // znа, zato "!" na par mesta ispod, isti obrazac kao actions.ts odobriISaljiAction).
-    const fxProdatoAmount = izracunajFxProdajuAutomatski(
-      biznis.fxMode as FxMode,
-      biznis.fxSellPercent,
-      ulaz.amount!,
-      ulaz.currency!,
-    );
+    // Korak 9i-2 (zadatak tačka 1: "automatsko slanje nikad ne šalje Zahtev, samo fakturu i Obaveštenje") -
+    // automatsko slanje nema korisnika da pita "Šta radimo sa devizama?" (ekran odobravanja, Mb24-26), zato
+    // NIKAD ne prodaje - fxProdatoAmount ostaje null, izracunajFxProdajuAutomatski (Business.fxMode/
+    // fxSellPercent) se više NE poziva ovde (videti izveštaj Koraka 9i-2 gde se ta polja još koriste).
+    const fxProdatoAmount: number | null = null;
 
-    const prilozi = izracunajPrilozi({ invoiceNumber: ulaz.invoiceNumber, jeDinarski: ulaz.currency === "RSD" });
+    const prilozi = izracunajPrilozi({
+      invoiceNumber: ulaz.invoiceNumber,
+      jeDinarski: ulaz.currency === "RSD",
+      posaljiZahtev: false,
+    });
     // Korak 8h: ručno odobravanje (actions.ts odobriISaljiAction) sada šalje STVARNO popunjene obrasce
     // (obrasci-banke-slanje.ts). Automatsko slanje (Korak 6c) nema ulogovanog korisnika u ovom pozivu
     // (samo businessId) - prikačinjanje pravih bajtova ovde ostaje VAN OPSEGA ovog koraka (javljeno u
@@ -118,6 +116,7 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
       posiljalac,
       invoiceNumber: ulaz.invoiceNumber,
       ownerName: biznis.ownerName,
+      posaljiZahtev: false,
     });
 
     try {
@@ -142,9 +141,6 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
         postojece: ulaz.staSamUradio,
         jeDinarski,
         invoiceNumber: ulaz.invoiceNumber,
-        fxProdatoAmount,
-        fxMode: biznis.fxMode as FxMode,
-        fxProcenat: procenatProdaje(ulaz.amount!, fxProdatoAmount),
       }),
       sada,
     });

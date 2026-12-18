@@ -73,9 +73,13 @@ test("devizni priliv - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, 
   await page.goto(`/mejlovi-banke/${telo.mejlBanke.bankEmailId}/odobri`);
   const desktop = page.getByTestId("odobri-desktop");
 
-  // Prilozi (zadatak tačka 1): Obaveštenje (NE "Raspored priliva") + Zahtev za prodaju deviza, UVEK
-  // zajedno za devizni priliv - bez obzira na fxProdatoAmount (ovde nepoznat).
+  // Korak 9i-2 (zadatak tačka 1): podrazumevano ("Samo proknjiži") postoji SAMO Obaveštenje, BEZ Zahteva -
+  // tab "Zahtev za prodaju deviza" se pojavljuje tek pošto korisnik eksplicitno izabere prodaju.
   const tabovi = desktop.locator("button", { hasText: /^(Faktura|Obaveštenje|Zahtev za prodaju deviza)$/ });
+  await expect(tabovi).toHaveCount(1);
+  await expect(desktop.getByText("Zahtev za prodaju deviza", { exact: true })).toHaveCount(0);
+
+  await desktop.getByRole("button", { name: /Prodaj ceo iznos/ }).click();
   await expect(tabovi).toHaveCount(2);
   await expect(desktop.getByText("Zahtev za prodaju deviza", { exact: true })).toBeVisible();
 

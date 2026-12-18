@@ -8,7 +8,6 @@ import {
   izgradiIstorijuAutomatski,
   izracunajFxProdajuAutomatski,
   jedinstvenaAdresaIzTeksta,
-  procenatProdaje,
   proveriUsloveAutoSlanja,
   spisakPrilogaTekst,
 } from "./mejl-banke-auto-slanje";
@@ -321,25 +320,18 @@ describe("spisakPrilogaTekst (Korak 6d)", () => {
     );
   });
 
-  it("devizni (faktura + obaveštenje + zahtev za prodaju deviza, UVEK) - tri stavke, zarez pa 'i'", () => {
+  it("devizni (faktura + obaveštenje, BEZ zahteva - Korak 9i-2: automatsko slanje nikad ne šalje Zahtev) - dve stavke spojene sa 'i'", () => {
     expect(spisakPrilogaTekst({ invoiceNumber: "25/26-12", jeDinarski: false })).toBe(
-      "fakturu, obaveštenje o prilivu i zahtev za prodaju deviza",
+      "fakturu i obaveštenje o prilivu",
     );
   });
 });
 
-describe("dopuniStaSamUradioAutomatski (Korak 6d)", () => {
+describe("dopuniStaSamUradioAutomatski (Korak 6d, dopunjeno Korakom 9i-2)", () => {
   const postojece = ["Pročitao sam mejl: ...", "Povezao sam uplatu sa fakturom 25/26-09 (Studio Nova d.o.o.)."];
 
   it("dinarski priliv - dve rečenice, BEZ 'poslao sam sve banci' (kao Mb10)", () => {
-    const stavke = dopuniStaSamUradioAutomatski({
-      postojece,
-      jeDinarski: true,
-      invoiceNumber: "25/26-09",
-      fxProdatoAmount: null,
-      fxMode: "proknjizi",
-      fxProcenat: null,
-    });
+    const stavke = dopuniStaSamUradioAutomatski({ postojece, jeDinarski: true, invoiceNumber: "25/26-09" });
     expect(stavke).toEqual([
       ...postojece,
       "Prodaja deviza nije potrebna, jer je priliv u dinarima.",
@@ -347,65 +339,15 @@ describe("dopuniStaSamUradioAutomatski (Korak 6d)", () => {
     ]);
   });
 
-  it("devizni, prodaj_sve (ceo priliv) - NE tvrdi da je prodaja izvršena, bez kursa", () => {
-    const stavke = dopuniStaSamUradioAutomatski({
-      postojece,
-      jeDinarski: false,
-      invoiceNumber: "25/26-12",
-      fxProdatoAmount: 120_000,
-      fxMode: "prodaj_sve",
-      fxProcenat: 100,
-    });
+  // Korak 9i-2 (zadatak tačka 1): automatsko slanje NIKAD ne prodaje devize - izbor "Šta radimo sa
+  // devizama?" postoji samo na ekranu ručnog odobravanja. Prilog je samo faktura+obaveštenje (bez Zahteva).
+  it("devizni - bez Zahteva u prilogu, priliv uvek ostaje na računu (nikad automatska prodaja)", () => {
+    const stavke = dopuniStaSamUradioAutomatski({ postojece, jeDinarski: false, invoiceNumber: "25/26-12" });
     expect(stavke.slice(postojece.length)).toEqual([
-      "Pripremio sam fakturu, obaveštenje o prilivu i zahtev za prodaju deviza.",
+      "Pripremio sam fakturu i obaveštenje o prilivu.",
       "Poslao sam sve banci na adresu izvedenu iz domena banke.",
-      "Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs.",
-    ]);
-  });
-
-  it("devizni, prodaj_deo (40%) - koristi procenat u rečenici", () => {
-    const stavke = dopuniStaSamUradioAutomatski({
-      postojece: [],
-      jeDinarski: false,
-      invoiceNumber: "25/26-12",
-      fxProdatoAmount: 48_000,
-      fxMode: "prodaj_deo",
-      fxProcenat: 40,
-    });
-    expect(stavke).toEqual([
-      "Pripremio sam fakturu, obaveštenje o prilivu i zahtev za prodaju deviza.",
-      "Poslao sam sve banci na adresu izvedenu iz domena banke.",
-      "Poslao sam banci nalog da proda 40% priliva. Dinare upisujem kad banka javi kurs.",
-    ]);
-  });
-
-  // Korak 8g: čak i kad fx prodaja nije izvršena (proknjizi), zahtev za prodaju deviza se i dalje šalje
-  // banci (uvek ide uz obaveštenje za devizni priliv) - samo "šta sam uradio" tekst ne tvrdi da je prodaja
-  // izvršena.
-  it("devizni, proknjizi (bez prodaje) - prilog ipak uključuje zahtev za prodaju deviza, priliv ostaje na računu", () => {
-    const stavke = dopuniStaSamUradioAutomatski({
-      postojece: [],
-      jeDinarski: false,
-      invoiceNumber: "25/26-12",
-      fxProdatoAmount: null,
-      fxMode: "proknjizi",
-      fxProcenat: null,
-    });
-    expect(stavke).toEqual([
-      "Pripremio sam fakturu, obaveštenje o prilivu i zahtev za prodaju deviza.",
-      "Poslao sam sve banci na adresu izvedenu iz domena banke.",
-      "Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno.",
+      "Priliv ostaje na deviznom računu, prodaju ne radim automatski - to je uvek tvoj izbor pri odobravanju.",
       "Faktura 25/26-12 je označena kao plaćena.",
     ]);
-  });
-});
-
-describe("procenatProdaje", () => {
-  it("null kad nije prodato ništa", () => {
-    expect(procenatProdaje(100000, null)).toBeNull();
-  });
-
-  it("procenat prodatog dela", () => {
-    expect(procenatProdaje(100000, 50000)).toBe(50);
   });
 });

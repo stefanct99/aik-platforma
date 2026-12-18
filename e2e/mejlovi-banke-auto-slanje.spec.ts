@@ -13,13 +13,11 @@
 //    (a) i (j) provere POSLEDICU poziva (status/istorija/faktura/Income), a sâm POZIV posaljiRazvojniMejl
 //    (uspešan i neuspešan) je već izolovano i pouzdano testiran u mejl-banke-auto-slanje-db.test.ts
 //    (mock funkcije, Vitest) - taj nivo direktno proverava da li je pozvana i sa kojim argumentima.
-// 2) "Nalog za prodaju deviza priložen" (scenario b) - ručno odobravanje ima /mejlovi-banke/{id}/odobri
-//    stranicu koja PRIKAZUJE "NALOG ZA PRODAJU DEVIZA" (vidi e2e/mejlovi-banke-odobri.spec.ts), ali
-//    automatsko slanje nema ekvivalentnu stranicu (šalje se sa servera, bez ljudskog pregleda) - nema šta
-//    da se otvori i provери u browseru. Provereno je umesto toga preko fxProdatoAmount !== null u bazi
-//    (jedini ulaz od kog izracunajPrilozi - mejl-banke-odobri.ts - uopšte odlučuje da priloži "Prodaja
-//    deviza.pdf", već jedinično testirano u mejl-banke-odobri.test.ts) - ovo je posredna (proxy), ne
-//    direktna provera, navedeno ovde i u izveštaju.
+// 2) Korak 9i-2: automatsko slanje NIKAD ne šalje Zahtev za prodaju deviza (izbor "Šta radimo sa
+//    devizama?" postoji samo na ekranu ručnog odobravanja - vidi mejlovi-banke-7a-podrazumevana-prodaja.spec.ts),
+//    zato scenariji (b)/(c) ispod dokazuju SUPROTNO od onoga što su nekad proveravali: da fxMode/
+//    fxSellPercent više NE UTIČU na automatsko slanje (fxProdatoAmount ostaje null čak i uz "prodaj_sve"/
+//    "prodaj_deo" podešeno).
 import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
 import { osnovnoTelo, posaljiMejl, sintetickiPrilogPoznatogObavestenja } from "./mejlovi-banke-prijem-posaljiMejl";
@@ -106,7 +104,12 @@ test("a) dinarski priliv, opšte 'auto' - NIKAD automatski, ostaje ceka_odobrenj
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("b) devizni priliv, 'auto' + fxMode 'prodaj_sve' - poslato_automatski, Nalog za prodaju deviza (proxy), fxKurs/fxDobijenoRsd null", async ({
+// Korak 9i-2 (zadatak tačka 1): fxMode/fxSellPercent više NE odlučuju ništa o automatskom slanju -
+// "Šta radimo sa devizama?" postoji samo na ekranu ručnog odobravanja (Mb24-26, vidi
+// mejlovi-banke-7a-podrazumevana-prodaja.spec.ts). Automatsko slanje NIKAD ne prodaje, bez obzira na fxMode -
+// testovi ispod NAMERNO i dalje postavljaju fxMode "prodaj_sve"/"prodaj_deo" da dokažu da se podešavanje
+// ignoriše (ranije je ovde fxProdatoAmount bio postavljen na prodat iznos).
+test("b) devizni priliv, 'auto' + fxMode 'prodaj_sve' (ignorisano) - poslato_automatski, BEZ prodaje (fxProdatoAmount null, fxKurs/fxDobijenoRsd null)", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -123,14 +126,14 @@ test("b) devizni priliv, 'auto' + fxMode 'prodaj_sve' - poslato_automatski, Nalo
   expect(telo.mejlBanke.status).toBe("poslato_automatski");
 
   const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja;
-  expect(mejl.fxProdatoAmount).toBe(120_000); // "prodaj_sve" - ceo iznos priliva (proxy za "Nalog priložen").
+  expect(mejl.fxProdatoAmount).toBeNull();
   expect(mejl.fxKurs).toBeNull();
   expect(mejl.fxDobijenoRsd).toBeNull();
 
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("c) devizni priliv, 'auto' + 'prodaj_deo' sa procentom - prodaja jednaka procentu iznosa", async ({ page }) => {
+test("c) devizni priliv, 'auto' + 'prodaj_deo' (ignorisano) - i dalje BEZ prodaje", async ({ page }) => {
   ociscenaBaza();
   e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "prodaj_deo", fxSellPercent: 40 });
   const { id: fakturaId } = e2eDb("create-invoice-poslata", {
@@ -145,7 +148,7 @@ test("c) devizni priliv, 'auto' + 'prodaj_deo' sa procentom - prodaja jednaka pr
   expect(telo.mejlBanke.status).toBe("poslato_automatski");
 
   const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja;
-  expect(mejl.fxProdatoAmount).toBe(40_000); // 40% od 100.000 para (1.000,00 EUR).
+  expect(mejl.fxProdatoAmount).toBeNull();
 
   e2eDb("delete-invoice", { id: fakturaId });
 });

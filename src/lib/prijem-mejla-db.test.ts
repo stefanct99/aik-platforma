@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
+import { GMAIL_PROSLEDJIVANJE_POSILJALAC } from "./gmail-prosledjivanje";
+import { ucitajGmailPotvrdniKod } from "./gmail-prosledjivanje-db";
 import { composeInboundAddress } from "./inbound-mail";
 import type { PrilogMejla } from "./prijem-mejla-db";
 
@@ -235,6 +237,68 @@ describe("obradiPrijemMejla (Korak 10e-9, integracioni test)", () => {
     expect(mockObradiMejlBanke).toHaveBeenCalledTimes(1);
     const broj = await prisma.taxDocumentUpload.count({ where: { businessId: biznis.id } });
     expect(broj).toBe(0);
+  });
+
+  // Korak 9j, zadatak tačka 3: Gmail-ov potvrdni mejl za prosleđivanje NIKAD ne sme da uđe u
+  // obradiMejlBanke (ne mejlovi banke, ne AI čitanje, ne "Treba pomoć") - prepoznaje se SAMO preko
+  // pošiljaoca (gmail-prosledjivanje.ts), pre bilo kakve druge grane.
+  it("Gmail potvrdni mejl (ispravan pošiljalac, kod u telu) - upisuje kod, NE poziva obradiMejlBanke", async () => {
+    const { biznis, korisnik } = await napraviKorisnikaSaFirmom("Mejl Test Firma Gmail 1");
+
+    const rezultat = await obradiPrijemMejla({
+      to: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
+      from: `Gmail Team <${GMAIL_PROSLEDJIVANJE_POSILJALAC}>`,
+      subject: "Gmail Forwarding Confirmation - Receive Mail from neko@primer.rs",
+      text: "neko@primer.rs has requested to automatically forward mail to your address. Confirmation code: 481592. If you aren't able to access the link, you can send the confirmation code 481592 to neko@primer.rs.",
+      attachments: [],
+    });
+
+    expect(rezultat).toEqual({ ok: true, gmailPotvrda: true });
+    expect(mockObradiMejlBanke).not.toHaveBeenCalled();
+    expect(mockProcitajResenje).not.toHaveBeenCalled();
+
+    const upisano = await ucitajGmailPotvrdniKod(korisnik.id, new Date());
+    expect(upisano?.kod).toBe("481592");
+
+    const brojBankEmail = await prisma.bankEmail.count({ where: { businessId: biznis.id } });
+    expect(brojBankEmail).toBe(0);
+  });
+
+  it("Gmail potvrdni mejl BEZ koda u telu - tiho se odbacuje, ništa se ne upisuje, ne ide u mejlove banke", async () => {
+    const { biznis, korisnik } = await napraviKorisnikaSaFirmom("Mejl Test Firma Gmail 2");
+
+    const rezultat = await obradiPrijemMejla({
+      to: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
+      from: GMAIL_PROSLEDJIVANJE_POSILJALAC,
+      subject: "Gmail Forwarding Confirmation",
+      text: "Nema nijedan broj u ovoj poruci.",
+      attachments: [],
+    });
+
+    expect(rezultat).toEqual({ ok: true, gmailPotvrda: true });
+    expect(mockObradiMejlBanke).not.toHaveBeenCalled();
+
+    const upisano = await ucitajGmailPotvrdniKod(korisnik.id, new Date());
+    expect(upisano).toBeNull();
+  });
+
+  it("pošiljalac LIČI na Gmail ali nije tačna adresa - ide u normalan tok (mejlovi banke), ne gmailPotvrda", async () => {
+    const { biznis } = await napraviKorisnikaSaFirmom("Mejl Test Firma Gmail 3");
+    mockObradiMejlBanke.mockResolvedValueOnce({ ishod: "sacuvano", bankEmailId: "bemail-gmail-lookalike", status: "treba_pomoc" });
+
+    const rezultat = await obradiPrijemMejla({
+      to: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
+      from: "forwarding-noreply@google.com.evil.com",
+      subject: "Gmail Forwarding Confirmation",
+      text: "Confirmation code: 481592",
+      attachments: [],
+    });
+
+    expect(rezultat).toEqual({
+      ok: true,
+      mejlBanke: { ishod: "sacuvano", bankEmailId: "bemail-gmail-lookalike", status: "treba_pomoc" },
+    });
+    expect(mockObradiMejlBanke).toHaveBeenCalledTimes(1);
   });
 
   it("obradiMejlBanke vrati 'previse_mejlova' - prevodi se u TOP-LEVEL ok:false (ne u mejlBanke)", async () => {

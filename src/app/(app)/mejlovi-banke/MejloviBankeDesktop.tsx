@@ -33,11 +33,19 @@ export function MejloviBankeDesktop({
           <h1 className={styles.naslov}>Mejlovi banke</h1>
           <p className={styles.opis}>Banka mi šalje obrasce, ja ih popunim i vratim.</p>
         </div>
-        {!praznoUkupno && (
-          <Link href="/mejlovi-banke/podesavanja" className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
-            Podešavanja slanja
+        <div className={styles.dugmadZaglavlja}>
+          {/* Korak 9j (Mb31): za razliku od "Podešavanja slanja" (i dalje skriveno dok nema nijednog
+              mejla), "Prodaj devize" radi i bez ijednog primljenog mejla banke - prodaja priliva nikad
+              nije zavisila od toga da li je mejl banke ikad stigao. */}
+          {!praznoUkupno && (
+            <Link href="/mejlovi-banke/podesavanja" className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno}`}>
+              Podešavanja slanja
+            </Link>
+          )}
+          <Link href="/mejlovi-banke/prodaj-devize" className={`${dugmeStyles.dugme} ${dugmeStyles.primarno}`}>
+            Prodaj devize
           </Link>
-        )}
+        </div>
       </div>
 
       {praznoUkupno ? (

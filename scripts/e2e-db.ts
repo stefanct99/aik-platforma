@@ -1134,6 +1134,22 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "obrisi-gmail-potvrdni-kod": {
+      // Korak 9j (e2e/mejlovi-banke-9j-uputstvo.spec.ts) - GmailPotvrdniKod NIJE deo opšteg "mejlovi-cisti"
+      // reseta (drugi model, drugi test fajl) - poseban reset, isti princip kao "obrisi-logo-firme".
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.gmailPotvrdniKod.deleteMany({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "broj-bank-email-e2e-firma": {
+      // Korak 9j (e2e/mejlovi-banke-9j-uputstvo.spec.ts) - potvrda da Gmail-ov potvrdni mejl NIKAD ne upiše
+      // BankEmail red (zadatak tačka 3).
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const broj = await prisma.bankEmail.count({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify({ broj }));
+      break;
+    }
     case "set-odluka-doneta": {
       // Korak 6b (e2e/mejlovi-banke-odluka.spec.ts) - postavlja autoSendOdlukaDonetaAt DIREKTNO (ne preko
       // prozora), nezavisno od "mejlovi-cisti" opšteg reseta (koji ga ostavlja "VEĆ doneta" - videti
@@ -1207,6 +1223,61 @@ async function main() {
         where: { id: biznis.id },
         data: { phone: typeof argumenti.telefon === "string" ? argumenti.telefon : "011/000-0000" },
       });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "create-bank-account": {
+      // Korak 9i-2 ("Prodaj devize", samostalna prodaja) - direktan upis BankAccount za probnu firmu, bez
+      // prolaska kroz ekran Podešavanja/računi (taj tok je van opsega ovih testova). "isDefault" za RSD
+      // sledi isto pravilo kao addAccount (bank-accounts.ts) - ovde ručno, da izbegnemo dodatni import.
+      const a = argumenti as {
+        type: "RSD" | "devizni";
+        currency: string;
+        bank: string;
+        number?: string;
+        iban?: string;
+        swift?: string;
+        isDefault?: boolean;
+        zapamcenaAdresaZaProdajuDeviza?: string | null;
+      };
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      if (a.isDefault) {
+        await prisma.bankAccount.updateMany({
+          where: { businessId: biznis.id, currency: a.currency },
+          data: { isDefault: false },
+        });
+      }
+      const racun = await prisma.bankAccount.create({
+        data: {
+          businessId: biznis.id,
+          type: a.type,
+          currency: a.currency,
+          bank: a.bank,
+          number: a.type === "RSD" ? (a.number ?? null) : null,
+          iban: a.type === "devizni" ? (a.iban ?? null) : null,
+          swift: a.type === "devizni" ? (a.swift ?? null) : null,
+          isDefault: a.isDefault ?? false,
+          zapamcenaAdresaZaProdajuDeviza: a.zapamcenaAdresaZaProdajuDeviza ?? null,
+        },
+      });
+      console.log(JSON.stringify({ id: racun.id }));
+      break;
+    }
+    case "get-bank-account": {
+      // Korak 9i-2 (e2e/mejlovi-banke-prodaj-devize.spec.ts) - čita BankAccount red direktno, da test
+      // proveri da je zapamcenaAdresaZaProdajuDeviza ažurirana posle slanja (isti princip kao "get-bank-email").
+      const racun = await prisma.bankAccount.findUniqueOrThrow({ where: { id: argumenti.id as string } });
+      console.log(JSON.stringify({ zapamcenaAdresaZaProdajuDeviza: racun.zapamcenaAdresaZaProdajuDeviza }));
+      break;
+    }
+    case "delete-all-bank-accounts": {
+      // Korak 9i-2 - čišćenje između testova koji prave devizne/dinarske račune (BankAccount nije deo
+      // opšteg "mejlovi-cisti" reseta - taj resetuje samo BankEmail/podešavanja slanja). FxProdaja ima
+      // bankAccountId onDelete:SetNull, pa se ovde eksplicitno briše i ona (po businessId), da redovi ne
+      // "procure" u sledeći test preko count-fx-prodaja.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.fxProdaja.deleteMany({ where: { businessId: biznis.id } });
+      await prisma.bankAccount.deleteMany({ where: { businessId: biznis.id } });
       console.log(JSON.stringify({ ok: true }));
       break;
     }
@@ -1484,6 +1555,20 @@ async function main() {
           clientId: mejl.clientId,
           amount: mejl.amount ?? undefined,
           currency: mejl.currency ?? undefined,
+        },
+      });
+      console.log(JSON.stringify({ broj }));
+      break;
+    }
+    case "count-fx-prodaja": {
+      // Korak 9i-2 (e2e/mejlovi-banke-7a-podrazumevana-prodaja.spec.ts i prodaj-devize testovi) - broj
+      // FxProdaja redova za dati bankEmailId i/ili izvor ("priliv"|"samostalno"), da test proveri da se
+      // evidencija upisuje TAČNO JEDNOM pri stvarnom slanju (isti princip kao "count-income-mejl-banke").
+      const a = argumenti as { bankEmailId?: string; izvor?: string };
+      const broj = await prisma.fxProdaja.count({
+        where: {
+          ...(a.bankEmailId ? { bankEmailId: a.bankEmailId } : {}),
+          ...(a.izvor ? { izvor: a.izvor } : {}),
         },
       });
       console.log(JSON.stringify({ broj }));

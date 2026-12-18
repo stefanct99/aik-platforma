@@ -5,7 +5,6 @@
 // JEDINIM mestom pozivanja (mejl-banke-obrada-db.ts, obradiMejlBanke, odmah pošto status postane
 // ceka_odobrenje), zato se ne ponovo proverava. Uslov "limit 10/sat" (stavka 5) zahteva bazu - u
 // mejl-banke-auto-slanje-db.ts.
-import { izracunajProdajuDeviza } from "./mejl-banke-dokumenti";
 import type { FxMode, UzrokAutoSlanja } from "./mejl-banke-podesavanja";
 import { izracunajPrilozi, type IstorijaStavka, type NazivPriloga } from "./mejl-banke-odobri";
 
@@ -183,24 +182,23 @@ function nabrojiSpisak(stavke: string[]): string {
 }
 
 export function spisakPrilogaTekst(ulaz: { invoiceNumber: string | null; jeDinarski: boolean }): string {
-  return nabrojiSpisak(izracunajPrilozi(ulaz).map((vrsta) => NAZIV_AKUZATIV[vrsta]));
+  // Korak 9i-2: automatsko slanje NIKAD ne šalje Zahtev (zadatak tačka 1), zato uvek posaljiZahtev: false.
+  return nabrojiSpisak(izracunajPrilozi({ ...ulaz, posaljiZahtev: false }).map((vrsta) => NAZIV_AKUZATIV[vrsta]));
 }
 
-// "Šta sam uradio" pri AUTOMATSKOM slanju (Korak 6d, SADRŽAJ zadatka) - POSEBNA funkcija, NE deljena sa
-// dopuniStaSamUradio (mejl-banke-odobri.ts, ručno odobravanje) iako su slične: Mb10/Mb11 traže drugačiji i
-// BOGATIJI tekst za devizni priliv (dodatna rečenica "Pripremio sam {dokumenta}", i rečenica za prodaju
-// deviza koja NIKAD ne tvrdi da je prodaja izvršena niti pokazuje kurs - banka ga javlja kasnije, zadatak
-// tačka iznad "STANJE 'Prodaja deviza'"). Deljena dopuniStaSamUradio ostaje NEDIRNUTA (koristi je i dalje
-// ručno odobravanje, actions.ts, gde se - za razliku od automatskog slanja - kurs upisuje odmah).
-// Dinarski priliv NAMERNO nema "Poslao sam sve banci na adresu iz mejla" rečenicu - ni Mb10 frejm je nema,
-// ide direktno na "Prodaja deviza nije potrebna...".
+// "Šta sam uradio" pri AUTOMATSKOM slanju (Korak 6d, dopunjeno Korakom 9i-2) - POSEBNA funkcija, NE
+// deljena sa dopuniStaSamUradio (mejl-banke-odobri.ts, ručno odobravanje) iako su slične: Mb10/Mb11 traže
+// drugačiji i BOGATIJI tekst za devizni priliv (dodatna rečenica "Pripremio sam {dokumenta}"). Automatsko
+// slanje NIKAD ne prodaje devize (zadatak tačka 1 - izbor "Šta radimo sa devizama?" postoji samo na ekranu
+// ručnog odobravanja), zato devizni priliv ovde uvek ide na "Priliv ostaje na deviznom računu..." - nema
+// parametra za prodat iznos (ranija verzija ga je imala, uklonjen jer je grana za prodaju postala
+// nedostižna iz jedinog poziva, mejl-banke-auto-slanje-db.ts). Dinarski priliv NAMERNO nema "Poslao sam
+// sve banci na adresu iz mejla" rečenicu - ni Mb10 frejm je nema, ide direktno na "Prodaja deviza nije
+// potrebna...".
 export function dopuniStaSamUradioAutomatski(ulaz: {
   postojece: string[];
   jeDinarski: boolean;
   invoiceNumber: string | null;
-  fxProdatoAmount: number | null;
-  fxMode: FxMode;
-  fxProcenat: number | null;
 }): string[] {
   const nove: string[] = [];
   if (ulaz.jeDinarski) {
@@ -210,19 +208,8 @@ export function dopuniStaSamUradioAutomatski(ulaz: {
     const spisak = spisakPrilogaTekst({ invoiceNumber: ulaz.invoiceNumber, jeDinarski: ulaz.jeDinarski });
     nove.push(`Pripremio sam ${spisak}.`);
     nove.push("Poslao sam sve banci na adresu izvedenu iz domena banke.");
-    if (ulaz.fxProdatoAmount != null) {
-      const koliko = ulaz.fxMode === "prodaj_sve" ? "ceo priliv" : `${Math.round(ulaz.fxProcenat ?? 0)}% priliva`;
-      nove.push(`Poslao sam banci nalog da proda ${koliko}. Dinare upisujem kad banka javi kurs.`);
-    } else {
-      nove.push("Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno.");
-      nove.push(`Faktura ${ulaz.invoiceNumber} je označena kao plaćena.`);
-    }
+    nove.push("Priliv ostaje na deviznom računu, prodaju ne radim automatski - to je uvek tvoj izbor pri odobravanju.");
+    nove.push(`Faktura ${ulaz.invoiceNumber} je označena kao plaćena.`);
   }
   return [...ulaz.postojece, ...nove];
-}
-
-// Pomoćna f-ja za dopuniStaSamUradio (mejl-banke-odobri.ts) - isti procenat prodaje kao kod ručnog
-// odobravanja (izracunajProdajuDeviza), samo izvučen ovde da se ne duplira na pozivnom mestu.
-export function procenatProdaje(amount: number, fxProdatoAmount: number | null): number | null {
-  return fxProdatoAmount != null ? izracunajProdajuDeviza(amount, fxProdatoAmount).procenat : null;
 }

@@ -241,73 +241,41 @@ describe("pokusajAutomatskoSlanje - uspešno slanje i devize (zadatak tačka B/C
     expect(income).toBeNull();
   });
 
-  it("devizni priliv, fxMode 'prodaj_sve' - fxProdatoAmount je ceo iznos", async () => {
-    const { biznis } = await napraviFirmu("Auto Firma Prodaj Sve", { autoSendMode: "auto", fxMode: "prodaj_sve" });
-    const klijent = await createClient(biznis.ownerId, klijentPodaci("Acme Inc."));
-    const faktura = await createInvoiceWithHistory(biznis.id, {
-      clientId: klijent.id,
-      currency: "EUR",
-      lang: "sr",
-      issueDate: PRIMLJENO,
-      dueDays: 15,
-      items: [{ desc: "Usluga", qty: 1, price: 120_000 }],
-      status: "poslata",
-      sentAt: PRIMLJENO,
-    });
-    const mejl = await napraviMejlCekaOdobrenje({ businessId: biznis.id, clientId: klijent.id, invoiceId: faktura.id });
+  // Korak 9i-2 (zadatak tačka 1: "automatsko slanje nikad ne šalje Zahtev, samo fakturu i Obaveštenje") -
+  // Business.fxMode/fxSellPercent VIŠE NIŠTA NE ODLUČUJU ovde (ranije je "prodaj_sve"/"prodaj_deo"
+  // postavljalo fxProdatoAmount i slalo Zahtev automatski - videti izveštaj Koraka 9i-2 za istoriju te
+  // odluke). Jedan test po fxMode vrednosti dokazuje da je ishod ISTI (bez prodaje, bez Zahteva) za sve tri.
+  it.each(["prodaj_sve", "prodaj_deo", "proknjizi"] as const)(
+    "devizni priliv, fxMode '%s' - automatsko slanje NIKAD ne prodaje devize niti šalje Zahtev",
+    async (fxMode) => {
+      const { biznis } = await napraviFirmu(`Auto Firma Fx ${fxMode}`, {
+        autoSendMode: "auto",
+        fxMode,
+        fxSellPercent: fxMode === "prodaj_deo" ? 50 : null,
+      });
+      const klijent = await createClient(biznis.ownerId, klijentPodaci("Acme Inc."));
+      const faktura = await createInvoiceWithHistory(biznis.id, {
+        clientId: klijent.id,
+        currency: "EUR",
+        lang: "sr",
+        issueDate: PRIMLJENO,
+        dueDays: 15,
+        items: [{ desc: "Usluga", qty: 1, price: 120_000 }],
+        status: "poslata",
+        sentAt: PRIMLJENO,
+      });
+      const mejl = await napraviMejlCekaOdobrenje({ businessId: biznis.id, clientId: klijent.id, invoiceId: faktura.id });
 
-    const status = await pokusajAutomatskoSlanje(ulazOd(mejl, faktura.number));
-    expect(status).toBe("poslato_automatski");
-    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
-    expect(posle.fxProdatoAmount).toBe(120_000);
-    expect(posle.fxKurs).toBeNull(); // kurs se saznaje kasnije (zadatak tačka C), nije deo ovog koraka.
-  });
+      const status = await pokusajAutomatskoSlanje(ulazOd(mejl, faktura.number));
+      expect(status).toBe("poslato_automatski");
+      const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
+      expect(posle.fxProdatoAmount).toBeNull();
+      expect(posle.fxKurs).toBeNull();
 
-  it("devizni priliv, fxMode 'prodaj_deo' (50%) - fxProdatoAmount je polovina", async () => {
-    const { biznis } = await napraviFirmu("Auto Firma Prodaj Deo", {
-      autoSendMode: "auto",
-      fxMode: "prodaj_deo",
-      fxSellPercent: 50,
-    });
-    const klijent = await createClient(biznis.ownerId, klijentPodaci("Acme Inc."));
-    const faktura = await createInvoiceWithHistory(biznis.id, {
-      clientId: klijent.id,
-      currency: "EUR",
-      lang: "sr",
-      issueDate: PRIMLJENO,
-      dueDays: 15,
-      items: [{ desc: "Usluga", qty: 1, price: 120_000 }],
-      status: "poslata",
-      sentAt: PRIMLJENO,
-    });
-    const mejl = await napraviMejlCekaOdobrenje({ businessId: biznis.id, clientId: klijent.id, invoiceId: faktura.id });
-
-    const status = await pokusajAutomatskoSlanje(ulazOd(mejl, faktura.number));
-    expect(status).toBe("poslato_automatski");
-    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
-    expect(posle.fxProdatoAmount).toBe(60_000);
-  });
-
-  it("devizni priliv, fxMode 'proknjizi' - fxProdatoAmount null", async () => {
-    const { biznis } = await napraviFirmu("Auto Firma Proknjizi", { autoSendMode: "auto", fxMode: "proknjizi" });
-    const klijent = await createClient(biznis.ownerId, klijentPodaci("Acme Inc."));
-    const faktura = await createInvoiceWithHistory(biznis.id, {
-      clientId: klijent.id,
-      currency: "EUR",
-      lang: "sr",
-      issueDate: PRIMLJENO,
-      dueDays: 15,
-      items: [{ desc: "Usluga", qty: 1, price: 120_000 }],
-      status: "poslata",
-      sentAt: PRIMLJENO,
-    });
-    const mejl = await napraviMejlCekaOdobrenje({ businessId: biznis.id, clientId: klijent.id, invoiceId: faktura.id });
-
-    const status = await pokusajAutomatskoSlanje(ulazOd(mejl, faktura.number));
-    expect(status).toBe("poslato_automatski");
-    const posle = await prisma.bankEmail.findUniqueOrThrow({ where: { id: mejl.id } });
-    expect(posle.fxProdatoAmount).toBeNull();
-  });
+      const poslatiNazivi = mockPosaljiMejlBanci.mock.calls.at(-1)?.[0]?.prilozi.map((p: { naziv: string }) => p.naziv);
+      expect(poslatiNazivi).not.toContain("Zahtev za prodaju deviza.pdf");
+    },
+  );
 });
 
 describe("pokusajAutomatskoSlanje - blokade (zadatak tačka A) - ostaje ceka_odobrenje, JEDNA stavka u Istoriji", () => {

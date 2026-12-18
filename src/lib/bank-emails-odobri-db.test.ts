@@ -85,6 +85,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
     const sadaOdobrenja = new Date("2026-12-06T12:00:00.000Z");
     const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
       adresa: "obavestenja@erstebank.rs",
+      fxProdatoAmount: null,
       partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: sadaOdobrenja.toISOString() }],
       staSamUradio: [],
@@ -150,6 +151,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
 
     const ulaz = {
       adresa: "obavestenja@erstebank.rs",
+      fxProdatoAmount: null,
       partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
       staSamUradio: [],
@@ -217,6 +219,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
 
     const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
       adresa: "obavestenja@erstebank.rs",
+      fxProdatoAmount: null,
       partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
       staSamUradio: [],
@@ -271,6 +274,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
 
     const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
       adresa: "nbnerezidni@erstebank.rs",
+      fxProdatoAmount: null,
       partijaKnjizenja: "1-123-45",
       istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
       staSamUradio: [],
@@ -310,6 +314,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
 
     const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
       adresa: "devizniprilivi@ErsteBank.rs",
+      fxProdatoAmount: null,
       partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
       staSamUradio: [],
@@ -345,6 +350,7 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
 
     const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
       adresa: "devizniprilivi@erstebank.rs",
+      fxProdatoAmount: null,
       partijaKnjizenja: null,
       istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
       staSamUradio: [],

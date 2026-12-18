@@ -17,8 +17,7 @@ import { prepoznajTipFajla } from "./file-type";
 import { procitajKursIzOdgovora } from "./mejl-banke-citanje-kursa";
 import { odrediProcitaneVrednosti } from "./mejl-banke-potvrda-kursa";
 import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
-import { izracunajFxProdajuAutomatski, izaberiAdresuZaSlanje } from "./mejl-banke-auto-slanje";
-import type { FxMode } from "./mejl-banke-podesavanja";
+import { izaberiAdresuZaSlanje } from "./mejl-banke-auto-slanje";
 import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
 import { upariOdgovorBanke, RECENICA_PREPOZNAO_ODGOVOR, recenicaUparen } from "./mejl-banke-odgovor-banke";
 import {
@@ -258,14 +257,13 @@ async function sacuvajMejlBanke(businessId: string, p: PodaciZaCuvanje): Promise
 // NIKAD ne baca - AI pad/neispravan izlaz se čuva kao treba_pomoc (zadatak tačka 4: mejl se NIKAD tiho ne
 // gubi), isto kao i svaki drugi ishod čitanja.
 export async function obradiMejlBanke(
-  // fxMode/fxSellPercent OPCIONI (Korak 7a) - podrazumevaju "proknjizi"/null kad pozivalac ne prosledi
-  // (postojeći testovi i svaki budući poziv koji ne zanima prodaja deviza) - isto ponašanje kao DANAS
-  // (fxProdatoAmount ostaje null). Stvaran poziv (prijem-mejla-db.ts) prosleđuje CEO Business red
-  // (getBusinessByInboundAddress), gde ova polja već postoje - bez dodatnog upita ovde.
+  // Korak 9i-2: fxMode/fxSellPercent su UKLONJENI odavde (fxProdatoAmount se više ne postavlja pri
+  // prijemu, videti komentar dole) - stvaran poziv (prijem-mejla-db.ts) i dalje prosleđuje CEO Business
+  // red, ova polja na njemu jednostavno više nisu potrebna ovoj funkciji.
   // confirmedBankDomains OPCIONO (Korak 9i-1) - podrazumeva [] kad pozivalac ne prosledi (postojeći
   // testovi koji ne zanima potvrđen domen banke). Stvaran poziv i dalje prosleđuje CEO Business red, gde
   // ova kolona već postoji.
-  biznis: { id: string; fxMode?: string; fxSellPercent?: number | null; confirmedBankDomains?: string[] },
+  biznis: { id: string; confirmedBankDomains?: string[] },
   telo: UlazniMejlBanke,
 ): Promise<IshodMejlaBanke> {
   const posiljaocAdresa = normalizujMejl(izvuciMejlAdresu(telo.from));
@@ -564,15 +562,13 @@ export async function obradiMejlBanke(
     ? "Iznos/valuta iz PDF-a i tela mejla se razlikuju - uzeta je vrednost iz PDF-a."
     : null;
 
-  // Korak 7a (odluka vlasnika): podrazumevana prodaja deviza se postavlja TAČNO OVDE, TAČNO JEDNOM - kad
-  // mejl stvarno ulazi u ceka_odobrenje (ne za treba_pomoc) - ISTOM funkcijom i ISTIM Business.fxMode/
-  // fxSellPercent koje koristi automatski put (pokusajAutomatskoSlanje ispod), jedan izvor istine za oba
-  // puta (dokazano testom "isti rezultat za ručni i automatski put"). Pošto se ovo izvršava samo pri
-  // prijemu, kasnija izmena podešavanja NIKAD ne menja već sačuvan red (nema retroaktivnosti, zadatak).
-  const fxProdatoAmount =
-    status === "ceka_odobrenje" && amountPara != null && valuta
-      ? izracunajFxProdajuAutomatski((biznis.fxMode ?? "proknjizi") as FxMode, biznis.fxSellPercent ?? null, amountPara, valuta)
-      : null;
+  // Korak 9i-2 (zamenjuje Korak 7a): fxProdatoAmount se VIŠE NE postavlja ovde pri prijemu - odluka
+  // "Šta radimo sa devizama?" je sad UVEK korisnikov izbor na ekranu odobravanja (OdobriEkran.tsx), nikad
+  // unapred izveden iz Business.fxMode/fxSellPercent (videti izveštaj Koraka 9i-2 gde se ta polja još
+  // koriste). Automatsko slanje (pokusajAutomatskoSlanje, mejl-banke-auto-slanje-db.ts) nema korisnika da
+  // pita, zato NIKAD ne prodaje - ostaje null i tamo. Svaki novosačuvan mejl zato kreće sa null, bez obzira
+  // na status.
+  const fxProdatoAmount = null;
 
   // Korak 8h NASTAVAK 3 (zadatak tačka 3, ispravka): dve ISTOVREMENE obrade istog mejla mogu obe proći
   // dedupe proveru iznad (findFirst) PRE nego što ijedna sačuva red ("check-then-act" trka - duže kad ova

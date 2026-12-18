@@ -8,7 +8,6 @@ import { izvuciPlanObrasca, izracunajOtisakObrasca } from "./obrasci/plan-obrasc
 import { saveOnboardingStep1 } from "./business";
 import { createClient } from "./clients";
 import { createInvoiceWithHistory } from "./invoices";
-import { izracunajFxProdajuAutomatski } from "./mejl-banke-auto-slanje";
 import { recenicaUparen } from "./mejl-banke-odgovor-banke";
 
 const mockProcitajMejlBanke = vi.fn();
@@ -208,6 +207,58 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
     expect(mejl.amount).toBe(50_000);
     expect(mejl.currency).toBe("EUR");
     expect(mejl.staSamUradio).toContain('Pronašao sam klijenta "Acme Inc.".');
+  });
+
+  // Korak 9j, zadatak tačka 4: provera PRE izmene (zadatak: "ako nešto od toga ne važi, prijavi mi pre
+  // izmene") da li mejl koji je KORISNIK RUČNO prosledio (From postaje lice koje je prosledilo, ne banka -
+  // ISTO ponašanje kao svaki drugi mejl čiji From nije banka) i dalje ide na treba_pomoc, BEZ ikakve nove
+  // logike - funkcija ne zna i ne treba da zna da li je mejl prosleđen, gleda samo From/Reply-To kao i do
+  // sada. Automatsko Gmail/Outlook prosleđivanje (filter, ne "Prosledi" dugme) ZADRŽAVA originalni From
+  // banke - taj slučaj je već pokriven svim postojećim "klijent jasno pronađen" testovima iznad (ne postoji
+  // nikakav poseban kod koji bi mogao da ga razlikuje od mejla koji je stigao direktno).
+  it("mejl ručno prosleđen (From postaje lice, ne banka) ide na treba_pomoc iako je AI prepoznao klijenta", async () => {
+    const { biznis } = await napraviFirmu("Obrada Rucno Prosledjen Mejl");
+    await createClient(biznis.ownerId, {
+      name: "Acme Inc.",
+      address: "Negde 1",
+      country: "RS",
+      defaultCurrency: "EUR",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "500,00",
+        valuta: "EUR",
+        posiljaocPriliva: "Acme Inc.",
+        adresaZaOdgovor: null,
+        staSamUradio: [],
+      },
+    });
+
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id, confirmedBankDomains: ["erstebank.rs"] },
+      {
+        ...TELO_PRILIV({
+          from: "Marko Markovic <izmisljena.licna.posta@primer-nalog.rs>",
+          subject: "Fwd: Priliv na račun",
+          replyToZaglavlje: undefined,
+        }),
+        attachments: await prilogPoznatogObavestenja("Test rucno prosledjen mejl"),
+      },
+    );
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+
+    const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+    expect(mejl.status).toBe("treba_pomoc");
+    // Adresa pošiljaoca ostaje onakva kakva je stigla (lice koje je prosledilo) - nikad se ne pogađa niti
+    // se zamenjuje adresom banke.
+    expect(mejl.senderEmail).toBe("izmisljena.licna.posta@primer-nalog.rs");
   });
 
   it("klijent pronađen I faktura koja čeka uplatu se poklapa (iznos+valuta) - invoiceId se povezuje", async () => {
@@ -800,13 +851,15 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
     expect(posle.sentAt).toBeNull();
   });
 
-  // Korak 7a (odluka vlasnika): podrazumevana prodaja deviza se postavlja PRI PRIJEMU, čim mejl uđe u
-  // ceka_odobrenje - ISTOM funkcijom (izracunajFxProdajuAutomatski) kao automatski put. Firma je u svim
-  // ovim testovima u režimu "ask" (podrazumevano od napraviFirmu) - mejl ostaje ceka_odobrenje, baš kao i
-  // pre Koraka 7a, SAMO fxProdatoAmount sad nije uvek null.
-  describe("Korak 7a: podrazumevana prodaja deviza (ručni put mora dati ISTI rezultat kao automatski)", () => {
-    it("fxMode 'prodaj_sve' - fxProdatoAmount je CEO iznos priliva, isto kao izracunajFxProdajuAutomatski", async () => {
-      const { biznis } = await napraviFirmu("Obrada 7a Prodaj Sve");
+  // Korak 9i-2 (ZAMENJUJE Korak 7a): fxProdatoAmount se VIŠE NE postavlja pri prijemu na osnovu
+  // Business.fxMode/fxSellPercent - "Šta radimo sa devizama?" je sad UVEK korisnikov izbor na ekranu
+  // odobravanja (mejl-banke-odobri.ts/OdobriEkran.tsx), nikad unapred izveden ovde. Testovi ispod dokazuju
+  // da fxProdatoAmount ostaje null ODMAH POSLE PRIJEMA bez obzira na fxMode, baš i za firmu koja ima
+  // fxMode "prodaj_sve"/"prodaj_deo" podešen (Settings i dalje čuva ta polja, samo više ništa ne odlučuju
+  // ovde - videti izveštaj).
+  describe("Korak 9i-2: fxProdatoAmount se NE postavlja pri prijemu (odluka je sad na ekranu odobravanja)", () => {
+    it("fxMode 'prodaj_sve' na firmi - fxProdatoAmount ipak ostaje null odmah posle prijema", async () => {
+      const { biznis } = await napraviFirmu("Obrada 9i2 Prodaj Sve");
       await prisma.business.update({ where: { id: biznis.id }, data: { fxMode: "prodaj_sve" } });
       const klijent = await createClient(biznis.ownerId, {
         name: "Prodaj Sve Trade",
@@ -840,7 +893,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
       });
 
       const ishod = await obradiMejlBanke(
-        { id: biznis.id, fxMode: "prodaj_sve", fxSellPercent: null },
+        { id: biznis.id },
         { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test prodaj sve fx procenat") },
       );
       expect(ishod.ishod).toBe("sacuvano");
@@ -848,103 +901,13 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
       expect(ishod.status).toBe("ceka_odobrenje");
 
       const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
-      expect(mejl.fxProdatoAmount).toBe(izracunajFxProdajuAutomatski("prodaj_sve", null, 120_000, "EUR"));
-      expect(mejl.fxProdatoAmount).toBe(120_000);
+      expect(mejl.fxProdatoAmount).toBeNull();
       expect(mejl.fxKurs).toBeNull();
       expect(mejl.fxDobijenoRsd).toBeNull();
     });
 
-    it("fxMode 'prodaj_deo' (33%, zaokruživanje) - isti rezultat kao izracunajFxProdajuAutomatski", async () => {
-      const { biznis } = await napraviFirmu("Obrada 7a Prodaj Deo");
-      await prisma.business.update({ where: { id: biznis.id }, data: { fxMode: "prodaj_deo", fxSellPercent: 33 } });
-      const klijent = await createClient(biznis.ownerId, {
-        name: "Prodaj Deo Trade",
-        address: "Negde 31",
-        country: "RS",
-        defaultCurrency: "EUR",
-        defaultLang: "sr",
-        defaultDueDays: 15,
-      });
-      await createInvoiceWithHistory(biznis.id, {
-        clientId: klijent.id,
-        currency: "EUR",
-        lang: "sr",
-        issueDate: new Date("2026-01-01"),
-        dueDays: 15,
-        items: [{ desc: "Usluga", qty: 1, price: 100_000 }],
-        status: "poslata",
-        sentAt: new Date("2026-01-01"),
-      });
-      mockProcitajMejlBanke.mockResolvedValueOnce({
-        ok: true,
-        rezultat: {
-          banka: "Erste Bank",
-          tip: "priliv",
-          iznosTekst: "1.000,00",
-          valuta: "EUR",
-          posiljaocPriliva: "Prodaj Deo Trade",
-          adresaZaOdgovor: null,
-          staSamUradio: [],
-        },
-      });
-
-      const ishod = await obradiMejlBanke(
-        { id: biznis.id, fxMode: "prodaj_deo", fxSellPercent: 33 },
-        { ...TELO_PRILIV(), attachments: await prilogPoznatogObavestenja("Test prodaj deo fx procenat") },
-      );
-      expect(ishod.ishod).toBe("sacuvano");
-      if (ishod.ishod !== "sacuvano") return;
-
-      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
-      expect(mejl.fxProdatoAmount).toBe(izracunajFxProdajuAutomatski("prodaj_deo", 33, 100_000, "EUR"));
-      expect(mejl.fxProdatoAmount).toBe(33_000); // round(100000*33/100) = 33000, bez zaokruživanja ovde
-    });
-
-    it("fxMode 'proknjizi' - fxProdatoAmount ostaje null (ekran izgleda kao Mb4)", async () => {
-      const { biznis } = await napraviFirmu("Obrada 7a Proknjizi");
-      // "proknjizi" je podrazumevano (napraviFirmu ne menja fxMode) - eksplicitno postavljeno radi jasnoće.
-      await prisma.business.update({ where: { id: biznis.id }, data: { fxMode: "proknjizi" } });
-      const klijent = await createClient(biznis.ownerId, {
-        name: "Proknjizi Trade",
-        address: "Negde 32",
-        country: "RS",
-        defaultCurrency: "EUR",
-        defaultLang: "sr",
-        defaultDueDays: 15,
-      });
-      await createInvoiceWithHistory(biznis.id, {
-        clientId: klijent.id,
-        currency: "EUR",
-        lang: "sr",
-        issueDate: new Date("2026-01-01"),
-        dueDays: 15,
-        items: [{ desc: "Usluga", qty: 1, price: 70_000 }],
-        status: "poslata",
-        sentAt: new Date("2026-01-01"),
-      });
-      mockProcitajMejlBanke.mockResolvedValueOnce({
-        ok: true,
-        rezultat: {
-          banka: "Erste Bank",
-          tip: "priliv",
-          iznosTekst: "700,00",
-          valuta: "EUR",
-          posiljaocPriliva: "Proknjizi Trade",
-          adresaZaOdgovor: null,
-          staSamUradio: [],
-        },
-      });
-
-      const ishod = await obradiMejlBanke({ id: biznis.id, fxMode: "proknjizi", fxSellPercent: null }, TELO_PRILIV());
-      expect(ishod.ishod).toBe("sacuvano");
-      if (ishod.ishod !== "sacuvano") return;
-
-      const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
-      expect(mejl.fxProdatoAmount).toBeNull();
-    });
-
-    it("RSD priliv - fxProdatoAmount OSTAJE null čak i kad je fxMode 'prodaj_sve' (dinarski priliv nikad nema prodaju)", async () => {
-      const { biznis } = await napraviFirmu("Obrada 7a Rsd Prodaj Sve");
+    it("RSD priliv - fxProdatoAmount ostaje null (dinarski priliv nikad nema prodaju)", async () => {
+      const { biznis } = await napraviFirmu("Obrada 9i2 Rsd");
       await prisma.business.update({ where: { id: biznis.id }, data: { fxMode: "prodaj_sve" } });
       const klijent = await createClient(biznis.ownerId, {
         name: "Rsd Trade",
@@ -977,7 +940,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
         },
       });
 
-      const ishod = await obradiMejlBanke({ id: biznis.id, fxMode: "prodaj_sve", fxSellPercent: null }, TELO_PRILIV());
+      const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
       expect(ishod.ishod).toBe("sacuvano");
       if (ishod.ishod !== "sacuvano") return;
 
@@ -986,7 +949,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
     });
 
     it("mejl koji NE uđe u ceka_odobrenje (dvosmislen klijent, treba_pomoc) - fxProdatoAmount NIJE postavljen", async () => {
-      const { biznis } = await napraviFirmu("Obrada 7a Treba Pomoc");
+      const { biznis } = await napraviFirmu("Obrada 9i2 Treba Pomoc");
       await prisma.business.update({ where: { id: biznis.id }, data: { fxMode: "prodaj_sve" } });
       // DVA klijenta sa istim normalizovanim nazivom - obradiMejlBanke ne bira (treba_pomoc), isto kao
       // test "DVOSMISLEN pošiljalac" iznad.
@@ -1019,7 +982,7 @@ describe("obradiMejlBanke - puna integracija prijem -> poslato_automatski (Korak
         },
       });
 
-      const ishod = await obradiMejlBanke({ id: biznis.id, fxMode: "prodaj_sve", fxSellPercent: null }, TELO_PRILIV());
+      const ishod = await obradiMejlBanke({ id: biznis.id }, TELO_PRILIV());
       expect(ishod.ishod).toBe("sacuvano");
       if (ishod.ishod !== "sacuvano") return;
       expect(ishod.status).toBe("treba_pomoc");

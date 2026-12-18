@@ -41,11 +41,11 @@ async function posaljiPriliv(page: Page, subject: string, iznosTekst: string, va
 
 // Korak 8g (zadatak tačka 4): dinarski priliv NIKAD ne kvalifikuje se za automatsko slanje (partija
 // knjiženja zahteva ručni unos) - ranije je ovaj scenario koristio dinarski priliv da pokaže "Poslato
-// automatski" kompoziciju, sad je prebačen na devizni/proknjizi (BEZ fx prodaje - "Faktura+Obaveštenje+
-// Zahtev za prodaju deviza" kartica sa punom listom priloga se prikazuje SAMO kad nema fx prodaje,
-// PoslatoBanciKartica/DetaljMejlaDesktop.tsx: "!kompozicija.imaFxProdaju"; dinarski-nikad-automatski je
-// već pokriven u e2e/mejlovi-banke-auto-slanje.spec.ts test "a").
-test("opšti uzrok, devizni (proknjizi) - 'Otvori fakturu' (stvaran link), kartica 'Slanje', 'Poslato banci' sa tri priloga, Šta sam uradio", async ({
+// automatski" kompoziciju, sad je prebačen na devizni/proknjizi (dinarski-nikad-automatski je već
+// pokriven u e2e/mejlovi-banke-auto-slanje.spec.ts test "a"). Korak 9i-2: automatsko slanje NIKAD ne šalje
+// Zahtev za prodaju deviza (ni kad je fxMode "proknjizi", ni inače) - prilog je uvek SAMO Faktura+
+// Obaveštenje, zato su dole samo DVA priloga (ranije tri).
+test("opšti uzrok, devizni (proknjizi) - 'Otvori fakturu' (stvaran link), kartica 'Slanje', 'Poslato banci' sa DVA priloga (bez Zahteva), Šta sam uradio", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -73,38 +73,46 @@ test("opšti uzrok, devizni (proknjizi) - 'Otvori fakturu' (stvaran link), karti
 
   await expect(desktop.getByText(`Faktura ${broj.replace(/\//g, "-")}.pdf`)).toBeVisible();
   await expect(desktop.getByText("Obaveštenje o prilivu.pdf")).toBeVisible();
-  await expect(desktop.getByText("Zahtev za prodaju deviza.pdf")).toBeVisible();
+  await expect(desktop.getByText("Zahtev za prodaju deviza.pdf")).toHaveCount(0);
 
   await expect(
-    desktop.getByText("Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno."),
+    desktop.getByText("Priliv ostaje na deviznom računu, prodaju ne radim automatski - to je uvek tvoj izbor pri odobravanju."),
   ).toBeVisible();
   await expect(desktop.getByText(`Faktura ${broj} je označena kao plaćena.`)).toBeVisible();
 
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("izuzetak klijenta, devizni sa prodajom, kurs NEPOZNAT - 'Promeni podešavanje', BEZ kartice 'Slanje', 'Čeka banku'/'Čekam kurs od banke'", async ({
+// Korak 9i-2: automatsko slanje NIKAD ne prodaje devize (fxProdatoAmount ostaje null - vidi
+// e2e/mejlovi-banke-auto-slanje.spec.ts, testovi b/c) - zato se "poslato_automatski SA prodajom, kurs još
+// nepoznat" kompozicija ovde više ne može proizvesti kroz STVARAN prijem. Testira se preko fixture-a
+// (create-bank-email, isti princip kao test "stanje sa POZNATIM kursom" ispod) - fokus testa je kompozicija
+// DETALJ EKRANA za to stanje, ne sâm tok prijema (koji je pokriven gore).
+test("devizni, poslato_automatski SA prodajom (proxy fixture), kurs NEPOZNAT - BEZ kartice 'Slanje', 'Čeka banku'/'Čekam kurs od banke'", async ({
   page,
 }) => {
   ociscenaBaza();
-  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "prodaj_sve" });
-  const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Acme" }) as { id: string };
-  e2eDb("set-client-autosend", { clientId, autoSendMode: "auto" });
-  const { id: fakturaId } = e2eDb("create-invoice-poslata", {
-    klijent: "Acme",
-    valuta: "EUR",
-    issueDateIso: new Date().toISOString(),
-    dueDays: 7,
-    cenaPara: 240_000,
+  const sentAt = new Date();
+  const mejl = e2eDb("create-bank-email", {
+    subject: "6d b) devizni prodaja nepoznat kurs",
+    body: "Nebitno.",
+    receivedAt: sentAt.toISOString(),
+    amount: 240_000,
+    currency: "EUR",
+    clientName: "Acme",
+    status: "poslato_automatski",
+    sentAt: sentAt.toISOString(),
+    staSamUradio: ["Pročitao sam mejl.", "Poslao sam banci nalog da proda ceo priliv. Dinare upisujem kad banka javi kurs."],
+    istorija: [
+      { label: "Mejl banke je stigao", at: sentAt.toISOString() },
+      { label: "Pripremio sam dokumenta", at: sentAt.toISOString() },
+      { label: "Poslato automatski", at: sentAt.toISOString(), uzrok: "izuzetak" },
+    ],
+    fxProdatoAmount: 240_000,
   }) as { id: string };
 
-  const { mejlBanke } = await posaljiPriliv(page, "6d b) izuzetak devizni prodaja nepoznat kurs", "2.400,00", "EUR", "Acme Inc. (E2E)");
-  expect(mejlBanke.status).toBe("poslato_automatski");
-
-  await page.goto(`/mejlovi-banke/${mejlBanke.bankEmailId}`);
+  await page.goto(`/mejlovi-banke/${mejl.id}`);
   const desktop = page.getByTestId("mejl-detalj-desktop");
-  await expect(desktop.getByRole("link", { name: "Promeni podešavanje" })).toBeVisible();
-  await expect(desktop.getByRole("link", { name: /Otvori fakturu/ })).toHaveCount(0);
   await expect(desktop.getByText("Slanje", { exact: true })).toHaveCount(0);
 
   await expect(desktop.getByText("Čeka banku")).toHaveCount(2); // Kurs + Dobijeno u dinarima
@@ -118,9 +126,6 @@ test("izuzetak klijenta, devizni sa prodajom, kurs NEPOZNAT - 'Promeni podešava
   // NE tvrdi da je prodaja izvršena, NE prikazuje kurs (zadatak) - "117" je nasumičan string koji se NE
   // sme pojaviti ovde (nijedan kurs nije upisan).
   await expect(desktop.getByText(/Prodao sam/)).toHaveCount(0);
-
-  e2eDb("delete-invoice", { id: fakturaId });
-  e2eDb("set-client-autosend", { clientId, autoSendMode: "nasledi" });
 });
 
 test("devizni, fxMode 'proknjizi' (bez prodaje) - kartica 'Poslato banci', BEZ 'Prodaja deviza'/'Istorija', faktura plaćena", async ({
@@ -145,7 +150,7 @@ test("devizni, fxMode 'proknjizi' (bez prodaje) - kartica 'Poslato banci', BEZ '
   await expect(desktop.getByText("Prodaja deviza", { exact: true })).toHaveCount(0);
   await expect(desktop.getByText("Istorija", { exact: true })).toHaveCount(0);
   await expect(
-    desktop.getByText("Priliv ostaje na deviznom računu, prodaju ne radim jer je tako podešeno."),
+    desktop.getByText("Priliv ostaje na deviznom računu, prodaju ne radim automatski - to je uvek tvoj izbor pri odobravanju."),
   ).toBeVisible();
   await expect(desktop.getByText(`Faktura ${broj} je označena kao plaćena.`)).toBeVisible();
 
@@ -262,9 +267,9 @@ test("promena podešavanja klijenta POSLE slanja NE menja prikaz uzroka starog s
   e2eDb("set-client-autosend", { clientId, autoSendMode: "nasledi" });
 });
 
-test("telefon i tamna tema - detalj se prikazuje ispravno (izuzetak, devizni, kurs nepoznat)", async ({ page }) => {
+test("telefon i tamna tema - detalj se prikazuje ispravno (izuzetak, devizni, bez prodaje - Korak 9i-2)", async ({ page }) => {
   ociscenaBaza();
-  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "prodaj_sve" });
+  e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "proknjizi" });
   const { id: clientId } = e2eDb("find-client-by-name", { clientName: "Acme" }) as { id: string };
   e2eDb("set-client-autosend", { clientId, autoSendMode: "auto" });
   const { id: fakturaId } = e2eDb("create-invoice-poslata", {
@@ -275,6 +280,7 @@ test("telefon i tamna tema - detalj se prikazuje ispravno (izuzetak, devizni, ku
     cenaPara: 100_000,
   }) as { id: string };
   const { mejlBanke } = await posaljiPriliv(page, "6d g) telefon tamna tema", "1.000,00", "EUR", "Acme Inc. (E2E)");
+  expect(mejlBanke.status).toBe("poslato_automatski");
 
   await page.setViewportSize({ width: 365, height: 900 });
   await page.emulateMedia({ colorScheme: "dark" });
@@ -282,8 +288,10 @@ test("telefon i tamna tema - detalj se prikazuje ispravno (izuzetak, devizni, ku
   const telefon = page.getByTestId("mejl-detalj-telefon");
   await expect(telefon.getByRole("link", { name: "Promeni podešavanje" })).toBeVisible();
   await expect(telefon.getByText("Poslato automatski")).toBeVisible();
-  await expect(telefon.getByText("Čeka banku")).toHaveCount(2);
-  await expect(telefon.getByText("Čekam kurs od banke")).toBeVisible();
+  // Korak 9i-2: automatsko slanje nikad ne prodaje, zato nema "Čeka banku"/"Čekam kurs od banke" (to
+  // stanje pokriva prethodni test preko fixture-a) - ovde samo proveravamo da se telefon/tamna tema
+  // prikazuju bez greške za ovu (realnu, bez prodaje) kompoziciju.
+  await expect(telefon.getByText("Priliv ostaje na deviznom računu, prodaju ne radim automatski - to je uvek tvoj izbor pri odobravanju.")).toBeVisible();
 
   e2eDb("delete-invoice", { id: fakturaId });
   e2eDb("set-client-autosend", { clientId, autoSendMode: "nasledi" });

@@ -11,6 +11,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { getBusinessByInboundAddress } from "./business";
 import { prepoznajTipFajla } from "./file-type";
+import { jeGmailProsledjivanjeMejl, izvuciGmailPotvrdniKod } from "./gmail-prosledjivanje";
+import { upisiGmailPotvrdniKodAkoJeste } from "./gmail-prosledjivanje-db";
 import { izvuciMejlAdresu, rasclaniInboundAdresu } from "./inbound-mail";
 import { obradiMejlBanke, type IshodMejlaBanke } from "./mejl-banke-obrada-db";
 import { otpremiIProcitajResenjeZaFirmu } from "./resenje-citanje-db";
@@ -66,9 +68,15 @@ export type IshodPriloga =
 // Ispravka (korisnikov zahtev): ishod "previse_mejlova" iz obradiMejlBanke (limit NAJVISE_MEJLOVA_BANKE_NA_SAT
 // na sat) NIKAD ne stiže kao "mejlBanke" (ne bi imao smisla - mejl nije ni sačuvan) - obradiPrijemMejla ga
 // prevodi u TOP-LEVEL neuspeh, isti oblik kao "nepoznata_adresa".
+// Korak 9j: TREĆI ok:true oblik, razlikovan prisustvom polja "gmailPotvrda" - Gmail-ov potvrdni mejl za
+// prosleđivanje (prepoznat OBIČNIM pravilima, gmail-prosledjivanje.ts) NIKAD ne postaje "mejlBanke" (ne
+// ide u listu mejlova banke ni u "Treba pomoć", zadatak tačka 3) - ni "previse_mejlova" limit ga se ne
+// tiče (nije mejl banke). Telo odgovora nikad ne sadrži sam kod (zadatak: ne ispisuj lične/osetljive
+// podatke u odgovoru/logu - isti princip kao IshodPriloga iznad).
 export type RezultatPrijemaMejla =
   | { ok: true; rezultati: IshodPriloga[] }
   | { ok: true; mejlBanke: IshodMejlaBanke }
+  | { ok: true; gmailPotvrda: true }
   | { ok: false; razlog: "nepoznata_adresa" | "previse_mejlova" };
 
 function normalizujMejl(adresa: string): string {
@@ -149,6 +157,16 @@ export async function obradiPrijemMejla(telo: TeloPrijemaMejla): Promise<Rezulta
 
   const biznis = await getBusinessByInboundAddress(adresa.slug, adresa.code);
   if (!biznis) return { ok: false, razlog: "nepoznata_adresa" };
+
+  // Korak 9j (zadatak tačka 3) - PRE svega ostalog (pošiljalac/PDF/mejl banke): Gmail-ov potvrdni mejl za
+  // prosleđivanje se prepoznaje OBIČNIM pravilima (ne AI), nikad ne stiže do obradiMejlBanke ispod - ni
+  // kad kod nije pronađen u telu (tad se samo tiho odbacuje, ništa se ne upisuje).
+  if (jeGmailProsledjivanjeMejl(telo)) {
+    const kod = izvuciGmailPotvrdniKod(telo.text);
+    await upisiGmailPotvrdniKodAkoJeste(biznis.id, kod, new Date());
+    zabeleziIshod(biznis.id, "(gmail prosleđivanje)", kod ? "kod upisan" : "bez koda, odbačeno");
+    return { ok: true, gmailPotvrda: true };
+  }
 
   const posiljalac = normalizujMejl(izvuciMejlAdresu(telo.from));
   const vlasnik = normalizujMejl(biznis.owner.email);

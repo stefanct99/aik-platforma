@@ -8,8 +8,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { ucitajDetaljMejla } from "@/lib/bank-emails-db";
-import { azurirajIznosProdaje, oznaciMejlPoslatim, oznaciMejlTrebaPomoc } from "@/lib/bank-emails-odobri-db";
+import { oznaciMejlPoslatim, oznaciMejlTrebaPomoc } from "@/lib/bank-emails-odobri-db";
 import { getBusinessForUser } from "@/lib/business";
+import { getAccountsForUser } from "@/lib/bank-accounts";
 import { popuniKurseveKojiNedostaju } from "@/lib/kursevi";
 import { potvrdiKurs } from "@/lib/bank-emails-potvrda-kursa-db";
 import { validirajPotvrduKursa, type GreskePotvrdeKursa } from "@/lib/mejl-banke-potvrda-kursa";
@@ -19,9 +20,11 @@ import type { GreskePodesavanjaSlanja } from "@/lib/mejl-banke-podesavanja";
 import {
   dopuniStaSamUradio,
   izgradiIstoriju,
+  izracunajFxProdatoAmountIzIzbora,
   nazivFajlaPriloga,
   validirajIznosProdaje,
   validirajOdobrenje,
+  type FxIzbor,
   type GreskeForme,
 } from "@/lib/mejl-banke-odobri";
 import {
@@ -37,31 +40,15 @@ import { izracunajProdajuDeviza } from "@/lib/mejl-banke-dokumenti";
 import { posaljiMejlBanci } from "@/lib/mail";
 import { createClient } from "@/lib/clients";
 import { prepoznajTipFajla } from "@/lib/file-type";
-import { pripremiPravePrilogeZaSlanje, RAZLOG_NEMA_OBRASCA } from "@/lib/obrasci-banke-slanje";
+import { pripremiPravePrilogeZaSlanje, RAZLOG_NEMA_OBRASCA, RAZLOG_NEMA_POTPISA } from "@/lib/obrasci-banke-slanje";
+import { nadjiPotpisFirme } from "@/lib/potpis-db";
+import { popuniPraviZahtev } from "@/lib/obrasci/popuni-za-bankemail";
+import { upisiSamostalnuProdaju } from "@/lib/prodaja-deviza-db";
+import { validirajProdajuDeviza, podrazumevaniNaslovZahteva, type GreskeProdajeDeviza } from "@/lib/prodaja-deviza";
 
 async function userIdIliNull(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: await headers() });
   return session?.user.id ?? null;
-}
-
-export type PromeniIznosRezultat = { ok: true } | { ok: false; greska: string };
-
-// "Promeni iznos" (Mb12) - validacija pa upis; klijent dalje sam preračunava procenat/"Ostaje" preko
-// izracunajProdajuDeviza (čista funkcija, bezbedna i na klijentu) sa NOVIM iznosom iz ovog rezultata.
-export async function promeniIznosProdajeAction(id: string, iznosProdaje: number): Promise<PromeniIznosRezultat> {
-  const userId = await userIdIliNull();
-  if (!userId) return { ok: false, greska: "Nisi prijavljen." };
-
-  const mejl = await ucitajDetaljMejla(userId, id);
-  if (!mejl) return { ok: false, greska: "Mejl ne postoji." };
-  if (mejl.amount == null) return { ok: false, greska: "Iznos priliva nije poznat." };
-
-  const greska = validirajIznosProdaje(iznosProdaje, mejl.amount);
-  if (greska) return { ok: false, greska };
-
-  const rezultat = await azurirajIznosProdaje(userId, id, iznosProdaje);
-  if (!rezultat.ok) return { ok: false, greska: "Mejl više ne čeka odobrenje." };
-  return { ok: true };
 }
 
 export type PotvrdiKursRezultat =
@@ -127,11 +114,32 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
   const errors = validirajOdobrenje(adresa, naslov, poruka, jeDinarski, partijaKnjizenja);
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
+  // Korak 9i-2 (zadatak tačka 1) - izbor je UVEK korisnikov, server ga ponovo validira (nikad ne veruje
+  // klijentu): dinarski priliv nema ovaj izbor uopšte, uvek "proknjizi". Neispravna/nepoznata vrednost sa
+  // klijenta se tretira kao "proknjizi" (najbezbednije - nikad slučajno ne pošalje Zahtev).
+  const fxIzborSirovo = String(formData.get("fxIzbor") ?? "proknjizi");
+  const fxIzbor: FxIzbor =
+    !jeDinarski && (fxIzborSirovo === "prodaj_sve" || fxIzborSirovo === "prodaj_deo") ? fxIzborSirovo : "proknjizi";
+
+  let fxIznosDeo: number | null = null;
+  if (fxIzbor === "prodaj_deo") {
+    const fxIznosProdajeSirovo = Number(formData.get("fxIznosProdaje") ?? "");
+    const greskaFxIznosa = validirajIznosProdaje(fxIznosProdajeSirovo, mejl.amount);
+    if (greskaFxIznosa) return { ok: false, opstaGreska: greskaFxIznosa };
+    fxIznosDeo = fxIznosProdajeSirovo;
+  }
+  const fxProdatoAmount = izracunajFxProdatoAmountIzIzbora(fxIzbor, mejl.amount, fxIznosDeo);
+
   // Korak 8h (zadatak tačka 2/4): server UVEK iznova pravi PDF-ove iz SAČUVANE vrednosti (partija
   // knjiženja upravo validirana iznad, ostalo iz baze) - nikad ne prihvata gotov PDF ni vrednosti sa
   // klijenta/pregleda. Ako pravi obrazac ne može da se pripremi, ništa se ne šalje (status ostaje
   // ceka_odobrenje, korisnik vidi grešku).
-  const pravePriloge = await pripremiPravePrilogeZaSlanje(userId, mejl, jeDinarski ? partijaKnjizenja.trim() : null);
+  const pravePriloge = await pripremiPravePrilogeZaSlanje(
+    userId,
+    mejl,
+    jeDinarski ? partijaKnjizenja.trim() : null,
+    fxProdatoAmount,
+  );
   if (!pravePriloge.ok) {
     // Korak 8h NASTAVAK 3 (zadatak tačka 2, Odluka): nema sačuvanog/prepoznatog pravog obrasca - mejl ide
     // u "Treba pomoć" (postojeći ekran) UMESTO generičke greške koja bi ostavila korisnika zaglavljenog.
@@ -164,7 +172,19 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
 
   const sada = new Date();
   const proracun =
-    mejl.amount != null && mejl.fxProdatoAmount != null ? izracunajProdajuDeviza(mejl.amount, mejl.fxProdatoAmount) : null;
+    mejl.amount != null && fxProdatoAmount != null ? izracunajProdajuDeviza(mejl.amount, fxProdatoAmount) : null;
+
+  // Korak 9i-2 (zadatak tačka 2, "Prodaja iz toka priliva takođe upisuje red u FxProdaja") - devizni račun
+  // se bira ISTIM receptom kao u obrasci-banke-slanje.ts (valuta priliva, pa podrazumevani devizni).
+  let devizniRacunId: string | null = null;
+  if (fxProdatoAmount != null) {
+    const racuni = await getAccountsForUser(userId);
+    const devizniRacun =
+      racuni.find((r) => r.type === "devizni" && r.currency === mejl.currency) ??
+      racuni.find((r) => r.type === "devizni" && r.isDefault) ??
+      null;
+    devizniRacunId = devizniRacun?.id ?? null;
+  }
 
   const rezultat = await oznaciMejlPoslatim(userId, id, {
     adresa: adresa.trim(),
@@ -174,9 +194,14 @@ export async function odobriISaljiAction(id: string, formData: FormData): Promis
       postojece: mejl.staSamUradio,
       jeDinarski,
       amount: mejl.amount,
-      fxProdatoAmount: mejl.fxProdatoAmount,
+      fxProdatoAmount,
       fxProcenat: proracun?.procenat ?? null,
     }),
+    fxProdatoAmount,
+    fxProdaja:
+      fxProdatoAmount != null && mejl.currency
+        ? { bankAccountId: devizniRacunId, iznos: fxProdatoAmount, valuta: mejl.currency, adresa: adresa.trim() }
+        : undefined,
     sada,
   });
 
@@ -350,4 +375,88 @@ export async function odluciAutoSendAction(_prethodnoStanje: OdlukaStanje, formD
 
   revalidatePath("/mejlovi-banke");
   return { greske: {}, zatvoreno: true };
+}
+
+// Korak 9i-2 ("Prodaj devize", Mb27-30, zadatak tačka 2) - SAMOSTALNA prodaja, nije vezana za konkretan
+// priliv. "iznosPara" dolazi sa klijenta VEĆ u najmanjoj jedinici valute (para/centi, isti oblik kao
+// BankEmail.amount/FxProdaja.iznos) - klijent parsira korisnikov unos ("500,00") pre slanja, isti princip
+// kao fxIznosUnos na ekranu odobravanja (OdobriEkran.tsx).
+export type ProdajaDevizaRezultat =
+  | { ok: true; iznos: number; valuta: string; adresa: string }
+  | { ok: false; errors: GreskeProdajeDeviza }
+  | { ok: false; opstaGreska: string };
+
+export async function posaljiSamostalnuProdajuDevizaAction(formData: FormData): Promise<ProdajaDevizaRezultat> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return { ok: false, opstaGreska: "Nisi prijavljen." };
+  const userId = session.user.id;
+
+  const racunId = String(formData.get("racunId") ?? "");
+  const iznosPara = Number(formData.get("iznosPara") ?? "");
+  const adresa = String(formData.get("adresa") ?? "");
+  const naslov = String(formData.get("naslov") ?? "");
+  const poruka = String(formData.get("poruka") ?? "");
+  const kopijaMeni = formData.get("kopijaMeni") === "1";
+
+  const errors = validirajProdajuDeviza({ racunId, iznos: iznosPara, adresa });
+  if (Object.keys(errors).length > 0) return { ok: false, errors };
+
+  const racuni = await getAccountsForUser(userId);
+  const racun = racuni.find((r) => r.id === racunId && r.type === "devizni");
+  if (!racun) return { ok: false, opstaGreska: "Devizni račun ne postoji." };
+  const rsdRacun = racuni.find((r) => r.type === "RSD" && r.isDefault) ?? racuni.find((r) => r.type === "RSD") ?? null;
+  if (!rsdRacun) return { ok: false, opstaGreska: "Firma nema podrazumevani dinarski račun." };
+
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return { ok: false, opstaGreska: "Firma ne postoji." };
+  // Isti uslov kao obrasci-banke-slanje.ts (Zahtev za devizni priliv) - bez telefona nema šta da se upiše
+  // na obrazac, slanje se blokira umesto da ode polupopunjeno.
+  if (!biznis.phone?.trim()) {
+    return {
+      ok: false,
+      opstaGreska: "Firmi nedostaje telefon - unesi ga u Podešavanja → Profil i firma pre slanja.",
+    };
+  }
+
+  const potpisPng = await nadjiPotpisFirme(userId);
+  if (!potpisPng) return { ok: false, opstaGreska: RAZLOG_NEMA_POTPISA };
+
+  const rezultatZahteva = await popuniPraviZahtev({
+    naziv: biznis.name,
+    telefon: biznis.phone,
+    maticniBroj: biznis.mb,
+    iznosPara,
+    valuta: racun.currency,
+    deviznRacun: racun.iban,
+    tekuciRacun: rsdRacun.number,
+    datum: new Date(),
+    potpisPng,
+  });
+  if (!rezultatZahteva.ok) return { ok: false, opstaGreska: rezultatZahteva.razlog };
+
+  try {
+    await posaljiMejlBanci({
+      to: adresa.trim(),
+      cc: kopijaMeni ? session.user.email : null,
+      naslov: naslov.trim() || podrazumevaniNaslovZahteva(),
+      poruka,
+      prilozi: [{ naziv: nazivFajlaPriloga("prodaja", null), bajtovi: rezultatZahteva.pdf }],
+    });
+  } catch {
+    return { ok: false, opstaGreska: "Slanje nije uspelo, pokušaj ponovo." };
+  }
+
+  const sada = new Date();
+  const upis = await upisiSamostalnuProdaju(userId, {
+    bankAccountId: racun.id,
+    iznos: iznosPara,
+    valuta: racun.currency,
+    adresa: adresa.trim(),
+    sada,
+  });
+  if (!upis.ok) return { ok: false, opstaGreska: "Zahtev je poslat banci, ali upis u istoriju nije uspeo." };
+
+  revalidatePath("/mejlovi-banke");
+  revalidatePath("/mejlovi-banke/prodaj-devize");
+  return { ok: true, iznos: iznosPara, valuta: racun.currency, adresa: adresa.trim() };
 }

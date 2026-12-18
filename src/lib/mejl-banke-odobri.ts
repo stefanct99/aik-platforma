@@ -37,30 +37,49 @@ export function validirajOdobrenje(
   return greske;
 }
 
-// Validacija "Promeni iznos" (Mb12, zadatak tačka 1): 0 < iznos <= priliv - ni nula/negativan (ništa se
-// ne prodaje, to je "Nije uneto"/fxProdatoAmount null, drugo stanje) ni više od onoga što je stiglo.
-export function validirajIznosProdaje(iznosProdaje: number, prilivAmount: number): string | null {
+// Validacija "Iznos koji prodajem" (Mb26, izbor "Prodaj deo"; takođe samostalna prodaja, Mb27): 0 < iznos
+// (<= najviše, kad je poznato - priliv ima gornju granicu, samostalna prodaja je NEMA jer app ne vidi
+// stanje računa, zadatak tačka 2 - zato je najvise opciono).
+export function validirajIznosProdaje(iznosProdaje: number, najvise: number | null): string | null {
   if (!Number.isFinite(iznosProdaje) || iznosProdaje <= 0) return "Iznos mora biti veći od nule.";
-  if (iznosProdaje > prilivAmount) return "Ne možeš prodati više od iznosa priliva.";
+  if (najvise != null && iznosProdaje > najvise) return "Ne možeš prodati više od iznosa priliva.";
+  return null;
+}
+
+// Korak 9i-2: izbor je UVEK korisnikov, nikad se ne uslovljava (zadatak tačka 1) - "proknjizi" je
+// podrazumevano. Business.fxMode/fxSellPercent VIŠE NE ODLUČUJU ovo (videti izveštaj gde se još koriste).
+export type FxIzbor = "proknjizi" | "prodaj_sve" | "prodaj_deo";
+
+// fxProdatoAmount IZ izbora (zamenjuje izracunajFxProdajuAutomatski za ručni tok, Korak 9i-2) - "proknjizi"
+// je null (ništa se ne prodaje), "prodaj_sve" je ceo priliv, "prodaj_deo" je iznos koji je korisnik upisao
+// (validiran PRE poziva ove funkcije preko validirajIznosProdaje, ovde se ne ponavlja provera).
+export function izracunajFxProdatoAmountIzIzbora(
+  fxIzbor: FxIzbor,
+  iznosPriliva: number | null,
+  iznosDeo: number | null,
+): number | null {
+  if (fxIzbor === "prodaj_sve") return iznosPriliva;
+  if (fxIzbor === "prodaj_deo") return iznosDeo;
   return null;
 }
 
 export type NazivPriloga = "faktura" | "raspored" | "prodaja";
 
-// Prilozi (Korak 8g, zadatak tačka 1: "umesto 'Raspored priliva' prikaži... Obaveštenje... i uz njega
-// Zahtev za prodaju deviza" - ponovo UVEK zajedno za devizni priliv, bez obzira na fxProdatoAmount, što je
-// izmena u odnosu na raniju odluku iz ovog istog fajla - videti izveštaj). Faktura SAMO ako je mejl
-// povezan sa fakturom. Obaveštenje (interni naziv "raspored" ostaje) UVEK. Zahtev za prodaju deviza
-// (interni naziv "prodaja") SAMO za devizni priliv (dinarski priliv nema prodaju deviza - nema šta da se
-// menja u dinare).
+// Prilozi (Korak 9i-2, zadatak tačka 1: zamenjuje raniju odluku "UVEK zajedno za devizni priliv" - Zahtev
+// sad prati IZBOR korisnika pri odobravanju /automatsko slanje NIKAD ne šalje Zahtev, videti
+// mejl-banke-auto-slanje-db.ts/CITAJ_ME.md za istoriju obe ranije odluke). Faktura SAMO ako je mejl povezan
+// sa fakturom. Obaveštenje (interni naziv "raspored" ostaje) UVEK. Zahtev za prodaju deviza (interni naziv
+// "prodaja") SAMO kad je i devizni priliv I posaljiZahtev (izbor "Prodaj ceo iznos"/"Prodaj deo", nikad
+// "Samo proknjiži", nikad dinarski priliv).
 export function izracunajPrilozi(ulaz: {
   invoiceNumber: string | null;
   jeDinarski: boolean;
+  posaljiZahtev: boolean;
 }): NazivPriloga[] {
   const prilozi: NazivPriloga[] = [];
   if (ulaz.invoiceNumber) prilozi.push("faktura");
   prilozi.push("raspored");
-  if (!ulaz.jeDinarski) prilozi.push("prodaja");
+  if (!ulaz.jeDinarski && ulaz.posaljiZahtev) prilozi.push("prodaja");
   return prilozi;
 }
 
@@ -82,19 +101,36 @@ export function podrazumevaniNaslov(mejlNaslov: string): string {
   return `Re: ${mejlNaslov}`;
 }
 
+function nabrojiSpisak(stavke: string[]): string {
+  if (stavke.length === 0) return "";
+  if (stavke.length === 1) return stavke[0];
+  return `${stavke.slice(0, -1).join(", ")} i ${stavke[stavke.length - 1]}`;
+}
+
+// Korak 9i-2 (zadatak tačka 1: "poruka u mejlu se menja u skladu sa [izborom], kao u okvirima"): spisak
+// stavki zavisi od posaljiZahtev - ISPRAVKA usput (Mb24 okvir): tekst je ranije UVEK pisao "raspored
+// priliva i nalog za prodaju deviza" bez obzira na valutu/izbor (stari naziv "Raspored priliva" je
+// preimenovan u "Obaveštenje" još u Koraku 8g, ovde nije bio ažuriran - i dinarski priliv je pogrešno
+// pominjao "nalog za prodaju deviza", kog nikad nema za RSD). Lista sad UVEK sadrži "obaveštenje o prilivu"
+// (umesto starog "raspored priliva"), fakturu SAMO kad postoji, zahtev SAMO kad posaljiZahtev.
 export function podrazumevanaPoruka(ulaz: {
   amount: number | null;
   currency: string | null;
   posiljalac: string;
   invoiceNumber: string | null;
   ownerName: string;
+  posaljiZahtev: boolean;
 }): string {
   const iznosTekst = ulaz.amount != null && ulaz.currency ? formatNovacPunoKod(ulaz.amount, ulaz.currency) : null;
   const pocetak = iznosTekst
     ? `u prilogu dostavljam traženu dokumentaciju za priliv od ${iznosTekst} (${ulaz.posiljalac})`
     : "u prilogu dostavljam traženu dokumentaciju";
-  const faktura = ulaz.invoiceNumber ? `: fakturu ${ulaz.invoiceNumber}, raspored priliva i nalog za prodaju deviza.` : ".";
-  return `Poštovani,\n\n${pocetak}${faktura}\n\nSrdačan pozdrav,\n${ulaz.ownerName}`;
+  const stavke = [
+    ...(ulaz.invoiceNumber ? [`fakturu ${ulaz.invoiceNumber}`] : []),
+    "obaveštenje o prilivu",
+    ...(ulaz.posaljiZahtev ? ["zahtev za prodaju deviza"] : []),
+  ];
+  return `Poštovani,\n\n${pocetak}: ${nabrojiSpisak(stavke)}.\n\nSrdačan pozdrav,\n${ulaz.ownerName}`;
 }
 
 // Potvrda (Mb5/PhMb5, "Dokumenta su poslata banci") - "Priliv od {iznos} je prijavljen." SAMO kad je

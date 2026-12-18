@@ -18,8 +18,11 @@ export function usePregledObrascaBanke(
   vrsta: "raspored" | "prodaja",
   partijaKnjizenja: string | undefined,
   omoguceno = true,
+  // Korak 9i-2 ("Prodaj deo", Mb26): iznos koji korisnik upisuje u parama - ISTI debounce/osvežavanje
+  // obrazac kao partijaKnjizenja iznad, samo za vrsta="prodaja".
+  iznosProdaje?: number,
 ): PregledObrascaBanke {
-  const kljuc = omoguceno ? `${id}:${vrsta}:${partijaKnjizenja ?? ""}` : null;
+  const kljuc = omoguceno ? `${id}:${vrsta}:${partijaKnjizenja ?? ""}:${iznosProdaje ?? ""}` : null;
 
   const [src, setSrc] = useState<string | null>(null);
   const [greska, setGreska] = useState<string | null>(null);
@@ -37,6 +40,7 @@ export function usePregledObrascaBanke(
       try {
         const url = new URL(`/mejlovi-banke/${id}/obrazac/${vrsta}/pregled`, window.location.origin);
         if (partijaKnjizenja !== undefined) url.searchParams.set("partijaKnjizenja", partijaKnjizenja);
+        if (iznosProdaje !== undefined) url.searchParams.set("iznosProdaje", String(iznosProdaje));
         const odgovor = await fetch(url.toString(), { cache: "no-store" });
         if (mojBroj !== brojacRef.current) return; // stigao je odgovor za ZASTARELI zahtev - noviji je već krenuo
 
@@ -73,7 +77,7 @@ export function usePregledObrascaBanke(
     }, DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [id, vrsta, partijaKnjizenja, kljuc]);
+  }, [id, vrsta, partijaKnjizenja, iznosProdaje, kljuc]);
 
   useEffect(
     () => () => {

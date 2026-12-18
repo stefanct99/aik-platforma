@@ -151,6 +151,97 @@
   gap: 8px;
 }
 
+/* Korak 9i-2 ("Šta radimo sa devizama?", Mb24-26) - zamenjuje .prodajaKartica/.promeniIznosLink/
+   .iznosEditOmot iznad (koji ostaju nekorišćeni u OdobriDesktop.tsx - uklonjeni bi izazvali nepotreban
+   diff u nepovezanim redovima ovog fajla, ostavljeni su kao mrtav CSS, videti izveštaj). */
+.fxKartica {
+  box-sizing: border-box;
+  padding: 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fxNaslov {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+.fxOpcije {
+  display: flex;
+  gap: 12px;
+}
+
+.fxOpcija {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  color: var(--color-text);
+}
+
+.fxOpcijaIzabrana {
+  padding: 11px 13px;
+  border: 2px solid var(--btn-primary-bg);
+  background: var(--color-bg);
+}
+
+.fxOpcijaGornjiRed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fxRadio {
+  display: flex;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  border: 2px solid var(--color-border-input);
+  align-items: center;
+  justify-content: center;
+}
+
+.fxRadioIzabran {
+  border-color: var(--btn-primary-bg);
+}
+
+.fxRadioTacka {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--btn-primary-bg);
+}
+
+.fxOpcijaNaslov {
+  font-size: 1rem;
+}
+
+.fxOpcijaOpis {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.fxNapomena {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
 .poljeOmot {
   display: flex;
   flex-direction: column;

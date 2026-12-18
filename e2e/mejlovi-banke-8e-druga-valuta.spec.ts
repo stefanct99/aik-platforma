@@ -64,7 +64,6 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
     currency: "EUR",
     posiljaocNaziv: "Western Imports LLC",
     status: "treba_pomoc",
-    fxProdatoAmount: 100_000, // ceo priliv na prodaju (da "Potvrdi i upiši" korak uopšte postoji).
     obrazacNatpis: "Druga valuta test priliv",
   }) as { id: string };
 
@@ -91,10 +90,12 @@ test("priliv u EUR povezan sa fakturom u USD - prihod/kurs/dinarski iznos/obraza
   await expect(page.getByText(/USD|\$/)).toHaveCount(0);
 
   // 2) Odobravanje i slanje - podrazumevana adresa/naslov/poruka su već validni (isti princip kao
-  // mejlovi-banke-odobri.spec.ts), nije potreban nikakav unos pre klika.
+  // mejlovi-banke-odobri.spec.ts), nije potreban nikakav unos pre klika. Korak 9i-2: "Prodaj ceo iznos" je
+  // sad eksplicitan izbor (da "Potvrdi i upiši" korak ispod uopšte postoji - test i dalje treba fx prodaju).
   await page.goto(`/mejlovi-banke/${id}/odobri`);
   const desktop = page.getByTestId("odobri-desktop");
-  await expect(desktop.getByTestId("prodaja-kartica")).toBeVisible();
+  await expect(desktop.getByTestId("fx-izbor-kartica")).toBeVisible();
+  await desktop.getByRole("button", { name: /Prodaj ceo iznos/ }).click();
   await desktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
   await page.waitForURL(`**/mejlovi-banke/${id}/poslato`);
 

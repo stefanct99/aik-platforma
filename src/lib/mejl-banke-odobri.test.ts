@@ -67,20 +67,30 @@ describe("validirajIznosProdaje", () => {
 });
 
 describe("izracunajPrilozi", () => {
-  it("devizni bez fakture: obaveštenje + zahtev za prodaju deviza (UVEK zajedno, zadatak Korak 8g)", () => {
-    expect(izracunajPrilozi({ invoiceNumber: null, jeDinarski: false })).toEqual(["raspored", "prodaja"]);
+  it("devizni, 'Samo proknjiži' (posaljiZahtev: false): samo obaveštenje, NIKAD zahtev", () => {
+    expect(izracunajPrilozi({ invoiceNumber: null, jeDinarski: false, posaljiZahtev: false })).toEqual(["raspored"]);
   });
 
-  it("devizni sa fakturom: faktura + obaveštenje + zahtev za prodaju deviza", () => {
-    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", jeDinarski: false })).toEqual([
+  it("devizni, prodaja izabrana (posaljiZahtev: true) bez fakture: obaveštenje + zahtev za prodaju deviza", () => {
+    expect(izracunajPrilozi({ invoiceNumber: null, jeDinarski: false, posaljiZahtev: true })).toEqual([
+      "raspored",
+      "prodaja",
+    ]);
+  });
+
+  it("devizni, prodaja izabrana, sa fakturom: faktura + obaveštenje + zahtev za prodaju deviza", () => {
+    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", jeDinarski: false, posaljiZahtev: true })).toEqual([
       "faktura",
       "raspored",
       "prodaja",
     ]);
   });
 
-  it("dinarski: nikad zahtev za prodaju deviza (nema šta da se prodaje)", () => {
-    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", jeDinarski: true })).toEqual(["faktura", "raspored"]);
+  it("dinarski: nikad zahtev za prodaju deviza, čak ni kad bi posaljiZahtev bio true", () => {
+    expect(izracunajPrilozi({ invoiceNumber: "25/26-14", jeDinarski: true, posaljiZahtev: true })).toEqual([
+      "faktura",
+      "raspored",
+    ]);
   });
 });
 
@@ -109,6 +119,7 @@ describe("podrazumevanaPoruka", () => {
       posiljalac: "Acme Inc.",
       invoiceNumber: "25/26-14",
       ownerName: "Stefan Milošević",
+      posaljiZahtev: false,
     });
     expect(poruka).toContain("1.200,00 EUR");
     expect(poruka).toContain("Acme Inc.");
@@ -123,6 +134,7 @@ describe("podrazumevanaPoruka", () => {
       posiljalac: "Acme Inc.",
       invoiceNumber: null,
       ownerName: "Stefan Milošević",
+      posaljiZahtev: false,
     });
     expect(poruka).not.toContain("fakturu");
     expect(poruka).toContain("dokumentaciju za priliv");
@@ -135,8 +147,33 @@ describe("podrazumevanaPoruka", () => {
       posiljalac: "Acme Inc.",
       invoiceNumber: null,
       ownerName: "Stefan Milošević",
+      posaljiZahtev: false,
     });
     expect(poruka).not.toMatch(/\d/);
+  });
+
+  it("Korak 9i-2: posaljiZahtev true dodaje 'zahtev za prodaju deviza' na kraj spiska", () => {
+    const poruka = podrazumevanaPoruka({
+      amount: 120_000,
+      currency: "EUR",
+      posiljalac: "Acme Inc.",
+      invoiceNumber: "25/26-14",
+      ownerName: "Stefan Milošević",
+      posaljiZahtev: true,
+    });
+    expect(poruka).toContain("fakturu 25/26-14, obaveštenje o prilivu i zahtev za prodaju deviza");
+  });
+
+  it("Korak 9i-2: dinarski (posaljiZahtev: false) više ne pominje zahtev za prodaju deviza (ISPRAVKA)", () => {
+    const poruka = podrazumevanaPoruka({
+      amount: 50_000,
+      currency: "RSD",
+      posiljalac: "Acme Inc.",
+      invoiceNumber: "25/26-14",
+      ownerName: "Stefan Milošević",
+      posaljiZahtev: false,
+    });
+    expect(poruka).not.toContain("prodaju deviza");
   });
 });
 

@@ -15,7 +15,7 @@ function ociscenaBaza() {
 test.beforeAll(() => ociscenaBaza());
 test.afterAll(() => ociscenaBaza());
 
-test("pun tok odobravanja BEZ poznate fx prodaje, SA fakturom - Faktura+Obaveštenje+Zahtev za prodaju deviza prilozi (Korak 8g: UVEK zajedno za devizni), Income i faktura evidentirani tačno jednom", async ({
+test("pun tok odobravanja, podrazumevano 'Samo proknjiži', SA fakturom - Faktura+Obaveštenje (BEZ Zahteva, Korak 9i-2), Income i faktura evidentirani tačno jednom", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -39,13 +39,14 @@ test("pun tok odobravanja BEZ poznate fx prodaje, SA fakturom - Faktura+Obavešt
   const desktop = page.getByTestId("odobri-desktop");
   await expect(desktop.getByRole("heading", { name: "Odobri i pošalji banci" })).toBeVisible();
 
-  // Prilozi (Korak 8g): Faktura (postoji povezana faktura) + Obaveštenje + Zahtev za prodaju deviza -
-  // devizni priliv UVEK dobija i zahtev za prodaju deviza, bez obzira na fxProdatoAmount (zadatak tačka 1).
+  // Prilozi (Korak 9i-2): Faktura (postoji povezana faktura) + Obaveštenje - BEZ Zahteva za prodaju deviza,
+  // jer podrazumevani izbor "Šta radimo sa devizama?" je UVEK "Samo proknjiži" (zadatak tačka 1 - automatsko
+  // slanje/podrazumevano ponašanje NIKAD ne šalje Zahtev).
   const tabovi = desktop.locator("button", { hasText: /^(Faktura|Obaveštenje|Zahtev za prodaju deviza)$/ });
-  await expect(tabovi).toHaveCount(3);
+  await expect(tabovi).toHaveCount(2);
   await expect(desktop.getByText("Faktura", { exact: true })).toBeVisible();
   await expect(desktop.getByText("Obaveštenje", { exact: true }).first()).toBeVisible();
-  await expect(desktop.getByText("Zahtev za prodaju deviza", { exact: true })).toBeVisible();
+  await expect(desktop.getByText("Zahtev za prodaju deviza", { exact: true })).toHaveCount(0);
 
   await desktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
   await page.waitForURL(`**/mejlovi-banke/${id}/poslato`);
@@ -81,9 +82,10 @@ test("pun tok odobravanja BEZ poznate fx prodaje, SA fakturom - Faktura+Obavešt
   e2eDb("delete-invoice", { id: fakturaId });
 });
 
-test("pun tok SA prodajom deviza (delimična - podrazumevani tab je 'Prodaja deviza') i izmenom iznosa pre slanja", async ({
-  page,
-}) => {
+// Korak 9i-2 (zadatak tačka 1): "Prodaj deo" je sad eksplicitan izbor na ekranu odobravanja, sa poljem
+// "Iznos koji prodajem" (ne više fixture polje fxProdatoAmount - koje OdobriEkran više i ne čita, uvek
+// počinje od "Samo proknjiži").
+test("pun tok SA prodajom deviza (izbor 'Prodaj deo') i izmenom iznosa pre slanja", async ({ page }) => {
   ociscenaBaza();
   // Korak 8h ISPRAVKE (zadatak tačka 1/5) - devizno slanje sad zahteva sačuvan potpis i telefon firme.
   e2eDb("set-potpis");
@@ -96,29 +98,22 @@ test("pun tok SA prodajom deviza (delimična - podrazumevani tab je 'Prodaja dev
     currency: "EUR",
     clientName: "Acme",
     status: "ceka_odobrenje",
-    fxProdatoAmount: 60_000,
     obrazacNatpis: "Odobri delimicna prodaja izmena iznosa",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
   const desktop = page.getByTestId("odobri-desktop");
-  const kartica = desktop.getByTestId("prodaja-kartica");
+  const kartica = desktop.getByTestId("fx-izbor-kartica");
 
-  // Podrazumevani tab je "Prodaja deviza" (prodaja je DELIMIČNA: 600,00 < 1.200,00 - prototip/js/
-  // mejlovi.js, ApproveSendPanel). Korak 8h NASTAVAK 2: tab sad prikazuje STVARAN popunjen PDF (slika sa
-  // servera) umesto starog sopstvenog teksta "NALOG ZA PRODAJU DEVIZA".
-  await expect(desktop.getByTestId("pregled-obrasca-slika")).toBeVisible();
-  await expect(kartica.getByText("600,00 EUR (50 %)")).toBeVisible();
-  await expect(kartica.getByText("600,00 EUR").nth(1)).toBeVisible(); // "Ostaje na deviznom računu"
-
-  await kartica.getByRole("link", { name: "Promeni iznos" }).click();
+  await kartica.getByRole("button", { name: /Prodaj deo/ }).click();
   const iznosInput = kartica.locator("input:not([type='checkbox'])").first();
-  await iznosInput.fill("");
-  await iznosInput.fill("900,00");
-  await kartica.getByRole("button", { name: "Sačuvaj" }).click();
+  await iznosInput.fill("600,00");
+  await expect(desktop.getByTestId("pregled-obrasca-slika")).toBeVisible();
+  await expect(kartica.getByText("Najviše 1.200,00 EUR. Ostaje 600,00 EUR.")).toBeVisible();
 
-  await expect(kartica.getByText("900,00 EUR (75 %)")).toBeVisible();
-  await expect(kartica.getByText("300,00 EUR")).toBeVisible();
+  // Izmena iznosa pre slanja - polje je živo (bez odvojenog "Sačuvaj" koraka, Korak 9i-2).
+  await iznosInput.fill("900,00");
+  await expect(kartica.getByText("Najviše 1.200,00 EUR. Ostaje 300,00 EUR.")).toBeVisible();
 
   await desktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
   await page.waitForURL(`**/mejlovi-banke/${id}/poslato`);
@@ -128,7 +123,7 @@ test("pun tok SA prodajom deviza (delimična - podrazumevani tab je 'Prodaja dev
   expect(mejlPosle.fxProdatoAmount).toBe(90_000);
 });
 
-test("'Promeni iznos' - validacija (0 < iznos <= priliv)", async ({ page }) => {
+test("'Prodaj deo' - validacija (0 < iznos <= priliv), prijavljena TEK pri pokušaju slanja", async ({ page }) => {
   ociscenaBaza();
   const { id } = e2eDb("create-bank-email", {
     subject: "Priliv deviza sa prodajom",
@@ -138,28 +133,26 @@ test("'Promeni iznos' - validacija (0 < iznos <= priliv)", async ({ page }) => {
     currency: "EUR",
     clientName: "Acme",
     status: "ceka_odobrenje",
-    fxProdatoAmount: 60_000,
     obrazacNatpis: "Odobri promeni iznos validacija",
   }) as { id: string };
 
   await page.goto(`/mejlovi-banke/${id}/odobri`);
   const desktop = page.getByTestId("odobri-desktop");
-  const kartica = desktop.getByTestId("prodaja-kartica");
-  await kartica.getByRole("link", { name: "Promeni iznos" }).click();
+  const kartica = desktop.getByTestId("fx-izbor-kartica");
+  await kartica.getByRole("button", { name: /Prodaj deo/ }).click();
   const iznosInput = kartica.locator("input:not([type='checkbox'])").first();
 
-  await iznosInput.fill("");
   await iznosInput.fill("1.300,00"); // veći od priliva (1.200,00)
-  await kartica.getByRole("button", { name: "Sačuvaj" }).click();
+  await desktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
   await expect(kartica.getByText("Ne možeš prodati više od iznosa priliva.")).toBeVisible();
 
-  await iznosInput.fill("");
   await iznosInput.fill("0,00");
-  await kartica.getByRole("button", { name: "Sačuvaj" }).click();
+  await desktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
   await expect(kartica.getByText("Iznos mora biti veći od nule.")).toBeVisible();
 
-  const mejlPosle = e2eDb("get-bank-email", { id }) as { fxProdatoAmount: number | null };
-  expect(mejlPosle.fxProdatoAmount).toBe(60_000); // nepromenjeno
+  const mejlPosle = e2eDb("get-bank-email", { id }) as { status: string; fxProdatoAmount: number | null };
+  expect(mejlPosle.status).toBe("ceka_odobrenje"); // nije poslato
+  expect(mejlPosle.fxProdatoAmount).toBeNull();
 });
 
 test("dvostruki klik/ponovljen zahtev - Income i prelaz statusa se dešavaju TAČNO JEDNOM", async ({ page }) => {
@@ -461,13 +454,17 @@ test.describe("Telefon (365px)", () => {
       currency: "EUR",
       clientName: "Acme",
       status: "ceka_odobrenje",
-      fxProdatoAmount: 60_000,
       obrazacNatpis: "Odobri telefon skrolovanje dno",
     }) as { id: string };
 
     await page.goto(`/mejlovi-banke/${id}/odobri`);
     const telefon = page.getByTestId("odobri-telefon");
     const dugme = telefon.getByRole("button", { name: /^Odobri i pošalji banci/ });
+
+    // Korak 9i-2: izbor "Prodaj deo" (sadržaj SA prodajom deviza, najduži slučaj - polje "Iznos koji
+    // prodajem" + napomena ispod kartice) umesto fixture polja fxProdatoAmount (OdobriEkran ga više ne čita).
+    await telefon.getByTestId("fx-izbor-kartica").getByRole("button", { name: /Prodaj deo/ }).click();
+    await telefon.getByTestId("fx-izbor-kartica").locator("input:not([type='checkbox'])").first().fill("600,00");
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expect(dugme).toBeInViewport();

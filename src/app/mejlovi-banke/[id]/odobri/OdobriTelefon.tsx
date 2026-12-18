@@ -12,6 +12,7 @@ import { InvoiceDoc } from "@/components/invoice/InvoiceDoc";
 import { InvoiceDocPreview } from "@/components/invoice/InvoiceDocPreview";
 import { PregledObrascaSlikaCompact } from "@/components/mejlovi-banke/PregledObrascaSlika";
 import { NAZIV_TABA } from "@/lib/mejl-banke-odobri";
+import { formatNovacPunoKod } from "@/lib/money";
 import type { ZajednickoProps } from "./OdobriEkran";
 import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
 import styles from "./OdobriTelefon.module.css";
@@ -49,16 +50,12 @@ export function OdobriTelefon(
     uToku,
     onOdobriIPosalji,
     onOdlozi,
-    prodajemTekst,
+    fxIzbor,
+    onFxIzbor,
+    fxIznosUnos,
+    onFxIznosUnos,
+    fxIznosGreska,
     ostajeTekst,
-    editujIznos,
-    onEditujIznos,
-    iznosUnos,
-    onIznosUnos,
-    iznosGreska,
-    uTokuIznos,
-    onSacuvajIznos,
-    onOtkaziIznos,
     nazivFajla,
     pregledRaspored,
     pregledProdaja,
@@ -94,48 +91,74 @@ export function OdobriTelefon(
           </div>
         )}
 
-        {mejl.fxProdatoAmount != null && prodajaPodaci && (
-          <div className={styles.prodajaKartica} data-testid="prodaja-kartica">
-            <span className={styles.prodajaNaslov}>Prodaja deviza</span>
-            <div className={styles.kvRed}>
-              <span className={styles.kvKljuc}>Prodajem</span>
-              <span>{prodajemTekst}</span>
-            </div>
-            <div className={styles.kvRed}>
-              <span className={styles.kvKljuc}>Ostaje na deviznom računu</span>
-              <span>{ostajeTekst}</span>
-            </div>
-            {!editujIznos && (
-              <a
-                href="#"
-                className={styles.promeniIznosLink}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onEditujIznos();
-                }}
+        {!jeDinarski && prodajaPodaci && (
+          <div className={styles.fxKartica} data-testid="fx-izbor-kartica">
+            <span className={styles.fxNaslov}>Šta radimo sa devizama?</span>
+            <div className={styles.fxOpcije}>
+              <button
+                type="button"
+                className={`${styles.fxOpcija} ${fxIzbor === "proknjizi" ? styles.fxOpcijaIzabrana : ""}`}
+                onClick={() => onFxIzbor("proknjizi")}
               >
-                Promeni iznos
-              </a>
-            )}
-            {editujIznos && (
-              <div className={styles.iznosEditOmot}>
+                <span className={styles.fxOpcijaGornjiRed}>
+                  <span className={`${styles.fxRadio} ${fxIzbor === "proknjizi" ? styles.fxRadioIzabran : ""}`}>
+                    {fxIzbor === "proknjizi" && <span className={styles.fxRadioTacka} />}
+                  </span>
+                  <span className={styles.fxOpcijaNaslov}>Samo proknjiži</span>
+                </span>
+                <span className={styles.fxOpcijaOpis}>Šaljem fakturu i obaveštenje. Devize ostaju na deviznom računu.</span>
+              </button>
+              <button
+                type="button"
+                className={`${styles.fxOpcija} ${fxIzbor === "prodaj_sve" ? styles.fxOpcijaIzabrana : ""}`}
+                onClick={() => onFxIzbor("prodaj_sve")}
+              >
+                <span className={styles.fxOpcijaGornjiRed}>
+                  <span className={`${styles.fxRadio} ${fxIzbor === "prodaj_sve" ? styles.fxRadioIzabran : ""}`}>
+                    {fxIzbor === "prodaj_sve" && <span className={styles.fxRadioTacka} />}
+                  </span>
+                  <span className={styles.fxOpcijaNaslov}>Prodaj ceo iznos</span>
+                </span>
+                <span className={styles.fxOpcijaOpis}>
+                  Šaljem i zahtev za prodaju celog priliva
+                  {mejl.amount != null && mejl.currency ? `, ${formatNovacPunoKod(mejl.amount, mejl.currency)}.` : "."}
+                </span>
+              </button>
+              <button
+                type="button"
+                className={`${styles.fxOpcija} ${fxIzbor === "prodaj_deo" ? styles.fxOpcijaIzabrana : ""}`}
+                onClick={() => onFxIzbor("prodaj_deo")}
+              >
+                <span className={styles.fxOpcijaGornjiRed}>
+                  <span className={`${styles.fxRadio} ${fxIzbor === "prodaj_deo" ? styles.fxRadioIzabran : ""}`}>
+                    {fxIzbor === "prodaj_deo" && <span className={styles.fxRadioTacka} />}
+                  </span>
+                  <span className={styles.fxOpcijaNaslov}>Prodaj deo</span>
+                </span>
+                <span className={styles.fxOpcijaOpis}>Šaljem zahtev za iznos koji upišeš.</span>
+              </button>
+            </div>
+            {fxIzbor === "prodaj_deo" && (
+              <div className={styles.poljeOmot}>
+                <span className={styles.labela}>Iznos koji prodajem</span>
                 <input
-                  className={styles.iznosInput}
-                  value={iznosUnos}
-                  onChange={(e) => onIznosUnos(e.target.value)}
+                  className={styles.unosPolje}
+                  value={fxIznosUnos}
+                  onChange={(e) => onFxIznosUnos(e.target.value)}
                   inputMode="decimal"
                 />
-                {iznosGreska && <span className={styles.iznosGreskaTekst}>{iznosGreska}</span>}
-                <div className={styles.iznosDugmad}>
-                  <Button type="button" varijanta="sekundarno" disabled={uTokuIznos} onClick={onOtkaziIznos}>
-                    Otkaži
-                  </Button>
-                  <Button type="button" varijanta="primarno" disabled={uTokuIznos} onClick={onSacuvajIznos}>
-                    Sačuvaj
-                  </Button>
-                </div>
+                {fxIznosGreska && <span className={styles.greskaTekst}>{fxIznosGreska}</span>}
+                {!fxIznosGreska && mejl.amount != null && mejl.currency && (
+                  <span className={styles.pomocniTekst}>
+                    Najviše {formatNovacPunoKod(mejl.amount, mejl.currency)}.
+                    {ostajeTekst ? ` Ostaje ${ostajeTekst}.` : ""}
+                  </span>
+                )}
               </div>
             )}
+            <span className={styles.fxNapomena}>
+              Zahtev za prodaju deviza možeš da pošalješ i kasnije: Mejlovi banke, Prodaj devize.
+            </span>
           </div>
         )}
 

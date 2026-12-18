@@ -314,3 +314,117 @@ pošiljaoca, i to se razlikuje po banci i po ulozi (devizni/dinarski/prodaja dev
 - Testovi ažurirani (jedinični + e2e) da pokrivaju: čitanje po ulozi (devizni/dinarski/prodaja, nezavisno),
   Reply-To različit od From, nema nijedne adrese → Treba pomoć, pokušaj podmetanja u tekstu → Treba pomoć
   (bez pokušaja sledećeg izvora), drugi/lookalike domen → Treba pomoć.
+
+## KORAK 9i-2: izbor pri odobravanju i samostalna prodaja deviza (okviri odobreni 18.12.2026.)
+Okviri su visine 1040 (desktop) i 2200 (telefon), svetla i tamna tema u istom fajlu. Postojeći okviri nisu menjani, osim Mb30/PhMb30 koji su kopija Mb1/PhMb1 sa jednim novim dugmetom.
+- Mb24/PhMb24: odobravanje deviznog priliva, blok "Šta radimo sa devizama?" sa izabranim "Samo proknjiži" (šalju se faktura i Obaveštenje, bez Zahteva; napomena da se Zahtev može poslati kasnije preko "Prodaj devize").
+- Mb25/PhMb25: izabrano "Prodaj ceo iznos" (faktura, Obaveštenje i Zahtev sa celim iznosom priliva).
+- Mb26/PhMb26: izabrano "Prodaj deo", polje "Iznos koji prodajem" sa napomenom "Najviše ... Ostaje ...".
+- Mb27/PhMb27: samostalni ekran "Prodaj devize": izbor deviznog računa (EUR, USD, GBP), iznos koji korisnik sam upisuje (aplikacija ne vidi stanje računa), adresa iz mejla banke, kratka poruka, samo Zahtev kao prilog i pregled Zahteva.
+- Mb28/PhMb28: potvrda "Zahtev za prodaju deviza je poslat banci".
+- Mb29/PhMb29: adresa banke za prodaju nije poznata: prazno polje "Za" sa istaknutom ivicom, napomena da se adresa upisuje jednom i pamti se, dugme "Pošalji banci" neaktivno dok se adresa ne upiše.
+- Mb30/PhMb30: lista Mejlovi banke sa novim dugmetom "Prodaj devize" (desktop: pored "Podešavanja slanja"; telefon: ispod opisa, puna širina).
+Pravila: izbor šta se radi sa devizama je uvek korisnikov (nikad uslovljen); prodaja nije vezana za konkretan priliv; devizni račun u Zahtevu je izabrani račun, tekući račun je uvek isti.
+
+### Implementacija (2026-12-18)
+
+**Izbor pri odobravanju** - `OdobriEkran.tsx` drži `fxIzbor: "proknjizi"|"prodaj_sve"|"prodaj_deo"` (podrazumevano
+`"proknjizi"`, NIKAD inicijalizovano iz `BankEmail.fxProdatoAmount` ili `Business.fxMode`). `posaljiZahtev =
+!jeDinarski && fxIzbor !== "proknjizi"` je JEDINI uslov koji `izracunajPrilozi`/`podrazumevanaPoruka`
+(mejl-banke-odobri.ts) koriste da odluče da li Zahtev ide u prilog i da li se tab/pregled "Zahtev za prodaju
+deviza" uopšte prikazuje - automatsko slanje (mejl-banke-auto-slanje-db.ts) UVEK zove ove funkcije sa
+`posaljiZahtev: false` (hardkodovano), tj. **nikad ne prodaje, bez obzira na `Business.fxMode`/`fxSellPercent`**.
+"Iznos koji prodajem" (prodaj_deo) se validira (`validirajIznosProdaje`, src/lib/prodaja-deviza.ts) TEK pri
+pokušaju slanja (`odobriIPosaljiKlik`), ne dok korisnik kuca - ista konvencija kao ostala polja forme.
+
+**Samostalna prodaja** - nova ruta `/mejlovi-banke/prodaj-devize` (van `(app)` grupe, sopstven `appShell`/
+`TemaProvider`, isti princip kao `/mejlovi-banke/[id]/odobri`), dostupna preko dugmeta "Prodaj devize" na listi
+(SAMO kad lista nije potpuno prazna - isto pravilo kao postojeće dugme "Podešavanja slanja", `praznoUkupno`).
+`ucitajPodatkeZaProdajuDeviza` (src/lib/prodaja-deviza-db.ts) vraća `{ok:false, razlog}` za firmu bez ijednog
+deviznog računa ili bez podrazumevanog dinarskog - ekran `ProdajDevizePrazno.tsx` tad prikazuje jasnu poruku i
+vezu na `/podesavanja/racuni`. Predložena adresa po računu: najpre Reply-To iz POSLEDNJEG primljenog deviznog
+priliva TE banke (poklapanje po `senderName`, `BankEmail.replyTo` - Korak 9i-1 već spaja "devizni priliv" i
+"prodaja deviza" uloge u JEDNO `replyTo` polje pri prijemu, nema odvojene kolone), inače
+`BankAccount.zapamcenaAdresaZaProdajuDeviza` (ručno upisana i poslata prošli put - pamti se PO RAČUNU, ne
+globalno). Slanje upisuje novi `FxProdaja` red (`izvor:"samostalno"`) i ažurira `zapamcenaAdresaZaProdajuDeviza`.
+Postojeći `BankEmail.fxProdatoAmount`/Korak 7c tok (potvrda kursa posle odgovora banke) ostaju nepromenjeni -
+rade identično za prodaju iz odobravanja i iz samostalnog ekrana (banka ne razlikuje izvor zahteva).
+
+**`Business.fxMode`/`fxSellPercent` - šta je ostalo od starog mehanizma:** kolone NISU obrisane (zadatak), i
+dalje se postavljaju preko Mb8 ekrana "Podešavanja slanja" (`PodesavanjaSlanjaDesktop/Telefon.tsx`,
+`DevizniPrilivPolja.tsx`) i Mb9 prvog-pokretanja modala (`OdlukaAutoSendModal.tsx`,
+`DevizniPrilivOdlukaPolja.tsx`) - ali od ovog koraka SU MRTVI PODACI za svrhu slanja: ništa u
+`mejl-banke-auto-slanje*.ts`/`OdobriEkran.tsx` ih više ne čita da odluči o Zahtevu. Preostale reference su
+isključivo (a) ta dva UI ekrana koja i dalje nude izbor korisniku (vredelo bi uprostiti ih da više ne pominju
+procenat/način prodaje - PREDLOG, nije urađeno bez odobrenja), (b) komentari koji objašnjavaju istoriju. Odvojen,
+stariji mrtav `Client.fxMode` (fakture/klijenti) postojao je i pre ovog koraka, van njegovog obima.
+
+**Testovi:** `src/lib/prodaja-deviza.test.ts` (validacija/formatiranje, 13), `src/lib/prodaja-deviza-db.test.ts`
+(DB sloj - prazna stanja, više računa, pamćenje adrese, 5), `e2e/mejlovi-banke-7a-podrazumevana-prodaja.spec.ts`
+(izbor pri odobravanju preko stvarnog prijema, uklj. regresionu bravu za fxMode), `e2e/mejlovi-banke-odobri.spec.ts`
+("Prodaj deo" tok i validacija), `e2e/mejlovi-banke-prodaj-devize.spec.ts` (samostalni ekran - prazna stanja,
+više računa, adresa nepoznata→upisana→zapamćena, telefon). Svi mejlovi-banke e2e fajlovi (175 testova) i ceo
+jedinični paket prolaze posle ovog koraka.
+
+## KORAK 9j: kako banka šalje mejlove na našu adresu (okviri odobreni 18.12.2026.)
+Okviri su visine 1040 (desktop) i 2200 (telefon), svetla i tamna tema u istom fajlu. Napravljeni su kao kopije Mb2/PhMb2 sa novim sadržajem, postojeći okviri nisu menjani.
+- Mb31/PhMb31: prazno stanje. Korak 2 "Javi banci" nudi dve kartice: "Podesi u banci" i "Automatsko prosleđivanje" (svaka sa "Otvori uputstvo"). U zaglavlju je dugme "Prodaj devize" (dostupno i bez ijednog mejla banke).
+- Mb32/PhMb32: "Podesi u banci": kopiranje adrese, gotov tekst zahteva banci ("Kopiraj tekst"), napomena da posle promene mejlovi stižu samo na našu adresu, veza ka automatskom prosleđivanju.
+- Mb33/PhMb33: automatsko prosleđivanje, kartica Gmail, čekam potvrdni kod (dodaj adresu za prosleđivanje, upiši potvrdni kod, napravi filter za banku, napomena da se prosleđuje samo automatski).
+- Mb34/PhMb34: isto, potvrdni kod je stigao i prikazan je sa dugmetom "Kopiraj kod" (na telefonu dugme je ispod koda). Kod u okviru (481592) je izmišljen.
+- Mb35/PhMb35: kartica Outlook (pravilo za prosleđivanje, napomena o zabrani prosleđivanja van firme kod firmskih naloga).
+Napomena: koraci za Gmail i Outlook su opisani iz poznavanja tih programa, korisnik treba da ih proveri u svom nalogu.
+
+### Implementacija (2026-12-18)
+
+**Prazno stanje (Mb31)** - `PraznoStanjeKartica.tsx` korak 2 je dve kartice umesto starog jednog teksta,
+svaka sa vezom na sopstveno uputstvo. Dugme "Prodaj devize" u zaglavlju (`MejloviBankeDesktop/Telefon.tsx`)
+je izuzeto iz `praznoUkupno` provere (radi i bez ijednog mejla banke) - "Podešavanja slanja" ostaje skriveno
+kao i pre, nepromenjeno.
+
+**Uputstva** - dve nove rute UNUTAR `(app)` grupe (Sidebar/TopBar iz zajedničkog `AppShell`, ne sopstven kao
+`/prodaj-devize`): `/mejlovi-banke/uputstvo/podesi-u-banci` (Mb32, statična stranica) i
+`/mejlovi-banke/uputstvo/prosledjivanje` (Mb33/34/35, tab Gmail/Outlook, klijentsko stanje u
+`ProsledjivanjeEkran.tsx`).
+
+**Gmail potvrdni kod (Mb33/34)** - prepoznavanje je OBIČNIM pravilima, bez AI čitanja (`src/lib/gmail-prosledjivanje.ts`):
+pošiljalac mora biti TAČNO `forwarding-noreply@google.com` (izvor: Workday-ov administratorski vodič eksplicitno
+traži dozvolu baš te adrese za Gmail potvrde prosleđivanja; arhivirana kopija stvarnog mejla iz 2021.
+- lkml.rescloud.iu.edu/2101.2/01750.html - potvrđuje natpis "Gmail Forwarding Confirmation - Receive Mail from
+<adresa>" i telo sa redom "Confirmation code: <cifre>", 8 cifara u tom primeru nasuprot 6 cifara u mokapu
+Mb34 - zato je kod čitan TOLERANTNO, bilo koja dužina 4-10 cifara posle reči "code"/"kod", ne tačan broj).
+Kod se čuva u novom `GmailPotvrdniKod` modelu (jedan red po firmi, nov kod ZAMENJUJE stari), rok 48h se
+računa PRI ČITANJU (`gmail-prosledjivanje-db.ts`), red se ne briše automatski posle isteka. Prepoznavanje je
+UBAČENO u `obradiPrijemMejla` (prijem-mejla-db.ts) PRE provere vlasnik+PDF i PRE `obradiMejlBanke` - mejl od
+tog pošiljaoca NIKAD ne postaje `BankEmail` red, nikad ne ulazi u AI čitanje, nikad se ne prikazuje u listi
+niti postaje "Treba pomoć" (čak i kad kod nije prepoznat u telu - tad se samo tiho odbacuje, ništa se ne
+upisuje). Nijedan link iz tog mejla se ne otvara niti prati. Ekran prosleđivanja periodično (4s) pita novu
+rutu `/api/mejlovi-banke/gmail-potvrda` (GET, zaštićena sesijom) dok kod ne stigne.
+
+**Otvoreno pitanje (SPF/DKIM)** - prijem mejlova i dalje nema proveru SPF/DKIM pošiljaoca (opšte, postojeće
+ograničenje cele cevi za prijem, ne novo ovim korakom). Neko ko zna adresu firme za prijem teorijski može da
+pošalje mejl sa lažnim `From: forwarding-noreply@google.com` i ubaci izmišljen kod. Rizik je NIZAK: kod se
+nikad ne koristi da izvrši bilo šta u aplikaciji - prikazuje se samo prijavljenom korisniku koji ga ručno
+prepisuje u SVOJ Gmail (Gmail sam proverava da li je kod ispravan). Lažan kod bi u najgorem slučaju naveo
+korisnika da unese pogrešan broj u Gmail (Gmail ga odbija) - ne otvara pristup ni ovoj aplikaciji ni tuđem
+Gmail nalogu.
+
+**Prosleđeni vs. ručno prosleđeni mejl banke (zadatak tačka 4)** - provereno testom PRE bilo kakve izmene:
+pipeline (`mejl-banke-obrada-db.ts`) odlučuje adresu/domen ISKLJUČIVO preko `From` zaglavlja, nikad preko
+transportnih zaglavlja koja prosleđivanje menja. Gmail/Outlook AUTOMATSKO prosleđivanje (filter) ZADRŽAVA
+originalni `From` banke - taj slučaj je već pokriven svim postojećim testovima (ponaša se identično
+direktnom prijemu, bez ikakve posebne logike). RUČNO prosleđen mejl (korisnikovo dugme "Prosledi") menja
+`From` na osobu koja je prosledila - domen se ne poklapa ni sa potvrđenim domenima banke ni sa bilo kojom
+pročitanom adresom, pa ide na "Treba pomoć" kao i svaki drugi mejl čiji pošiljalac nije prepoznat. Nijedna
+izmena koda nije bila potrebna za ovo - potvrđeno novim testom u `mejl-banke-obrada-db.test.ts`.
+
+**Testovi:** `src/lib/gmail-prosledjivanje.test.ts` (pošiljalac/kod/rok, 17), `src/lib/gmail-prosledjivanje-db.test.ts`
+(upis/čitanje/zamena/istek, 5), novi slučajevi u `src/lib/prijem-mejla-db.test.ts` (Gmail kod upisan/bez koda/
+lookalike pošiljalac, 3) i `src/lib/mejl-banke-obrada-db.test.ts` (ručno prosleđen mejl, 1),
+`e2e/mejlovi-banke-9j-uputstvo.spec.ts` (uputstva, tabovi, stvaran prijem Gmail koda preko
+`/api/prijem-mejla` sa čekanjem na osvežavanje ekrana BEZ reload-a), dopune u `e2e/mejlovi-banke-lista.spec.ts`
+(dve kartice u praznom stanju) i `e2e/mejlovi-banke-prodaj-devize.spec.ts` ("Prodaj devize" radi na potpuno
+praznom ekranu). `tsc`/`eslint` čisti (osim jedne postojeće, nepovezane eslint greške od pre ovog koraka),
+`vitest` 1640/1 preskočen, ceo `npm run test:e2e` (jedan pokušaj) 509/1 palo/1 preskočeno - pali test
+(`obrisi-prihod.spec.ts`, nepovezan sa ovim korakom) prolazi čisto kad se pokrene sam, zastareo/nestabilan
+test iz ranije, ne regresija ovog koraka.

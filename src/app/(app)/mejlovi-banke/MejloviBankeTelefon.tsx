@@ -1,4 +1,5 @@
 import Link from "next/link";
+import dugmeStyles from "@/components/ui/Button.module.css";
 import { formatNovacPuno } from "@/lib/money";
 import { formatStigloLista, nazivPlatiocaIliZamena, statusAdreseTekst, type MejloviFilter } from "@/lib/bank-emails";
 import type { MejlRed } from "@/lib/bank-emails-db";
@@ -31,6 +32,14 @@ export function MejloviBankeTelefon({
         <h1 className={styles.naslov}>Mejlovi banke</h1>
         <p className={styles.opis}>Banka mi šalje obrasce, ja ih popunim i vratim.</p>
       </div>
+
+      {/* Korak 9j (PhMb31): radi i bez ijednog primljenog mejla banke (videti MejloviBankeDesktop.tsx). */}
+      <Link
+        href="/mejlovi-banke/prodaj-devize"
+        className={`${dugmeStyles.dugme} ${dugmeStyles.primarno} ${dugmeStyles.puniRed}`}
+      >
+        Prodaj devize
+      </Link>
 
       {praznoUkupno ? (
         <PraznoStanjeKartica adresa={adresa} isMobile={true} />

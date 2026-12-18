@@ -85,6 +85,8 @@ bez čitanja stvarnog PDF-a banke. Odluka o tome KADA/DA LI povezati pravo prepo
   dinarski u podrazumevanoj poruci). Ovo radi za BILO KOJU banku, nije tvrdo kodirano za jednu. Ako iz
   mejla ne može pouzdano da se izvuče tačno jedna adresa/domen, priliv ide direktno u "Treba pomoć" (ranije
   je ovo bilo poznato tek kasnije, na nivou automatskog slanja).
+  **ISPRAVLJENO u Koraku 9i-1 (videti dopunu ispod, 2026-12-18) - "devizniprilivi@"/"nbnerezidni@" su bile
+  PRETPOSTAVKE (slučajno tačne za Erste), NE opšte pravilo; adresa se sad ČITA iz teksta mejla.**
 - Nepoznat/neprepoznat obrazac i dalje ide u "Treba pomoć" (postojeći tok, nepromenjen u ovom koraku).
 
 ### Verifikacija pre commita (dopuna 2026-12-15)
@@ -279,3 +281,36 @@ objekta u sirovim bajtovima, svih 11 AcroForm polja i dalje prazna, `popuni-za-b
 testova) i dalje prolazi. **Dopuna na pouku iznad: i strukturna provera preko `enumerateIndirectObjects`
 MORA biti ponovljena NEPOSREDNO pre svakog commit-a ovog fajla (ne samo jednom posle prvog nalaza) - fajl
 se očigledno može vratiti u stariji oblik between sesijama.**
+
+## Korak 9i-1 (2026-12-18): adresa odgovora banci se ČITA iz teksta mejla, bez pogađanja
+
+**Problem sa Korakom 8g (iznad):** `izvediAdresuZaObrazac` je uzimala SAMO domen iz već razrešene "adrese
+banke" i lepila izmišljen lokalni deo ("devizniprilivi@" za devizni, "nbnerezidni@" za dinarski). Ovo je
+slučajno radilo za Erste (test-mejlovi/05-pravi-mejl-erste.txt zaista koristi "devizniprilivi@erstebank.rs"
+i za devizni priliv i za Zahtev za prodaju deviza), ali "nbnerezidni@" NIJE nikad potvrđeno nijednim stvarnim
+bankinim tekstom - svaka banka u svom mejlu navodi gde šta da se pošalje, često drugačije od adrese
+pošiljaoca, i to se razlikuje po banci i po ulozi (devizni/dinarski/prodaja deviza).
+
+**Ispravka:**
+- AI čitanje (`src/lib/mejl-banke-citanje.ts`) sad čita TRI nezavisne uloge umesto jedne: `adresaZaDevizniPriliv`,
+  `adresaZaDinarskiPriliv`, `adresaZaProdajuDeviza` (plus postojeća `adresaZaKonsultacije`, koja se NIKAD
+  ne koristi za slanje - samo informativno, za konsultacije o kursu). Svaka je `null` ako tekst to jasno ne
+  navodi - BEZ pretpostavke da su iste.
+- `izvediAdresuZaObrazac` je UKLONJENA. Zamenjena je `izaberiAdresuZaSlanje` (src/lib/mejl-banke-auto-slanje.ts)
+  koja NIKAD ne izmišlja lokalni deo - bira adresu ovim redosledom, BEZ prelaska na sledeći izvor ako prvi
+  pronađeni kandidat propadne bezbednosnu proveru (namerno, da se ne "pokuša drugi izvor" posle sumnjivog
+  teksta): (a) adresa uloge iz teksta/PDF-a mejla; (b) Reply-To zaglavlje mejla (sad opciono polje u
+  TeloPrijemaMejla/prijem-mejla-db.ts, pravi servis prijema mejlova još ne postoji); (c) ništa → "Treba
+  pomoć". Pošiljalac (From) se NIKAD ne koristi kao izvor adrese za automatsko popunjavanje/slanje.
+- Bezbednosna provera (nepromenjena po duhu, sad primenjena RANIJE): pronađena adresa se prihvata SAMO ako
+  joj je domen ISTI kao domen pošiljaoca ILI je taj domen već ranije ručno potvrđen
+  (`Business.confirmedBankDomains`) - inače "Treba pomoć", nikad tiho slanje na nepoznat/lookalike domen.
+  Ovo je STROŽE nego pre: ranije bi mejl sa different-domain adresom i dalje stigao do "Čeka odobrenje" (sa
+  izvedenom adresom tog domena), pa bi tek AUTOMATSKO slanje bilo blokovano; sad se takva adresa odbija već
+  pri prijemu, pre nego što iko (čak i ručno) vidi pogrešnu/sumnjivu adresu kao predlog.
+- Konsultaciona adresa (`adresaZaKonsultacije`, npr. "salestreasury@") se STRUKTURNO nikad ne prosleđuje
+  `izaberiAdresuZaSlanje` - ne postoji kod put kojim bi mogla da postane primalac slanja dokumenata; dokazano
+  testom (`src/lib/mejl-banke-obrada-db.test.ts`, "adresaZaDevizniPriliv (NE adresaZaKonsultacije)...").
+- Testovi ažurirani (jedinični + e2e) da pokrivaju: čitanje po ulozi (devizni/dinarski/prodaja, nezavisno),
+  Reply-To različit od From, nema nijedne adrese → Treba pomoć, pokušaj podmetanja u tekstu → Treba pomoć
+  (bez pokušaja sledećeg izvora), drugi/lookalike domen → Treba pomoć.

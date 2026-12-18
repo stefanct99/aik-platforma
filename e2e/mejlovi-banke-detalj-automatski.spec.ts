@@ -31,6 +31,9 @@ async function posaljiPriliv(page: Page, subject: string, iznosTekst: string, va
       // testovi ne stižu dalje od "Treba pomoć" (mejl-banke-obrada-db.ts, obavezna provera) - svi testovi
       // u ovom fajlu koji očekuju uspešno slanje/prikaz kompozicije trebaju ovaj prilog.
       attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
+      // Korak 9i-1: podrazumevano Reply-To ISTO kao pošiljalac (ovaj fajl ne menja "from") - adresa se čita
+      // odatle kad tekst ne navodi ulogu eksplicitno.
+      replyTo: "obavestenja@erstebank.rs",
     }),
   );
   return (await odgovor.json()) as { mejlBanke: { status: string; bankEmailId: string } };

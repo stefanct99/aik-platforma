@@ -124,10 +124,16 @@ beforeEach(() => {
   process.env.FAKE_MAPA_OBRASCA = "1";
 });
 
-const TELO_PRILIV = (telo?: Partial<{ from: string; subject: string; text: string; messageId: string }>) => ({
+// Korak 9i-1: podrazumevano Reply-To ISTO kao From (realan čest slučaj, i dovoljno da postojeći "srećni
+// put" testovi i dalje dobiju ok:true adresu bez pogađanja lokalnog dela - videti izveštaj). Testovi koji
+// baš žele "nema nijedne adrese" ili "Reply-To različit od From" eksplicitno prosleđuju replyToZaglavlje.
+const TELO_PRILIV = (
+  telo?: Partial<{ from: string; subject: string; text: string; messageId: string; replyToZaglavlje: string | undefined }>,
+) => ({
   from: "Erste Bank <obavestenja@erstebank.rs>",
   subject: "Priliv na račun",
   text: "Obaveštavamo vas da je evidentiran priliv.",
+  replyToZaglavlje: "obavestenja@erstebank.rs",
   attachments: [] as { fileName: string }[],
   ...telo,
 });
@@ -194,9 +200,9 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
 
     const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
     expect(mejl.status).toBe("ceka_odobrenje");
-    // Korak 8g (zadatak tačka 5): devizni priliv - replyTo je IZVEDENA devizniprilivi@ adresa (domen banke
-    // iz pošiljaočeve adrese, adresaZaOdgovor je null ovde), NE doslovna adresa pošiljaoca.
-    expect(mejl.replyTo).toBe("devizniprilivi@erstebank.rs");
+    // Korak 9i-1 (ZAMENJUJE Korak 8g): AI nije pročitao posebnu adresu (adresaZaOdgovor/uloge su null) -
+    // replyTo dolazi iz Reply-To zaglavlja (TELO_PRILIV podrazumeva isto kao From), NIKAD pogađan lokalni deo.
+    expect(mejl.replyTo).toBe("obavestenja@erstebank.rs");
     expect(mejl.clientId).not.toBeNull();
     expect(mejl.invoiceId).toBeNull(); // nema fakture koja čeka uplatu - veza je opciona, status ostaje ok.
     expect(mejl.amount).toBe(50_000);
@@ -276,8 +282,9 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
     expect(mejl.invoiceId).toBeNull();
   });
 
-  // Korak 8g (zadatak tačka 5): dinarski priliv dobija nbnerezidni@ adresu (NE devizniprilivi@).
-  it("dinarski priliv - replyTo je IZVEDENA nbnerezidni@ adresa istog domena", async () => {
+  // Korak 9i-1 (ZAMENJUJE Korak 8g): dinarski priliv koristi SOPSTVENU ulogu (adresaZaDinarskiPriliv,
+  // MOŽE biti različita od devizne) - adresa se ČITA, nikad pogađana lepljenjem "nbnerezidni@" na domen.
+  it("dinarski priliv - adresa se ČITA iz uloge adresaZaDinarskiPriliv (ne pogađa se lokalni deo)", async () => {
     const { biznis } = await napraviFirmu("Obrada Firma 3b Dinarski Domen");
     await createClient(biznis.ownerId, {
       name: "Acme Inc.",
@@ -295,7 +302,9 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: "50.000,00",
         valuta: "RSD",
         posiljaocPriliva: "Acme Inc.",
-        adresaZaOdgovor: null,
+        adresaZaDevizniPriliv: null,
+        adresaZaDinarskiPriliv: "nbnerezidni@erstebank.rs", // EKSPLICITNO navedeno u tekstu/PDF-u mejla.
+        adresaZaProdajuDeviza: null,
         staSamUradio: [],
       },
     });
@@ -310,6 +319,49 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
 
     const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
     expect(mejl.replyTo).toBe("nbnerezidni@erstebank.rs");
+  });
+
+  // Korak 9i-1, tačka 2(c)/5(d): BEZ eksplicitne adrese (ni u tekstu/PDF-u ni Reply-To zaglavlju) - mejl
+  // ide u "Treba pomoć", NIKAD se ne pogađa "nbnerezidni@"+domen kao ranije (Korak 8g).
+  it("dinarski priliv BEZ ikakve adrese (ni tekst ni Reply-To) - treba_pomoc, ne pogađa se", async () => {
+    const { biznis } = await napraviFirmu("Obrada Firma 3c Dinarski Bez Adrese");
+    await createClient(biznis.ownerId, {
+      name: "Acme Inc.",
+      address: "Negde 3c",
+      country: "RS",
+      defaultCurrency: "RSD",
+      defaultLang: "sr",
+      defaultDueDays: 15,
+    });
+    mockProcitajMejlBanke.mockResolvedValueOnce({
+      ok: true,
+      rezultat: {
+        banka: "Erste Bank",
+        tip: "priliv",
+        iznosTekst: "50.000,00",
+        valuta: "RSD",
+        posiljaocPriliva: "Acme Inc.",
+        adresaZaDevizniPriliv: null,
+        adresaZaDinarskiPriliv: null,
+        adresaZaProdajuDeviza: null,
+        staSamUradio: [],
+      },
+    });
+
+    const ishod = await obradiMejlBanke(
+      { id: biznis.id },
+      {
+        ...TELO_PRILIV({ replyToZaglavlje: undefined }),
+        attachments: await prilogPoznatogObavestenja("Test dinarski bez adrese", true),
+      },
+    );
+    expect(ishod.ishod).toBe("sacuvano");
+    if (ishod.ishod !== "sacuvano") return;
+    expect(ishod.status).toBe("treba_pomoc");
+
+    const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
+    expect(mejl.replyTo).not.toContain("nbnerezidni");
+    expect(mejl.replyTo).not.toContain("devizniprilivi");
   });
 
   it("DVOSMISLEN pošiljalac (dva klijenta sa istim normalizovanim nazivom) - treba_pomoc, ne biramo nijednog", async () => {
@@ -362,7 +414,9 @@ describe("obradiMejlBanke (Korak 'Mejlovi banke 2', integracioni test)", () => {
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        adresaZaOdgovor: "dokumenta@erstebank.rs",
+        adresaZaDevizniPriliv: "dokumenta@erstebank.rs",
+        adresaZaDinarskiPriliv: null,
+        adresaZaProdajuDeviza: null,
         staSamUradio: ["Pročitao sam mejl.", "Prepoznao sam zahtev za dodatni dokument."],
       },
     });
@@ -1672,10 +1726,10 @@ describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)",
       expect(drugi).toEqual({ ishod: "duplikat", bankEmailId: prvi.bankEmailId });
     });
 
-    // Korak 8g (zadatak tačka 5): replyTo je sad IZVEDENA adresa obrasca (devizniprilivi@/nbnerezidni@
-    // domen banke), ne više doslovna adresaZaOdgovor - domen i dalje mora doći iz adresaZaOdgovor, NE iz
-    // adresaZaKonsultacije (zato dva RAZLIČITA domena ovde, da se razlika vidi u rezultatu).
-    it("adresaZaOdgovor (NE adresaZaKonsultacije) određuje domen izvedene adrese obrasca", async () => {
+    // Korak 9i-1 (ZAMENJUJE Korak 8g): replyTo je sad BUKVALNO pročitana adresa uloge (devizni priliv),
+    // NIKAD pogađana. adresaZaKonsultacije ima NAMERNO drugačiji domen - dokaz (tačka 4 zadatka) da se ta
+    // adresa NIKAD ne koristi kao primalac slanja dokumenata, čak i kad je jedina "druga" adresa u mejlu.
+    it("adresaZaDevizniPriliv (NE adresaZaKonsultacije) je adresa koja se STVARNO koristi za slanje", async () => {
       const { biznis } = await napraviFirmu("Obrada 8b dve adrese");
       mockProcitajMejlBanke.mockResolvedValueOnce({
         ok: true,
@@ -1685,8 +1739,10 @@ describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)",
           iznosTekst: "500,00",
           valuta: "EUR",
           posiljaocPriliva: "Nepostojeća Firma DOO",
-          adresaZaOdgovor: "dokumentacija@erstebank.rs",
-          adresaZaKonsultacije: "kurs@nekadrugabanka.rs",
+          adresaZaDevizniPriliv: "dokumentacija@erstebank.rs", // isti domen kao pošiljalac (erstebank.rs).
+          adresaZaDinarskiPriliv: null,
+          adresaZaProdajuDeviza: null,
+          adresaZaKonsultacije: "kurs@nekadrugabanka.rs", // NAMERNO drugi domen - nikad ne sme da postane replyTo.
           staSamUradio: [],
         },
       });
@@ -1696,7 +1752,8 @@ describe("obradiMejlBanke - Korak 7c (čitanje kursa/dinara iz odgovora banke)",
       if (ishod.ishod !== "sacuvano") return;
 
       const mejl = await prisma.bankEmail.findUniqueOrThrow({ where: { id: ishod.bankEmailId } });
-      expect(mejl.replyTo).toBe("devizniprilivi@erstebank.rs");
+      expect(mejl.replyTo).toBe("dokumentacija@erstebank.rs");
+      expect(mejl.replyTo).not.toBe("kurs@nekadrugabanka.rs");
     });
   });
 });

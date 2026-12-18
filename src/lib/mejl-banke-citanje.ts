@@ -74,11 +74,15 @@ export type ProcitanMejlBanke = {
   iznosTekst: string | null;
   valuta: string | null;
   posiljaocPriliva: string | null;
-  // Korak 8b: ZAMENJUJE staro jedno polje "odgovoriNa" - bankin PDF/telo ume da navede DVE različite
-  // adrese (adresu za slanje dokumentacije/odgovora i ZASEBNU adresu samo za konsultacije o kursu).
-  // adresaZaOdgovor je JEDINA koja sme da postane replyTo (mejl-banke-obrada-db.ts) - konsultaciona adresa
-  // se NIKAD ne koristi za slanje dokumentacije.
-  adresaZaOdgovor: string | null;
+  // Korak 9i-1: ZAMENJUJE staro jedinstveno polje "adresaZaOdgovor" sa TRI role (zadatak: "svaka banka
+  // piše u mejlu na koju adresu se šta šalje, i to je često različito") - bankin PDF/telo ume da navede
+  // RAZLIČITE adrese za devizni priliv, dinarski priliv i Zahtev za prodaju deviza, pored ZASEBNE adrese
+  // SAMO za konsultacije o kursu. Nijedna od ove tri role NIKAD ne postaje adresaZaKonsultacije ni obrnuto -
+  // konsultaciona adresa se NIKAD ne koristi za slanje dokumentacije (mejl-banke-obrada-db.ts,
+  // izaberiAdresuZaSlanje u mejl-banke-auto-slanje.ts je jedino mesto koje bira stvarnog primaoca).
+  adresaZaDevizniPriliv: string | null;
+  adresaZaDinarskiPriliv: string | null;
+  adresaZaProdajuDeviza: string | null;
   adresaZaKonsultacije: string | null;
   // Novo (Korak 8b) - čitaju se iz PDF-a kad ih telo mejla nema (realan mejl banke po pravilu nema ništa
   // od ovoga u telu, samo u priloženom PDF-u, videti izveštaj Koraka 8a).
@@ -130,7 +134,9 @@ const SEMA_ODGOVORA = {
     "iznosTekst",
     "valuta",
     "posiljaocPriliva",
-    "adresaZaOdgovor",
+    "adresaZaDevizniPriliv",
+    "adresaZaDinarskiPriliv",
+    "adresaZaProdajuDeviza",
     "adresaZaKonsultacije",
     "datumValute",
     "oznakaTransakcije",
@@ -166,15 +172,25 @@ const SEMA_ODGOVORA = {
       description:
         "SAMO naziv pošiljaoca priliva (nalogodavca - platioca, firme ili osobe od koje je novac stigao), NE naziv banke, i NIKAD adresa. Ovo se u bankinom PDF obaveštenju obično nalazi u polju/redu 'Nalogodavac', koje ume da sadrži naziv ZAJEDNO sa adresom (ulica, broj, grad, država) u istom redu/polju - upiši ISKLJUČIVO naziv firme/osobe, bez ulice, broja, grada ili države. null ako nije naveden ili nije siguran.",
     },
-    adresaZaOdgovor: {
+    adresaZaDevizniPriliv: {
       type: ["string", "null"],
       description:
-        'Mejl adresa na koju treba poslati ODGOVOR/DOKUMENTACIJU/popunjen obrazac, SAMO ako tekst (mejl ili PDF) to JASNO traži (npr. "odgovor na ovaj email šaljite isključivo na adresu X", "popunjeno Obaveštenje dostavite na adresu X"). Ovo NIKAD nije adresa za konsultacije o kursu - ako mejl pominje DVE adrese, jednu za slanje dokumentacije/odgovora i drugu SAMO za razgovor/dogovor o kursu pre prodaje deviza, OVDE ide ISKLJUČIVO prva (adresa za odgovor/dokumentaciju). null ako tekst ne traži jasno slanje na posebnu adresu.',
+        'Mejl adresa na koju treba poslati ODGOVOR/DOKUMENTACIJU/popunjen obrazac za DEVIZNI priliv (Obaveštenje o deviznom prilivu), SAMO ako tekst (mejl ili PDF) to JASNO traži (npr. "odgovor na ovaj email šaljite isključivo na adresu X", "popunjeno Obaveštenje dostavite na adresu X"). Ovo NIKAD nije adresa za konsultacije o kursu. null ako tekst ne traži jasno slanje na posebnu adresu ili ako mejl/PDF nije o deviznom prilivu.',
+    },
+    adresaZaDinarskiPriliv: {
+      type: ["string", "null"],
+      description:
+        'Mejl adresa na koju treba poslati ODGOVOR/DOKUMENTACIJU/popunjen obrazac za DINARSKI priliv (NBS obaveštenje o dinarskom prilivu), SAMO ako tekst to JASNO traži. Različita banka ume da koristi DRUGAČIJU adresu za dinarski nego za devizni priliv - ne pretpostavljaj da je ista. null ako tekst ne traži jasno slanje na posebnu adresu ili ako mejl/PDF nije o dinarskom prilivu.',
+    },
+    adresaZaProdajuDeviza: {
+      type: ["string", "null"],
+      description:
+        'Mejl adresa na koju treba poslati POPUNJEN Zahtev za prodaju deviza, SAMO ako tekst to JASNO traži (npr. "Zahtev za prodaju deviza dostavite na adresu Z"). Banka ume da traži da se Zahtev za prodaju deviza šalje na DRUGAČIJU adresu nego Obaveštenje o prilivu - ne pretpostavljaj da je ista, čitaj eksplicitno. null ako tekst ne traži jasno slanje na posebnu adresu za ovaj dokument.',
     },
     adresaZaKonsultacije: {
       type: ["string", "null"],
       description:
-        'Mejl adresa SAMO za konsultacije/dogovor o kursu pre slanja zahteva za prodaju deviza (npr. "za konsultacije u vezi sa kursom obratite se na adresu Y"), ako je takva POSEBNA adresa jasno navedena, različita od adrese za odgovor/dokumentaciju. Ova adresa se NIKAD ne koristi kao adresa za odgovor. null ako nije navedena ili se ne razlikuje od adrese za odgovor.',
+        'Mejl adresa SAMO za konsultacije/dogovor o kursu pre slanja zahteva za prodaju deviza (npr. "za konsultacije u vezi sa kursom obratite se na adresu Y"), ako je takva POSEBNA adresa jasno navedena, različita od adresa za slanje dokumentacije iznad. Ova adresa se NIKAD ne koristi kao primalac slanja dokumenata. null ako nije navedena ili se ne razlikuje od adresa iznad.',
     },
     datumValute: {
       type: ["string", "null"],
@@ -220,8 +236,10 @@ Popuni TAČNO sledeća polja, na osnovu sadržaja mejla I priloženog PDF-a (ako
 - tip: "priliv" ako mejl ili PDF obaveštavaju o uplati na račun; "dodatni_dokument" ako banka traži dodatnu dokumentaciju (a ne prijavljuje priliv); "odgovor_na_prodaju" ako je mejl odgovor banke na RANIJE poslat nalog za prodaju deviza (potvrda prijema/izvršenja/kursa); "nepoznato" ako nije sigurno nijedno od prethodnog.
 - iznosTekst i valuta: tačno kako su napisani, iz tela mejla ILI iz PDF-a. Pravi bankin mejl obično NEMA ove podatke u telu - oni su skoro uvek SAMO u priloženom PDF obaveštenju, pažljivo ga pročitaj. Ako se telo i PDF razlikuju, uzmi vrednost iz PDF-a i postavi neslaganjeIznosValuta na true.
 - posiljaocPriliva: SAMO naziv nalogodavca/pošiljaoca priliva (platioca), NE banka - u PDF obaveštenju ovo je obično red "Nalogodavac". Taj red ume da sadrži naziv ZAJEDNO sa adresom (ulica, broj, grad, država) - upiši ISKLJUČIVO naziv firme/osobe, NIKAD ulicu, broj, grad ili državu, čak i ako su u istom redu/polju kao naziv.
-- adresaZaOdgovor: mejl adresa za odgovor/slanje popunjene dokumentacije, SAMO ako tekst to jasno traži. Ako mejl pominje DVE adrese (jednu za odgovor/dokumentaciju, drugu SAMO za dogovor o kursu), ovde ide ISKLJUČIVO prva.
-- adresaZaKonsultacije: posebna adresa SAMO za konsultacije o kursu, ako je jasno navedena i različita od adrese za odgovor. Inače null.
+- adresaZaDevizniPriliv: mejl adresa za odgovor/slanje popunjenog Obaveštenja o DEVIZNOM prilivu, SAMO ako tekst to jasno traži.
+- adresaZaDinarskiPriliv: mejl adresa za odgovor/slanje popunjenog obaveštenja o DINARSKOM prilivu, SAMO ako tekst to jasno traži - MOŽE biti drugačija od adrese za devizni priliv, ne pretpostavljaj da je ista.
+- adresaZaProdajuDeviza: mejl adresa za slanje popunjenog Zahteva za prodaju deviza, SAMO ako tekst to jasno traži - MOŽE biti drugačija od adrese za devizni priliv, ne pretpostavljaj da je ista.
+- adresaZaKonsultacije: posebna adresa SAMO za konsultacije o kursu, ako je jasno navedena i različita od adresa iznad. Inače null. Ovu adresu NIKAD ne upisuj ni u jedno od tri polja iznad.
 - datumValute, brojDeviznogRacuna: čitaju se SAMO iz priloženog PDF obaveštenja, ako postoji.
 - oznakaTransakcije: ISKLJUČIVO kod tipa transakcije (npr. "FT263425TFRS", gornji levi ugao obaveštenja), BEZ REF broja.
 - brojReferentni: REF broj transakcije (npr. iz "REF:2026120700468608"), ODVOJENO od oznakaTransakcije - nikad ih ne spajaj u jedno polje.
@@ -242,7 +260,9 @@ type SirovOdgovor = {
   iznosTekst: string | null;
   valuta: string | null;
   posiljaocPriliva: string | null;
-  adresaZaOdgovor: string | null;
+  adresaZaDevizniPriliv: string | null;
+  adresaZaDinarskiPriliv: string | null;
+  adresaZaProdajuDeviza: string | null;
   adresaZaKonsultacije: string | null;
   datumValute: string | null;
   oznakaTransakcije: string | null;
@@ -267,7 +287,9 @@ function jeSirovOdgovor(x: unknown): x is SirovOdgovor {
   if (!jeNullIliString(o.iznosTekst)) return false;
   if (!jeNullIliString(o.valuta)) return false;
   if (!jeNullIliString(o.posiljaocPriliva)) return false;
-  if (!jeNullIliString(o.adresaZaOdgovor)) return false;
+  if (!jeNullIliString(o.adresaZaDevizniPriliv)) return false;
+  if (!jeNullIliString(o.adresaZaDinarskiPriliv)) return false;
+  if (!jeNullIliString(o.adresaZaProdajuDeviza)) return false;
   if (!jeNullIliString(o.adresaZaKonsultacije)) return false;
   if (!jeNullIliString(o.datumValute)) return false;
   if (!jeNullIliString(o.oznakaTransakcije)) return false;
@@ -425,7 +447,9 @@ function spojiPokusajeMejlaBanke(prvi: SirovOdgovor, drugi: SirovOdgovor | null)
     iznosTekst: polje(prvi.iznosTekst, drugi?.iznosTekst),
     valuta: polje(prvi.valuta, drugi?.valuta),
     posiljaocPriliva: ocistiNalogodavca(polje(prvi.posiljaocPriliva, drugi?.posiljaocPriliva)),
-    adresaZaOdgovor: polje(prvi.adresaZaOdgovor, drugi?.adresaZaOdgovor),
+    adresaZaDevizniPriliv: polje(prvi.adresaZaDevizniPriliv, drugi?.adresaZaDevizniPriliv),
+    adresaZaDinarskiPriliv: polje(prvi.adresaZaDinarskiPriliv, drugi?.adresaZaDinarskiPriliv),
+    adresaZaProdajuDeviza: polje(prvi.adresaZaProdajuDeviza, drugi?.adresaZaProdajuDeviza),
     adresaZaKonsultacije: polje(prvi.adresaZaKonsultacije, drugi?.adresaZaKonsultacije),
     datumValute: polje(prvi.datumValute, drugi?.datumValute),
     oznakaTransakcije: polje(prvi.oznakaTransakcije, drugi?.oznakaTransakcije),
@@ -494,8 +518,16 @@ async function lazniRezultatCitanjaMejlaBanke(ulaz: UlazCitanjaMejlaBanke): Prom
     return { ok: false, razlog: "Mejl nije mogao da se pročita." };
   }
 
-  const adresaZaOdgovorMec = sadrzaj.match(/E2E_MB_ODGOVORI_NA:(\S+)/);
-  const adresaZaOdgovor = adresaZaOdgovorMec ? adresaZaOdgovorMec[1] : null;
+  // Korak 9i-1: E2E_MB_ODGOVORI_NA ostaje (ime nepromenjeno - koriste ga postojeći e2e fixture-i) i sad
+  // puni ULOGU za DEVIZNI priliv (najčešći slučaj u postojećim testovima). Dve NOVE, odvojene uloge
+  // (dinarski/prodaja) imaju SOPSTVENE markere - realna banka ume da traži različite adrese za svaki
+  // dokument, test treba da to može da simulira nezavisno (zadatak tačka 1/5).
+  const adresaZaDevizniPrilivMec = sadrzaj.match(/E2E_MB_ODGOVORI_NA:(\S+)/);
+  const adresaZaDevizniPriliv = adresaZaDevizniPrilivMec ? adresaZaDevizniPrilivMec[1] : null;
+  const adresaZaDinarskiPrilivMec = sadrzaj.match(/E2E_MB_DINARSKI_ADRESA:(\S+)/);
+  const adresaZaDinarskiPriliv = adresaZaDinarskiPrilivMec ? adresaZaDinarskiPrilivMec[1] : null;
+  const adresaZaProdajuDevizaMec = sadrzaj.match(/E2E_MB_PRODAJA_ADRESA:(\S+)/);
+  const adresaZaProdajuDeviza = adresaZaProdajuDevizaMec ? adresaZaProdajuDevizaMec[1] : null;
   const adresaZaKonsultacijeMec = sadrzaj.match(/E2E_MB_KONSULTACIJE:(\S+)/);
   const adresaZaKonsultacije = adresaZaKonsultacijeMec ? adresaZaKonsultacijeMec[1] : null;
 
@@ -508,7 +540,9 @@ async function lazniRezultatCitanjaMejlaBanke(ulaz: UlazCitanjaMejlaBanke): Prom
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        adresaZaOdgovor,
+        adresaZaDevizniPriliv,
+        adresaZaDinarskiPriliv,
+        adresaZaProdajuDeviza,
         adresaZaKonsultacije,
         datumValute: null,
         oznakaTransakcije: null,
@@ -532,7 +566,9 @@ async function lazniRezultatCitanjaMejlaBanke(ulaz: UlazCitanjaMejlaBanke): Prom
         iznosTekst: null,
         valuta: null,
         posiljaocPriliva: null,
-        adresaZaOdgovor,
+        adresaZaDevizniPriliv,
+        adresaZaDinarskiPriliv,
+        adresaZaProdajuDeviza,
         adresaZaKonsultacije,
         datumValute: null,
         oznakaTransakcije: null,
@@ -571,7 +607,9 @@ async function lazniRezultatCitanjaMejlaBanke(ulaz: UlazCitanjaMejlaBanke): Prom
         iznosTekst: iznosTekst.trim() || null,
         valuta: valuta.trim() || null,
         posiljaocPriliva: ocistiNalogodavca(posiljalac.trim() || null),
-        adresaZaOdgovor,
+        adresaZaDevizniPriliv,
+        adresaZaDinarskiPriliv,
+        adresaZaProdajuDeviza,
         adresaZaKonsultacije,
         datumValute: datumValute?.trim() || null,
         oznakaTransakcije: oznakaTransakcije?.trim() || null,
@@ -600,7 +638,9 @@ async function lazniRezultatCitanjaMejlaBanke(ulaz: UlazCitanjaMejlaBanke): Prom
         iznosTekst: iznosTekst.trim() || null,
         valuta: valuta.trim() || null,
         posiljaocPriliva: ocistiNalogodavca(posiljalac.trim() || null),
-        adresaZaOdgovor,
+        adresaZaDevizniPriliv,
+        adresaZaDinarskiPriliv,
+        adresaZaProdajuDeviza,
         adresaZaKonsultacije,
         datumValute: null,
         oznakaTransakcije: null,
@@ -620,7 +660,9 @@ async function lazniRezultatCitanjaMejlaBanke(ulaz: UlazCitanjaMejlaBanke): Prom
       iznosTekst: null,
       valuta: null,
       posiljaocPriliva: null,
-      adresaZaOdgovor,
+      adresaZaDevizniPriliv,
+      adresaZaDinarskiPriliv,
+      adresaZaProdajuDeviza,
       adresaZaKonsultacije,
       datumValute: null,
       oznakaTransakcije: null,

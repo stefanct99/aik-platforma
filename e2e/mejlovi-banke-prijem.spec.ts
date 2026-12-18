@@ -37,9 +37,12 @@ test("priliv sa JASNIM klijentom (Acme Inc. (E2E)) ali BEZ priloga obrasca - tre
     inboundCode: string;
   };
 
+  // Korak 9i-1: Reply-To ISTO kao pošiljalac (podrazumevani "from" iz osnovnoTelo) - adresa se tako čita
+  // umesto da izostane, da "Banka nije poslala obrazac..." (ne adresa) bude razlog za Treba pomoć ovde.
   const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
     subject: "Priliv - jasan klijent",
     text: "E2E_MB_PRILIV:500,00:EUR:Acme Inc. (E2E)",
+    replyTo: "obavestenja@erstebank.rs",
   }));
 
   expect(odgovor.status()).toBe(200);
@@ -79,9 +82,11 @@ test("priliv koji se poklapa i sa fakturom koja čeka uplatu ali BEZ priloga obr
     cenaPara: 150_000,
   }) as { id: string; broj: string };
 
+  // Korak 9i-1: Reply-To ISTO kao pošiljalac - isti razlog kao u prethodnom testu iznad.
   const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo({
     subject: "Priliv - sa fakturom",
     text: "E2E_MB_PRILIV:1.500,00:EUR:Acme Inc. (E2E)",
+    replyTo: "obavestenja@erstebank.rs",
   }));
   const telo = await odgovor.json();
   expect(telo.mejlBanke.status).toBe("treba_pomoc");

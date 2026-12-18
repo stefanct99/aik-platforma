@@ -37,6 +37,10 @@ export type PrilogMejla = { fileName: string; mimeType: string; contentBase64: s
 // novom toku (mejl-banke-obrada-db.ts) treba tekst mejla za AI čitanje i Message-ID za sprečavanje
 // dupliranja. Oba opciona i NE DODAJU se u required polja ispod (raspakujTeloPrijemaMejla) - stari oblik
 // tela (bez ta dva polja) ostaje potpuno važeći, isto kao i do sada (vidi izveštaj: tačna izmena ugovora).
+// Korak 9i-1: "replyTo" (Reply-To SMTP zaglavlje) je DODAT, OPCIONO - isti princip kao text/messageId
+// iznad (servis koji stvarno prima mejlove još ne postoji, ovo je polje na koje će se on povezati).
+// Koristi se u novom toku (mejl-banke-obrada-db.ts, izaberiAdresuZaSlanje) kao DRUGI izvor adrese za
+// slanje obrasca banke, posle role-specifične adrese pročitane iz tela/PDF-a.
 export type TeloPrijemaMejla = {
   to: string;
   from: string;
@@ -44,6 +48,7 @@ export type TeloPrijemaMejla = {
   attachments: PrilogMejla[];
   text?: string;
   messageId?: string;
+  replyTo?: string;
 };
 
 // Zadatak tačka 4: ishod po prilogu - NIKAD pročitani iznosi/PIB (samo ime fajla i ishod, zadatak tačka
@@ -89,14 +94,15 @@ export function oznaciPrilogeZaObradu(attachments: PrilogMejla[]): OznacenPrilog
 // JSON.parse sam po sebi ne garantuje da polja postoje i da su pravog tipa.
 export function raspakujTeloPrijemaMejla(sirovo: unknown): TeloPrijemaMejla | null {
   if (typeof sirovo !== "object" || sirovo === null) return null;
-  const { to, from, subject, attachments, text, messageId } = sirovo as Record<string, unknown>;
+  const { to, from, subject, attachments, text, messageId, replyTo } = sirovo as Record<string, unknown>;
   if (typeof to !== "string" || typeof from !== "string" || typeof subject !== "string") return null;
   if (!Array.isArray(attachments)) return null;
-  // "text"/"messageId" su OPCIONI (vidi TeloPrijemaMejla) - kad POLJE POSTOJI, mora biti string (isto
-  // strogo pravilo kao ostala polja), ali NEDOSTAJANJE polja (undefined) je ispravno, za razliku od
+  // "text"/"messageId"/"replyTo" su OPCIONI (vidi TeloPrijemaMejla) - kad POLJE POSTOJI, mora biti string
+  // (isto strogo pravilo kao ostala polja), ali NEDOSTAJANJE polja (undefined) je ispravno, za razliku od
   // to/from/subject koji su obavezni.
   if (text !== undefined && typeof text !== "string") return null;
   if (messageId !== undefined && typeof messageId !== "string") return null;
+  if (replyTo !== undefined && typeof replyTo !== "string") return null;
 
   const prilozi: PrilogMejla[] = [];
   for (const stavka of attachments) {
@@ -114,6 +120,7 @@ export function raspakujTeloPrijemaMejla(sirovo: unknown): TeloPrijemaMejla | nu
     attachments: prilozi,
     ...(text !== undefined ? { text } : {}),
     ...(messageId !== undefined ? { messageId } : {}),
+    ...(replyTo !== undefined ? { replyTo } : {}),
   };
 }
 
@@ -152,6 +159,7 @@ export async function obradiPrijemMejla(telo: TeloPrijemaMejla): Promise<Rezulta
       subject: telo.subject,
       text: telo.text,
       messageId: telo.messageId,
+      replyToZaglavlje: telo.replyTo,
       attachments: telo.attachments.slice(0, NAJVISE_PRILOGA_PO_MEJLU),
     });
     zabeleziIshod(biznis.id, "(mejl banke)", ishod.ishod);

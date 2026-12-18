@@ -17,7 +17,7 @@ import { prepoznajTipFajla } from "./file-type";
 import { procitajKursIzOdgovora } from "./mejl-banke-citanje-kursa";
 import { odrediProcitaneVrednosti } from "./mejl-banke-potvrda-kursa";
 import { pokusajAutomatskoSlanje } from "./mejl-banke-auto-slanje-db";
-import { izracunajFxProdajuAutomatski, izvediAdresuZaObrazac } from "./mejl-banke-auto-slanje";
+import { izracunajFxProdajuAutomatski, izaberiAdresuZaSlanje } from "./mejl-banke-auto-slanje";
 import type { FxMode } from "./mejl-banke-podesavanja";
 import type { BankEmailKind, BankEmailStatus } from "./bank-emails";
 import { upariOdgovorBanke, RECENICA_PREPOZNAO_ODGOVOR, recenicaUparen } from "./mejl-banke-odgovor-banke";
@@ -44,6 +44,11 @@ export type UlazniMejlBanke = {
   subject: string;
   text?: string;
   messageId?: string;
+  // Korak 9i-1: Reply-To SMTP zaglavlje, ako ga stvaran servis za prijem mejlova prosledi (opciono, isti
+  // princip kao text/messageId - servis koji stvarno prima mejlove još ne postoji, ovo je polje na koje
+  // će se on KASNIJE povezati). Koristi se kao DRUGI izvor adrese za slanje (posle role-specifične adrese
+  // iz tela/PDF-a, pre nego što se odustane - videti izaberiAdresuZaSlanje u mejl-banke-auto-slanje.ts).
+  replyToZaglavlje?: string;
   attachments: { fileName: string; mimeType?: string; contentBase64?: string }[];
 };
 
@@ -54,6 +59,14 @@ export type UlazniMejlBanke = {
 // Ispravka posle prvog stvarnog testa 8b: bankin PDF datum ume da VEĆ ima tačku na kraju (format
 // "07.12.2026." - svaki broj u datumu, uključujući godinu, praćen tačkom) - bez ovoga bi se dobila
 // dvostruka tačka na kraju rečenice ("07.12.2026.."). Skida SVE tačke sa kraja pa dodaje TAČNO jednu.
+// Korak 9i-1: SAMO za prikaz (dodatni_dokument/odgovor_na_prodaju - mejlovi koji NISU priliv i nemaju
+// ulogu devizni/dinarski/prodaja) - uzima PRVU navedenu adresu bilo koje uloge, bez bezbednosne provere
+// domena (ova dva kind-a ne idu kroz izaberiAdresuZaSlanje ni pre, ni posle ove izmene - ponašanje
+// NEPROMENJENO, samo polje preimenovano iz tri na jedno zbog proširenja šeme čitanja).
+function bilaKojaAdresaIzTeksta(r: { adresaZaDevizniPriliv: string | null; adresaZaDinarskiPriliv: string | null; adresaZaProdajuDeviza: string | null }): string | null {
+  return r.adresaZaDevizniPriliv?.trim() || r.adresaZaDinarskiPriliv?.trim() || r.adresaZaProdajuDeviza?.trim() || null;
+}
+
 function recenicaDatumValute(sirovoDatumValute: string): string {
   const bezTacke = sirovoDatumValute.replace(/\.+$/, "");
   return `Datum valute: ${bezTacke}.`;
@@ -249,7 +262,10 @@ export async function obradiMejlBanke(
   // (postojeći testovi i svaki budući poziv koji ne zanima prodaja deviza) - isto ponašanje kao DANAS
   // (fxProdatoAmount ostaje null). Stvaran poziv (prijem-mejla-db.ts) prosleđuje CEO Business red
   // (getBusinessByInboundAddress), gde ova polja već postoje - bez dodatnog upita ovde.
-  biznis: { id: string; fxMode?: string; fxSellPercent?: number | null },
+  // confirmedBankDomains OPCIONO (Korak 9i-1) - podrazumeva [] kad pozivalac ne prosledi (postojeći
+  // testovi koji ne zanima potvrđen domen banke). Stvaran poziv i dalje prosleđuje CEO Business red, gde
+  // ova kolona već postoji.
+  biznis: { id: string; fxMode?: string; fxSellPercent?: number | null; confirmedBankDomains?: string[] },
   telo: UlazniMejlBanke,
 ): Promise<IshodMejlaBanke> {
   const posiljaocAdresa = normalizujMejl(izvuciMejlAdresu(telo.from));
@@ -350,7 +366,7 @@ export async function obradiMejlBanke(
       clientId: null,
       invoiceId: null,
       status: "treba_pomoc",
-      replyTo: r.adresaZaOdgovor?.trim() || posiljaocAdresa,
+      replyTo: bilaKojaAdresaIzTeksta(r) || posiljaocAdresa,
       staSamUradio: sanitizujStaSamUradio(r.staSamUradio),
       attachmentNames: imenaPriloga,
       bajtoviPoPrilogu,
@@ -409,7 +425,7 @@ export async function obradiMejlBanke(
       clientId: null,
       invoiceId: null,
       status: statusOdgovora,
-      replyTo: r.adresaZaOdgovor?.trim() || posiljaocAdresa,
+      replyTo: bilaKojaAdresaIzTeksta(r) || posiljaocAdresa,
       staSamUradio: staSamUradioOdgovora,
       attachmentNames: imenaPriloga,
       bajtoviPoPrilogu,
@@ -473,15 +489,30 @@ export async function obradiMejlBanke(
     dodatneStavke.push("Nisam sigurno prepoznao o čemu je mejl.");
   }
 
-  // Korak 8g, zadatak tačka 5: adresa primaoca OBRASCA se izvodi iz domena banke (devizniprilivi@/
-  // nbnerezidni@ + domen), NIKAD tvrdo kodirana za jednu banku i NIKAD pogađana - ako domen ne može
-  // pouzdano da se utvrdi iz adrese koju je AI pročitao (ili pošiljaoca, kao do sada), mejl ide u
-  // "Treba pomoć" (status ispod) umesto da se pošalje na pogađanu adresu.
-  const bankovaAdresa = r.adresaZaOdgovor?.trim() || posiljaocAdresa;
-  const izvedenaAdresa = r.tip === "priliv" ? izvediAdresuZaObrazac(bankovaAdresa, valuta === "RSD") : { ok: false as const };
-  if (r.tip === "priliv" && !izvedenaAdresa.ok) {
+  // Korak 9i-1 (ZAMENJUJE Korak 8g): adresa primaoca obrasca se ČITA iz teksta mejla/PDF-a (uloga tačno
+  // onog dokumenta koji se šalje - devizni/dinarski priliv, sa Zahtevom za prodaju deviza kao DODATNIM
+  // kandidatom za devizni jer se šalju ZAJEDNO u istom mejlu) ili iz Reply-To zaglavlja - NIKAD pogađana
+  // lepljenjem izmišljenog lokalnog dela na domen (videti izveštaj Koraka 9i-1). adresaZaKonsultacije
+  // NIKAD nije kandidat ovde - konsultaciona adresa se ne koristi za slanje dokumenata.
+  const adresaIzTekstaZaUlogu =
+    valuta === "RSD"
+      ? r.adresaZaDinarskiPriliv?.trim() || null
+      : r.adresaZaDevizniPriliv?.trim() || r.adresaZaProdajuDeviza?.trim() || null;
+  const izabranaAdresa =
+    r.tip === "priliv"
+      ? izaberiAdresuZaSlanje({
+          adresaIzTeksta: adresaIzTekstaZaUlogu,
+          replyToZaglavlje: telo.replyToZaglavlje?.trim() || null,
+          senderEmail: posiljaocAdresa,
+          confirmedBankDomains: biznis.confirmedBankDomains ?? [],
+        })
+      : { ok: false as const };
+  if (r.tip === "priliv" && !izabranaAdresa.ok) {
     dodatneStavke.push("Nisam mogao pouzdano da odredim adresu banke za slanje obrasca.");
   }
+  // Prikaz za "Treba pomoć" (kad adresa nije pouzdano odabrana) - NEPOTVRĐEN predlog, NIKAD izvor za
+  // automatsko slanje niti za status ceka_odobrenje (koji zavisi ISKLJUČIVO od izabranaAdresa.ok iznad).
+  const nepotvrdjenPredlog = adresaIzTekstaZaUlogu || telo.replyToZaglavlje?.trim() || posiljaocAdresa;
 
   // Korak 8h NASTAVAK 3 (zadatak tačka 1, ispravka): priliv MORA imati STVARAN, PREPOZNAT obrazac banke
   // (otisak poznat ILI AI/FAKE uspešno mapira) pre nego što uđe u "ceka_odobrenje" - BEZ IZUZETKA. Ranije
@@ -494,7 +525,7 @@ export async function obradiMejlBanke(
   // ide u treba_pomoc iz drugog razloga. NIKAD ne baca (isti princip kao ostatak ove funkcije) - neuspeh
   // čitanja/mapiranja se tretira kao "nije prepoznat".
   let obrazacPrepoznat = false;
-  if (r.tip === "priliv" && klijent && izvedenaAdresa.ok && valuta) {
+  if (r.tip === "priliv" && klijent && izabranaAdresa.ok && valuta) {
     const pdfObrasca = bajtoviPoPrilogu.find((b): b is Buffer => b != null);
     if (pdfObrasca) {
       const ocekivanaVrstaObrasca = valuta === "RSD" ? "obavestenje_dinarsko" : "obavestenje_devizno";
@@ -509,7 +540,7 @@ export async function obradiMejlBanke(
       }
     }
   }
-  if (r.tip === "priliv" && klijent && izvedenaAdresa.ok && !obrazacPrepoznat) {
+  if (r.tip === "priliv" && klijent && izabranaAdresa.ok && !obrazacPrepoznat) {
     dodatneStavke.push(
       bajtoviPoPrilogu.some((b) => b != null)
         ? "Nisam prepoznao obrazac banke u prilogu."
@@ -522,10 +553,10 @@ export async function obradiMejlBanke(
   // u SVAKOM drugom slučaju (klijent nenađen/dvosmislen, domen nepoznat, obrazac neprepoznat ili uopšte
   // nije priložen, ili tip je "nepoznato") treba_pomoc.
   const status: BankEmailStatus =
-    r.tip === "priliv" && klijent && izvedenaAdresa.ok && obrazacPrepoznat ? "ceka_odobrenje" : "treba_pomoc";
+    r.tip === "priliv" && klijent && izabranaAdresa.ok && obrazacPrepoznat ? "ceka_odobrenje" : "treba_pomoc";
 
   const posiljaocNazivZaCuvanje = r.posiljaocPriliva?.trim() || null;
-  const replyTo = izvedenaAdresa.ok ? izvedenaAdresa.adresa : bankovaAdresa;
+  const replyTo = izabranaAdresa.ok ? izabranaAdresa.adresa : nepotvrdjenPredlog;
   const staSamUradioZaCuvanje = [...sanitizujStaSamUradio(r.staSamUradio), ...dodatneStavke];
   // Korak 8b, zadatak tačka 4: forenzička napomena BEZ ličnih/konkretnih vrednosti - upisuje se u istoriju
   // SAMO kad su telo mejla i PDF naveli različit iznos/valutu (iznosTekst/valuta iznad su već iz PDF-a).

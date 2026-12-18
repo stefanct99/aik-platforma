@@ -30,6 +30,9 @@ async function posaljiPriliv(page: Page, subject: string, iznosTekst: string, va
     osnovnoTelo({
       subject,
       text: `E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}`,
+      // Korak 9i-1: podrazumevano Reply-To ISTO kao pošiljalac (ovaj fajl ne menja "from") - adresa se čita
+      // odatle kad tekst ne navodi ulogu eksplicitno.
+      replyTo: "obavestenja@erstebank.rs",
       attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
     }),
   );

@@ -21,7 +21,14 @@ function nasumicnaRecStabilnosti(): string {
 const TAJNA = process.env.INBOUND_MAIL_SECRET;
 
 export function osnovnoTelo(
-  telo: Partial<{ from: string; subject: string; text: string; messageId: string; attachments: unknown[] }>,
+  telo: Partial<{
+    from: string;
+    subject: string;
+    text: string;
+    messageId: string;
+    replyTo: string;
+    attachments: unknown[];
+  }>,
 ) {
   return {
     from: "Erste Bank <obavestenja@erstebank.rs>",

@@ -1,12 +1,14 @@
-// Mejlovi banke, Korak 8g (povezivanje obrazaca banke) - e2e za ceo tok preko STVARNOG prijema (api/
-// prijem-mejla), isti princip kao e2e/mejlovi-banke-auto-slanje.spec.ts: osnovnoTelo/posaljiMejl iz
-// mejlovi-banke-prijem-posaljiMejl.ts, E2E_MB_PRILIV/E2E_MB_ODGOVORI_NA markeri biraju lažni (FAKE_
-// MEJL_BANKE_CITANJE) ishod čitanja.
+// Mejlovi banke, Korak 8g (povezivanje obrazaca banke), AŽURIRANO za Korak 9i-1 - e2e za ceo tok preko
+// STVARNOG prijema (api/prijem-mejla), isti princip kao e2e/mejlovi-banke-auto-slanje.spec.ts:
+// osnovnoTelo/posaljiMejl iz mejlovi-banke-prijem-posaljiMejl.ts, E2E_MB_PRILIV/E2E_MB_ODGOVORI_NA/
+// E2E_MB_DINARSKI_ADRESA markeri biraju lažni (FAKE_MEJL_BANKE_CITANJE) ishod čitanja. posaljiPriliv ovde
+// podrazumevano šalje Reply-To ISTI kao pošiljalac (realan čest slučaj) - testovi koji žele drugačije
+// prosleđuju opcije.replyTo/odgovoriNa/dinarskaAdresa.
 //
-// Pokriva: (1) devizni ručni tok - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, adresa IZVEDENA
-// iz domena banke; (2) dinarski ručni tok - partija knjiženja OBAVEZNA, blokira slanje dok nije uneta,
-// upisuje se na Income; (3) nepoznat domen banke - "Treba pomoć", ne pogađa adresu; (4) automatsko slanje
-// (devizni) i dalje radi sa izvedenom adresom.
+// Pokriva: (1) devizni ručni tok - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, adresa se ČITA
+// (Reply-To), NIKAD pogađana; (2) dinarski ručni tok - adresa se ČITA iz sopstvene uloge u tekstu, partija
+// knjiženja OBAVEZNA, blokira slanje dok nije uneta, upisuje se na Income; (3) nema nijedne čitljive
+// adrese - "Treba pomoć", ne pogađa se; (4) automatsko slanje (devizni) i dalje radi sa pročitanom adresom.
 import { test, expect, type Page } from "@playwright/test";
 import { e2eDb } from "./db";
 import { osnovnoTelo, posaljiMejl, sintetickiPrilogPoznatogObavestenja } from "./mejlovi-banke-prijem-posaljiMejl";
@@ -28,11 +30,12 @@ async function posaljiPriliv(
   iznosTekst: string,
   valuta: string,
   posiljalac: string,
-  opcije: { odgovoriNa?: string; from?: string } = {},
+  opcije: { odgovoriNa?: string; dinarskaAdresa?: string; from?: string; replyTo?: string | null } = {},
 ) {
   const { inboundSlug, inboundCode } = e2eDb("get-e2e-firma-inbound") as Inbound;
   const linije = [`E2E_MB_PRILIV:${iznosTekst}:${valuta}:${posiljalac}`];
   if (opcije.odgovoriNa) linije.push(`E2E_MB_ODGOVORI_NA:${opcije.odgovoriNa}`);
+  if (opcije.dinarskaAdresa) linije.push(`E2E_MB_DINARSKI_ADRESA:${opcije.dinarskaAdresa}`);
   // osnovnoTelo radi spread preko podrazumevanih vrednosti ("from" uključen) - "from" se dodaje SAMO kad
   // je zadat (undefined bi inače prepisao podrazumevanu adresu bankovnim spread-om).
   const telo: Parameters<typeof osnovnoTelo>[0] = {
@@ -41,11 +44,18 @@ async function posaljiPriliv(
     attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
   };
   if (opcije.from) telo.from = opcije.from;
+  // Korak 9i-1: podrazumevano Reply-To ISTO kao pošiljalac (realan čest slučaj - testovi koji baš žele
+  // "bez ikakve adrese" prosleđuju replyTo: null, oni sa drugačijim "from" ne dobijaju podrazumevani jer bi
+  // bio neusklađenog domena sa svojim sopstvenim scenarijem).
+  if (opcije.replyTo !== null) {
+    const podrazumevano = opcije.replyTo ?? (opcije.from ? undefined : "obavestenja@erstebank.rs");
+    if (podrazumevano !== undefined) telo.replyTo = podrazumevano;
+  }
   const odgovor = await posaljiMejl(page, inboundSlug, inboundCode, osnovnoTelo(telo));
   return { odgovor, telo: await odgovor.json() };
 }
 
-test("devizni priliv - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, 'Za' je devizniprilivi@ domen banke", async ({
+test("devizni priliv - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, 'Za' je PROČITANA adresa (Reply-To)", async ({
   page,
 }) => {
   ociscenaBaza();
@@ -55,8 +65,10 @@ test("devizni priliv - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, 
   const { telo } = await posaljiPriliv(page, "8g devizni", "1.200,00", "EUR", "Acme Inc. (E2E)");
   expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
 
+  // Korak 9i-1: bez eksplicitne adrese u tekstu - adresa dolazi iz Reply-To zaglavlja (podrazumevano isto
+  // kao pošiljalac u posaljiPriliv), NIKAD pogađana lepljenjem lokalnog dela na domen.
   const mejlPre = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as { replyTo: string };
-  expect(mejlPre.replyTo).toBe("devizniprilivi@erstebank.rs");
+  expect(mejlPre.replyTo).toBe("obavestenja@erstebank.rs");
 
   await page.goto(`/mejlovi-banke/${telo.mejlBanke.bankEmailId}/odobri`);
   const desktop = page.getByTestId("odobri-desktop");
@@ -74,7 +86,7 @@ test("devizni priliv - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, 
   await expect(desktop.getByText("Partija knjiženja")).toHaveCount(0); // devizni - polje se NE prikazuje.
 
   const zaInput = desktop.locator("input:not([type='checkbox'])").first();
-  await expect(zaInput).toHaveValue("devizniprilivi@erstebank.rs");
+  await expect(zaInput).toHaveValue("obavestenja@erstebank.rs");
 
   await desktop.getByRole("button", { name: /^Odobri i pošalji banci/ }).click();
   await page.waitForURL(`**/mejlovi-banke/${telo.mejlBanke.bankEmailId}/poslato`);
@@ -84,7 +96,7 @@ test("devizni priliv - Obaveštenje+Zahtev za prodaju deviza sa šifrom osnova, 
     istorija: { label: string }[];
   };
   expect(mejlPosle.status).toBe("poslato_banci");
-  expect(mejlPosle.istorija.map((s) => s.label)).toContain("Poslato na devizniprilivi@erstebank.rs");
+  expect(mejlPosle.istorija.map((s) => s.label)).toContain("Poslato na obavestenja@erstebank.rs");
 });
 
 test("dinarski priliv - partija knjiženja OBAVEZNA (blokira slanje dok nije uneta), upisuje se na Income", async ({
@@ -102,7 +114,11 @@ test("dinarski priliv - partija knjiženja OBAVEZNA (blokira slanje dok nije une
     dueDays: 15,
     cenaPara: 50_000_00,
   }) as { id: string };
-  const { telo } = await posaljiPriliv(page, "8g dinarski", "50.000,00", "RSD", "Acme Inc. (E2E)");
+  // Korak 9i-1: dinarska adresa se ČITA iz sopstvene uloge u tekstu mejla (E2E_MB_DINARSKI_ADRESA),
+  // NAMERNO drugačiji lokalni deo od pošiljaoca - dokazuje da se čita, a ne izvodi iz domena.
+  const { telo } = await posaljiPriliv(page, "8g dinarski", "50.000,00", "RSD", "Acme Inc. (E2E)", {
+    dinarskaAdresa: "nbnerezidni@erstebank.rs",
+  });
   expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
 
   const mejlPre = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as { replyTo: string };
@@ -154,8 +170,9 @@ test("domen banke se ne može pouzdano utvrditi - 'Treba pomoć' (ne šalje se n
   page,
 }) => {
   ociscenaBaza();
-  // Bez E2E_MB_ODGOVORI_NA (adresaZaOdgovor null) i "from" bez domena sa tačkom - posiljaocAdresa fallback
-  // nema prepoznatljiv domen, izvediAdresuZaObrazac vraća {ok:false}.
+  // Korak 9i-1: nema nijedne uloge u tekstu (bez odgovoriNa/dinarskaAdresa) i posaljiPriliv ne dodaje
+  // podrazumevani Reply-To kad je "from" zadat (videti posaljiPriliv) - izaberiAdresuZaSlanje nema nijedan
+  // kandidat, vraća {ok:false}. NIKAD se ne pogađa lokalni deo na domenu pošiljaoca.
   const { telo } = await posaljiPriliv(page, "8g nepoznat domen", "300,00", "EUR", "Acme Inc. (E2E)", {
     from: "Erste Bank <bez-tacke@localhost>",
   });
@@ -166,7 +183,7 @@ test("domen banke se ne može pouzdano utvrditi - 'Treba pomoć' (ne šalje se n
   await expect(desktop.getByText("Treba mi tvoja pomoć").first()).toBeVisible();
 });
 
-test("automatsko slanje (devizni, auto) i dalje radi sa IZVEDENOM adresom", async ({ page }) => {
+test("automatsko slanje (devizni, auto) i dalje radi sa PROČITANOM adresom", async ({ page }) => {
   ociscenaBaza();
   e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
   const { id: fakturaId } = e2eDb("create-invoice-poslata", {
@@ -181,7 +198,7 @@ test("automatsko slanje (devizni, auto) i dalje radi sa IZVEDENOM adresom", asyn
   expect(telo.mejlBanke.status).toBe("poslato_automatski");
 
   const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as { replyTo: string };
-  expect(mejl.replyTo).toBe("devizniprilivi@erstebank.rs");
+  expect(mejl.replyTo).toBe("obavestenja@erstebank.rs");
 
   e2eDb("delete-invoice", { id: fakturaId });
 });

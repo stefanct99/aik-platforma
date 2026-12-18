@@ -65,6 +65,10 @@ async function posaljiPriliv(
     osnovnoTelo({
       subject,
       text: linije.join("\n"),
+      // Korak 9i-1: podrazumevano Reply-To ISTO kao pošiljalac (ovaj fajl nigde ne menja "from") - drugi
+      // izvor adrese kad "odgovoriNa" nije zadat. Testovi f2/f3/f4 i dalje zahtevaju "treba_pomoc" jer
+      // njihov EKSPLICITNI (sumnjiv) kandidat iz teksta ima prednost i odbija se BEZ prelaska na ovaj Reply-To.
+      replyTo: "obavestenja@erstebank.rs",
       attachments: await sintetickiPrilogPoznatogObavestenja(subject, valuta === "RSD"),
     }),
   );
@@ -214,7 +218,13 @@ test.describe("f) svaka blokada ostaje ceka_odobrenje sa razlogom u Istoriji", (
     );
   });
 
-  test("f2) drugi domen adrese za odgovor", async ({ page }) => {
+  // Korak 9i-1: bezbednosna provera domena se sad primenjuje ODMAH (izaberiAdresuZaSlanje), ne samo kao
+  // kasnija blokada automatskog slanja - adresa drugog, nepotvrđenog domena NIKAD ne postaje replyTo, pa
+  // mejl ide direktno u "treba_pomoc" (ranije bi stigao do "ceka_odobrenje" sa IZVEDENOM adresom tog
+  // domena, a tek automatsko slanje bi bilo blokirano - ta razlika je sad uklonjena, strože ponašanje).
+  test("f2) drugi, nepotvrđen domen adrese - treba_pomoc već na prijemu (ne samo blokada auto-slanja)", async ({
+    page,
+  }) => {
     ociscenaBaza();
     e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
     const { id: fakturaId } = e2eDb("create-invoice-poslata", {
@@ -233,17 +243,19 @@ test.describe("f) svaka blokada ostaje ceka_odobrenje sa razlogom u Istoriji", (
       "Acme Inc. (E2E)",
       "odgovor@potpunodrugidomen.rs",
     );
-    expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
+    expect(telo.mejlBanke.status).toBe("treba_pomoc");
 
-    const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja;
-    expect(mejl.istorija.map((s) => s.label)).toContain(
-      "Nisam poslao automatski: adresa za odgovor se razlikuje od adrese pošiljaoca.",
-    );
+    const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja & {
+      staSamUradio: string[];
+    };
+    expect(mejl.staSamUradio).toContain("Nisam mogao pouzdano da odredim adresu banke za slanje obrasca.");
 
     e2eDb("delete-invoice", { id: fakturaId });
   });
 
-  test("f3) lookalike domen (erstebank.rs.evil.com)", async ({ page }) => {
+  // Korak 9i-1: lookalike domen je NEPOTVRĐEN domen kao i svaki drugi - izaberiAdresuZaSlanje ga odbija
+  // ODMAH (ne proba Reply-To/sledeći izvor), pre nego što iko (čak i ručno) vidi pogrešnu adresu.
+  test("f3) lookalike domen (erstebank.rs.evil.com) - treba_pomoc, nikad prikazan kao predlog", async ({ page }) => {
     ociscenaBaza();
     e2eDb("set-podesavanja-slanja", { autoSendMode: "auto", fxMode: "proknjizi" });
     const { id: fakturaId } = e2eDb("create-invoice-poslata", {
@@ -262,21 +274,19 @@ test.describe("f) svaka blokada ostaje ceka_odobrenje sa razlogom u Istoriji", (
       "Acme Inc. (E2E)",
       "odgovor@erstebank.rs.evil.com",
     );
-    expect(telo.mejlBanke.status).toBe("ceka_odobrenje");
+    expect(telo.mejlBanke.status).toBe("treba_pomoc");
 
-    const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja;
-    expect(mejl.istorija.map((s) => s.label)).toContain(
-      "Nisam poslao automatski: adresa za odgovor se razlikuje od adrese pošiljaoca.",
-    );
+    const mejl = e2eDb("get-bank-email", { id: telo.mejlBanke.bankEmailId }) as BankEmailPolja & {
+      staSamUradio: string[];
+    };
+    expect(mejl.staSamUradio).toContain("Nisam mogao pouzdano da odredim adresu banke za slanje obrasca.");
 
     e2eDb("delete-invoice", { id: fakturaId });
   });
 
-  // Korak 8g (zadatak tačka 5): višestruke adrese za odgovor sad se hvataju RANIJE, na samom prijemu
-  // (izvediAdresuZaObrazac ne može pouzdano da odredi JEDAN domen) - priliv ide direktno u "treba_pomoc",
-  // automatsko slanje se uopšte ne pokušava (ranije je stizalo do ceka_odobrenje, pa ga je tek
-  // proveriUsloveAutoSlanja blokirao - ta provera i dalje postoji, ostala je jedinično testirana u
-  // mejl-banke-auto-slanje.test.ts/mejl-banke-auto-slanje-db.test.ts, samo se ovim putem više ne dostiže).
+  // Korak 9i-1 (ranije Korak 8g): višestruke adrese u tekstu se hvataju na samom prijemu (izaberiAdresuZaSlanje
+  // ne može pouzdano da odredi JEDNU adresu, ne prelazi na Reply-To kad je tekst eksplicitan ali nejasan) -
+  // priliv ide direktno u "treba_pomoc", automatsko slanje se uopšte ne pokušava.
   test("f4) više adresa za odgovor - treba_pomoc već na prijemu (domen se ne može pouzdano utvrditi)", async ({
     page,
   }) => {
@@ -377,6 +387,7 @@ test("h) istovremena dva poziva za isti mejl - banci ode tačno jednom", async (
   const telo = osnovnoTelo({
     subject: "Auto h) istovremena dva poziva",
     text: "E2E_MB_PRILIV:3.000,00:EUR:Acme Inc. (E2E)",
+    replyTo: "obavestenja@erstebank.rs", // Korak 9i-1: podrazumevano isto kao pošiljalac (videti posaljiPriliv).
     attachments: await sintetickiPrilogPoznatogObavestenja("Auto h) istovremena dva poziva"),
   });
 

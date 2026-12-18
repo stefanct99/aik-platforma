@@ -39,20 +39,48 @@ export function adreseSePoklapaju(replyTo: string, senderEmail: string): boolean
   return domenSendera !== "" && domenAdrese(adresa) === domenSendera;
 }
 
-// Korak 8g, zadatak tačka 5: adresa primaoca OBRASCA se izvodi iz domena banke
-// (devizniprilivi@/nbnerezidni@ + domen), NIKAD tvrdo kodirana za jednu banku. "bankovaAdresa" je adresa
-// koju je ingestija već razrešila kao adresu banke (adresaZaOdgovor ili pošiljalac, videti
-// mejl-banke-obrada-db.ts) - ako iz nje ne može pouzdano da se izvuče TAČNO JEDAN domen (prazna/više
-// tokena/bez tačke u domenu), vraća se { ok: false } - pozivalac tada šalje mejl u "Treba pomoć" umesto da
-// pogađa adresu (zadatak - "nikad ne šalje na pogađanu adresu").
-export type RezultatIzvedeneAdreseObrasca = { ok: true; adresa: string } | { ok: false };
+// Korak 9i-1 (ZAMENJUJE izvediAdresuZaObrazac iz Koraka 8g): adresa primaoca obrasca se VIŠE NIKAD ne
+// pogađa lepljenjem izmišljenog lokalnog dela ("devizniprilivi@"/"nbnerezidni@") na domen - to je radilo
+// za Erste (slučajno se poklopilo), ali generalizuje JEDNU banku na sve, a "nbnerezidni@" nije bilo
+// potvrđeno nijednim stvarnim bankinim tekstom (videti izveštaj Koraka 9i). Adresa se sad ČITA, ovim
+// TAČNIM redosledom, bez ikakvog pogađanja lokalnog dela:
+//   (a) adresa za TRAŽENU ulogu (devizni/dinarski/prodaja) koju je AI pročitao iz tela mejla ili PDF-a;
+//   (b) Reply-To zaglavlje mejla, ako postoji;
+//   (c) ništa od toga - {ok:false}, mejl ide u "Treba pomoć" (pozivalac SME da pokaže pošiljaočevu adresu
+//       kao NEPOTVRĐEN predlog za ručni unos na ekranu odobravanja, ali to nikad ne menja ovaj rezultat
+//       niti dozvoljava automatsko slanje - videti mejl-banke-obrada-db.ts).
+// Bezbednosna provera (zadatak tačka 3): KANDIDAT (a ili b, koji god je prvi naveden) se prihvata SAMO
+// ako mu je domen ISTI kao domen pošiljaoca ILI je taj domen već ranije ručno potvrđen za tu banku
+// (Business.confirmedBankDomains) - u suprotnom {ok:false} ODMAH (bez pokušaja sledećeg izvora u nizu),
+// nikad tiho slanje na nepoznat domen. Ovo namerno NE "preskače" na sledeći izvor kad prvi navedeni
+// kandidat postoji ali ne prođe proveru domena - tekst mejla koji EKSPLICITNO traži slanje na sumnjivu
+// adresu je sam po sebi razlog za ljudski pregled (pokušaj podmetanja), ne razlog da se tiho proba druga
+// adresa (dokazano testom u mejl-banke-obrada-db.test.ts/mejl-banke-auto-slanje.test.ts).
+export type RezultatIzboraAdreseZaSlanje = { ok: true; adresa: string } | { ok: false };
 
-export function izvediAdresuZaObrazac(bankovaAdresa: string, jeDinarski: boolean): RezultatIzvedeneAdreseObrasca {
-  const jedna = jedinstvenaAdresaIzTeksta(bankovaAdresa);
-  const domen = jedna ? domenAdrese(jedna) : "";
-  if (!domen || !domen.includes(".")) return { ok: false };
-  const lokalniDeo = jeDinarski ? "nbnerezidni" : "devizniprilivi";
-  return { ok: true, adresa: `${lokalniDeo}@${domen}` };
+export function izaberiAdresuZaSlanje(ulaz: {
+  adresaIzTeksta: string | null;
+  replyToZaglavlje: string | null;
+  senderEmail: string;
+  confirmedBankDomains: string[];
+}): RezultatIzboraAdreseZaSlanje {
+  const domenPosiljaoca = domenAdrese(ulaz.senderEmail);
+  const potvrdjeniDomeni = ulaz.confirmedBankDomains.map((d) => d.toLowerCase());
+
+  for (const sirovKandidat of [ulaz.adresaIzTeksta, ulaz.replyToZaglavlje]) {
+    if (!sirovKandidat || !sirovKandidat.trim()) continue;
+    const kandidat = jedinstvenaAdresaIzTeksta(sirovKandidat);
+    // Navedeno, ali NIJE tačno jedna adresa (prazno/više tokena) - ne pogađa se, ne proba se sledeći izvor.
+    if (!kandidat) return { ok: false };
+    const domenKandidata = domenAdrese(kandidat);
+    if (domenKandidata && (domenKandidata === domenPosiljaoca || potvrdjeniDomeni.includes(domenKandidata))) {
+      return { ok: true, adresa: kandidat };
+    }
+    // Adresa navedena, ali domen nepoznat/nepotvrđen - STANI ovde (ne proba se sledeći izvor u nizu).
+    return { ok: false };
+  }
+  // Ni tekst ni Reply-To zaglavlje nisu naveli nijednu adresu.
+  return { ok: false };
 }
 
 export type RezultatProvereAutoSlanja = { ok: true } | { ok: false; razlog: string };

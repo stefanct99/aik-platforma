@@ -4,9 +4,9 @@ import { efektivnoAutoSendKlijenta } from "./mejl-banke-podesavanja";
 import {
   adreseSePoklapaju,
   dopuniStaSamUradioAutomatski,
+  izaberiAdresuZaSlanje,
   izgradiIstorijuAutomatski,
   izracunajFxProdajuAutomatski,
-  izvediAdresuZaObrazac,
   jedinstvenaAdresaIzTeksta,
   procenatProdaje,
   proveriUsloveAutoSlanja,
@@ -154,35 +154,106 @@ describe("proveriUsloveAutoSlanja (zadatak tačka A, uslovi 2-4 + Korak 8g: šif
   });
 });
 
-describe("izvediAdresuZaObrazac (Korak 8g, zadatak tačka 5)", () => {
-  it("devizni: devizniprilivi@ domen banke iz pristiglog mejla", () => {
-    expect(izvediAdresuZaObrazac("obavestenja@erstebank.rs", false)).toEqual({
-      ok: true,
-      adresa: "devizniprilivi@erstebank.rs",
-    });
+// Korak 9i-1 (ZAMENJUJE izvediAdresuZaObrazac/Korak 8g): adresa se ČITA (tekst uloge ili Reply-To
+// zaglavlje), NIKAD pogađana lepljenjem izmišljenog lokalnog dela na domen. Scenariji (a)-(g) iz zadatka.
+describe("izaberiAdresuZaSlanje (Korak 9i-1, zamenjuje izvediAdresuZaObrazac)", () => {
+  const OSNOVNI = { senderEmail: "obavestenja@erstebank.rs", confirmedBankDomains: [] as string[] };
+
+  // (a) Erste devizni mejl: adresa iz teksta (ISTI domen kao pošiljalac), konsultacije se NE koriste ovde
+  // (konsultacije se uopšte ne prosleđuju ovoj funkciji - videti mejl-banke-obrada-db.ts).
+  it("(a) adresa za ulogu iz teksta, isti domen kao pošiljalac - ok:true", () => {
+    expect(
+      izaberiAdresuZaSlanje({
+        adresaIzTeksta: "devizniprilivi@erstebank.rs",
+        replyToZaglavlje: null,
+        ...OSNOVNI,
+      }),
+    ).toEqual({ ok: true, adresa: "devizniprilivi@erstebank.rs" });
   });
 
-  it("dinarski: nbnerezidni@ isti domen", () => {
-    expect(izvediAdresuZaObrazac("obavestenja@erstebank.rs", true)).toEqual({
-      ok: true,
-      adresa: "nbnerezidni@erstebank.rs",
-    });
+  // (b) izmišljena druga banka, potpuno drugačiji lokalni delovi po ulozi - svaka se čita nezavisno
+  // (funkcija sama ne zna za uloge, poziva se po jednom pozivu po ulozi - dokazano sa tri različita poziva).
+  it("(b) druga banka, potpuno drugačiji lokalni delovi za devizni/dinarski/prodaju - svaki se čita kakav jeste", () => {
+    const osnovniDrugaBanka = { senderEmail: "info@drugabanka.example", confirmedBankDomains: [] as string[] };
+    expect(
+      izaberiAdresuZaSlanje({ adresaIzTeksta: "fx-uplate@drugabanka.example", replyToZaglavlje: null, ...osnovniDrugaBanka }),
+    ).toEqual({ ok: true, adresa: "fx-uplate@drugabanka.example" });
+    expect(
+      izaberiAdresuZaSlanje({ adresaIzTeksta: "domaci-priliv@drugabanka.example", replyToZaglavlje: null, ...osnovniDrugaBanka }),
+    ).toEqual({ ok: true, adresa: "domaci-priliv@drugabanka.example" });
+    expect(
+      izaberiAdresuZaSlanje({ adresaIzTeksta: "otkup-deviza@drugabanka.example", replyToZaglavlje: null, ...osnovniDrugaBanka }),
+    ).toEqual({ ok: true, adresa: "otkup-deviza@drugabanka.example" });
   });
 
-  it("izvlači domen bez obzira na mailbox deo (prikazno ime, razni pošiljaoci iste banke)", () => {
-    expect(izvediAdresuZaObrazac("Erste Banka <devizni.dokumenta@erstebank.rs>", false)).toEqual({
-      ok: true,
-      adresa: "devizniprilivi@erstebank.rs",
-    });
+  // (c) dinarski mejl sa sopstvenom adresom (ISTI domen kao pošiljalac).
+  it("(c) dinarski mejl sa sopstvenom adresom - ok:true", () => {
+    expect(
+      izaberiAdresuZaSlanje({ adresaIzTeksta: "nbnerezidni@erstebank.rs", replyToZaglavlje: null, ...OSNOVNI }),
+    ).toEqual({ ok: true, adresa: "nbnerezidni@erstebank.rs" });
   });
 
-  it("vraća {ok:false} kad adresa nije prepoznatljiva (nema @ ili domen bez tačke)", () => {
-    expect(izvediAdresuZaObrazac("nije mejl adresa", false)).toEqual({ ok: false });
-    expect(izvediAdresuZaObrazac("neko@localhost", false)).toEqual({ ok: false });
+  // (d) mejl bez ikakve adrese (ni tekst ni Reply-To) - Treba pomoć, BEZ pogađanja.
+  it("(d) bez ikakve adrese (ni tekst ni Reply-To) - ok:false", () => {
+    expect(izaberiAdresuZaSlanje({ adresaIzTeksta: null, replyToZaglavlje: null, ...OSNOVNI })).toEqual({ ok: false });
   });
 
-  it("vraća {ok:false} kad ima više adresa (ne može pouzdano da se utvrdi)", () => {
-    expect(izvediAdresuZaObrazac("a@erstebank.rs, b@erstebank.rs", false)).toEqual({ ok: false });
+  // (e) pokušaj podmetanja - tekst traži slanje na TUĐI domen. Mora ostati ok:false ČAK I kad Reply-To
+  // zaglavlje nudi ispravnu, potvrdivu adresu - tekst koji eksplicitno traži sumnjivu adresu je sam po
+  // sebi razlog za ljudski pregled, ne razlog da se tiho proba drugi izvor.
+  it("(e) pokušaj podmetanja (tekst traži tuđi domen) - ok:false, NE proba Reply-To čak i kad je ispravan", () => {
+    expect(
+      izaberiAdresuZaSlanje({
+        adresaIzTeksta: "x@tudji-domen.com",
+        replyToZaglavlje: "obavestenja@erstebank.rs", // ispravan, ali se NE koristi kao fallback.
+        ...OSNOVNI,
+      }),
+    ).toEqual({ ok: false });
+  });
+
+  // (f) Reply-To zaglavlje različito od From (uobičajen stvaran slučaj - isti domen, drugačiji lokalni deo).
+  it("(f) Reply-To različit od From (isti domen) - koristi se kao DRUGI izvor kad tekst ništa ne navodi", () => {
+    expect(
+      izaberiAdresuZaSlanje({
+        adresaIzTeksta: null,
+        replyToZaglavlje: "devizni.dokumenta@erstebank.rs",
+        ...OSNOVNI,
+      }),
+    ).toEqual({ ok: true, adresa: "devizni.dokumenta@erstebank.rs" });
+  });
+
+  // (g) adresa drugog domena, taj domen NIJE potvrđen - Treba pomoć, nikad tiho slanje na nepoznat domen.
+  it("(g) adresa drugog, nepotvrđenog domena - ok:false", () => {
+    expect(
+      izaberiAdresuZaSlanje({ adresaIzTeksta: "nesto@nepoznata-banka.rs", replyToZaglavlje: null, ...OSNOVNI }),
+    ).toEqual({ ok: false });
+  });
+
+  it("adresa drugog domena PRIHVAĆENA kad je taj domen već ranije ručno potvrđen", () => {
+    expect(
+      izaberiAdresuZaSlanje({
+        adresaIzTeksta: "fx@grupa-banke.rs",
+        replyToZaglavlje: null,
+        senderEmail: "obavestenja@erstebank.rs",
+        confirmedBankDomains: ["grupa-banke.rs"],
+      }),
+    ).toEqual({ ok: true, adresa: "fx@grupa-banke.rs" });
+  });
+
+  it("adresa navedena, ali nije TAČNO JEDNA (više tokena) - ok:false, ne proba sledeći izvor", () => {
+    expect(
+      izaberiAdresuZaSlanje({
+        adresaIzTeksta: "a@erstebank.rs, b@erstebank.rs",
+        replyToZaglavlje: "obavestenja@erstebank.rs",
+        ...OSNOVNI,
+      }),
+    ).toEqual({ ok: false });
+  });
+
+  it("izvlači adresu bez obzira na prikazno ime oko nje", () => {
+    expect(
+      izaberiAdresuZaSlanje({ adresaIzTeksta: "Erste Banka <devizni.dokumenta@erstebank.rs>", replyToZaglavlje: null, ...OSNOVNI }),
+    ).toEqual({ ok: true, adresa: "devizni.dokumenta@erstebank.rs" });
   });
 });
 

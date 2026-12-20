@@ -12,15 +12,12 @@
 // isti princip kao ostatak modula) iz Tab zamke, da fokus ne "upadne" u nevidljivo dugme.
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import type { AutoSendMode, FxMode } from "@/lib/mejl-banke-podesavanja";
+import type { AutoSendMode } from "@/lib/mejl-banke-podesavanja";
 import { tekstPregledaOdluke } from "@/lib/mejl-banke-podesavanja";
 import { odluciAutoSendAction, type OdlukaStanje } from "./actions";
 import { OpstiIzborPolja } from "./podesavanja/OpstiIzborPolja";
-import { DevizniPrilivOdlukaPolja } from "./DevizniPrilivOdlukaPolja";
 import kartice from "./DetaljKartice.module.css";
 import styles from "./OdlukaAutoSendModal.module.css";
-
-type FxModeOdluka = Exclude<FxMode, "prodaj_deo">;
 
 function fokusabilniElementi(kontejner: HTMLElement): HTMLElement[] {
   return Array.from(
@@ -39,7 +36,6 @@ export function OdlukaAutoSendModal() {
   const [stanje, action, uToku] = useActionState(odluciAutoSendAction, pocetnoStanje);
 
   const [autoSendMode, setAutoSendMode] = useState<AutoSendMode>("auto");
-  const [fxMode, setFxMode] = useState<FxModeOdluka>("prodaj_sve");
 
   useEffect(() => {
     const prethodniFokus = document.activeElement as HTMLElement | null;
@@ -72,7 +68,7 @@ export function OdlukaAutoSendModal() {
 
   if (stanje.zatvoreno) return null;
 
-  const pregled = tekstPregledaOdluke(autoSendMode, fxMode);
+  const pregled = tekstPregledaOdluke(autoSendMode);
 
   return (
     <div className={styles.overlay}>
@@ -99,7 +95,6 @@ export function OdlukaAutoSendModal() {
           )}
 
           <input type="hidden" name="autoSendMode" value={autoSendMode} />
-          <input type="hidden" name="fxMode" value={fxMode} />
 
           <div className={styles.kolone}>
             <div className={styles.kolona}>
@@ -108,14 +103,6 @@ export function OdlukaAutoSendModal() {
                   <span className={kartice.naslov}>Kad stigne mejl banke</span>
                 </div>
                 <OpstiIzborPolja vrednost={autoSendMode} onChange={setAutoSendMode} radioGroupId={radioGroupId} />
-              </div>
-            </div>
-            <div className={styles.kolona}>
-              <div className={`${kartice.kartica} ${styles.kartica6b}`}>
-                <div className={kartice.naslovRed}>
-                  <span className={kartice.naslov}>Devizni priliv: šta radim sa novcem</span>
-                </div>
-                <DevizniPrilivOdlukaPolja fxMode={fxMode} onChange={setFxMode} radioGroupId={radioGroupId} />
               </div>
             </div>
           </div>

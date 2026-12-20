@@ -367,7 +367,6 @@ export async function odluciAutoSendAction(_prethodnoStanje: OdlukaStanje, formD
       ? await resiOdlukuAutoSend(userId, {
           akcija: "ukljuci",
           autoSendMode: String(formData.get("autoSendMode") || ""),
-          fxMode: String(formData.get("fxMode") || ""),
         })
       : await resiOdlukuAutoSend(userId, { akcija: "ostavi" });
 

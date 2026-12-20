@@ -43,26 +43,65 @@ test.describe("Prikazivanje prozora (desktop)", () => {
 });
 
 test.describe("Uključi automatsku obradu", () => {
-  test("upisuje TAČNO izabranu kombinaciju (ne podrazumevanu) i zatvara prozor", async ({ page }) => {
+  test("upisuje TAČNO izabran autoSendMode (ne podrazumevan) i ne dira Business.fxMode/fxSellPercent", async ({
+    page,
+  }) => {
+    odlukaNijeDoneta();
+    // Namerno postavljena prepoznatljiva vrednost PRE otvaranja prozora (regresiona brava, zadatak tačka
+    // 6e Koraka 9k) - prozor (Mb9) više ne nudi izbor "šta radim sa devizama" (kartica je uklonjena), pa
+    // "Uključi" grana više ne sme da upiše fxMode/fxSellPercent.
+    e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "prodaj_deo", fxSellPercent: 77 });
+    await page.goto("/mejlovi-banke");
+    const dijalog = page.getByRole("dialog");
+    await expect(dijalog).toBeVisible();
+
+    // Podrazumevano predloženo je "ask" (samo predlog) - ovde se namerno bira DRUGA vrednost ("ask" je
+    // ovde već izabrano preko fixture-a iznad, pa se bira suprotno - "auto") da se dokaže da se upisuje
+    // izbor iz prozora, ne fiksna podrazumevana vrednost.
+    await dijalog.getByTestId("opsti-izbor-auto").click();
+    await dijalog.getByTestId("odluka-ukljuci-desktop").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    const posle = e2eDb("get-podesavanja-slanja") as {
+      autoSendMode: string;
+      fxMode: string;
+      fxSellPercent: number | null;
+      odlukaDoneta: boolean;
+    };
+    expect(posle.autoSendMode).toBe("auto");
+    expect(posle.fxMode).toBe("prodaj_deo");
+    expect(posle.fxSellPercent).toBe(77);
+    expect(posle.odlukaDoneta).toBe(true);
+
+    await page.reload();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("nema karticu 'Devizni priliv', 'Kad stigne mejl banke' zauzima punu širinu, pregled prati novi tekst", async ({
+    page,
+  }) => {
     odlukaNijeDoneta();
     await page.goto("/mejlovi-banke");
     const dijalog = page.getByRole("dialog");
     await expect(dijalog).toBeVisible();
 
-    // Podrazumevano predloženo je auto/prodaj_sve (samo predlog) - ovde se namerno bira DRUGA kombinacija
-    // (ask/proknjizi) da se dokaže da se upisuje izbor iz prozora, ne fiksna podrazumevana vrednost.
+    await expect(dijalog.getByText("Devizni priliv: šta radim sa novcem")).toHaveCount(0);
+    await expect(dijalog.getByTestId("odluka-fx-proknjizi")).toHaveCount(0);
+    await expect(dijalog.getByTestId("odluka-fx-prodaj_sve")).toHaveCount(0);
+
+    // Podrazumevano predloženo u prozoru (zadatak): "auto" - pregled prati taj izbor.
+    await expect(
+      dijalog.getByText(
+        "Kad banka javi priliv, pročitam mejl, popunim dokumenta i pošaljem ih banci. Dobiješ mejl kad je gotovo. Devize ostaju na deviznom računu dok ih ti ne prodaš.",
+      ),
+    ).toBeVisible();
+
     await dijalog.getByTestId("opsti-izbor-ask").click();
-    await dijalog.getByTestId("odluka-fx-proknjizi").click();
-    await dijalog.getByTestId("odluka-ukljuci-desktop").click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-
-    const posle = e2eDb("get-podesavanja-slanja") as { autoSendMode: string; fxMode: string; odlukaDoneta: boolean };
-    expect(posle.autoSendMode).toBe("ask");
-    expect(posle.fxMode).toBe("proknjizi");
-    expect(posle.odlukaDoneta).toBe(true);
-
-    await page.reload();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(
+      dijalog.getByText(
+        "Kad banka javi priliv, pripremim dokumenta i sačekam tvoje odobrenje. Devizni priliv ostaje na računu dok ne odlučiš da li i koliko prodaješ.",
+      ),
+    ).toBeVisible();
   });
 });
 
@@ -73,10 +112,9 @@ test.describe("Ostavi odobravanje", () => {
     const dijalog = page.getByRole("dialog");
     await expect(dijalog).toBeVisible();
 
-    // Namerno se menja izbor U PROZORU (auto/prodaj_sve), pa se ipak klikne "Ostavi" - dokazuje da se baš
-    // NIŠTA od ta dva polja ne upisuje bez obzira šta je trenutno izabrano u prozoru.
+    // Namerno se menja izbor U PROZORU (auto), pa se ipak klikne "Ostavi" - dokazuje da se baš ništa ne
+    // upisuje bez obzira šta je trenutno izabrano u prozoru.
     await dijalog.getByTestId("opsti-izbor-auto").click();
-    await dijalog.getByTestId("odluka-fx-prodaj_sve").click();
     await dijalog.getByTestId("odluka-ostavi-desktop").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -108,13 +146,14 @@ test.describe("Telefon (365px)", () => {
     expect(boxUkljuci!.width).toBeGreaterThan(300);
     expect(boxOstavi!.width).toBeGreaterThan(300);
 
-    // Podrazumevano predloženo u prozoru (zadatak): auto/prodaj_sve, bez diranja opcija.
+    // Podrazumevano predloženo u prozoru (zadatak): "auto", bez diranja opcija. Prozor više ne nudi izbor
+    // "šta radim sa devizama" (Korak 9k) - fxMode ostaje netaknut, šta god "mejlovi-cisti" reset ostavio.
     await ukljuci.click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     const posle = e2eDb("get-podesavanja-slanja") as { autoSendMode: string; fxMode: string };
     expect(posle.autoSendMode).toBe("auto");
-    expect(posle.fxMode).toBe("prodaj_sve");
+    expect(posle.fxMode).toBe("proknjizi");
   });
 });
 
@@ -151,7 +190,7 @@ test.describe("Dupli klik", () => {
 
     const posle = e2eDb("get-podesavanja-slanja") as { autoSendMode: string; fxMode: string; odlukaDoneta: boolean };
     expect(posle.autoSendMode).toBe("auto");
-    expect(posle.fxMode).toBe("prodaj_sve");
+    expect(posle.fxMode).toBe("proknjizi");
     expect(posle.odlukaDoneta).toBe(true);
   });
 });

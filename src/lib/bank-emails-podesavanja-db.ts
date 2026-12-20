@@ -8,11 +8,9 @@ import { composeInboundAddress } from "./inbound-mail";
 import { prisma } from "./prisma";
 import {
   efektivnoAutoSendKlijenta,
-  ocisciFxSellPercent,
   validirajPodesavanjaSlanja,
   validirajSifruOsnova,
   type AutoSendMode,
-  type FxMode,
   type KlijentAutoSendMode,
 } from "./mejl-banke-podesavanja";
 
@@ -26,8 +24,6 @@ export type KlijentIzuzetak = {
 export type PodesavanjaSlanjaPodaci = {
   adresa: string;
   autoSendMode: AutoSendMode;
-  fxMode: FxMode;
-  fxSellPercent: number | null;
   sifraOsnova: string;
   // Korak 8d - SAMO da li potpis postoji (Mb16 "Još nije dodat" vs Mb19 pregled). Stvarni PNG bajtovi se
   // NIKAD ne šalju kroz ovaj ekran - kartica ih čita preko autentifikovane rute (vidi potpis-db.ts).
@@ -55,8 +51,6 @@ export async function ucitajPodesavanjaSlanja(userId: string): Promise<Podesavan
   return {
     adresa: composeInboundAddress(biznis.inboundSlug, biznis.inboundCode),
     autoSendMode,
-    fxMode: (["proknjizi", "prodaj_deo", "prodaj_sve"].includes(biznis.fxMode) ? biznis.fxMode : "proknjizi") as FxMode,
-    fxSellPercent: biznis.fxSellPercent,
     sifraOsnova: biznis.sifraOsnova,
     potpisDodat: potpis !== null,
     ownerName: biznis.ownerName,
@@ -74,8 +68,6 @@ export async function ucitajPodesavanjaSlanja(userId: string): Promise<Podesavan
 
 export type UlazCuvanja = {
   autoSendMode: string;
-  fxMode: string;
-  fxSellPercent: number | null;
   sifraOsnova: string;
   // Prekidač uključen upisuje "auto", isključen upisuje "ask" (zadatak - odluka vlasnika) - NIKAD
   // "nasledi" posle čuvanja sa ovog ekrana, čak ni za klijenta koji nije fizički dirnut (prekidač uvek
@@ -91,22 +83,17 @@ export async function sacuvajPodesavanjaSlanja(userId: string, ulaz: UlazCuvanja
   const biznis = await getBusinessForUser(userId);
   if (!biznis) return { ok: false, greske: { autoSendMode: "Firma ne postoji." } };
 
-  const greske = validirajPodesavanjaSlanja({
-    autoSendMode: ulaz.autoSendMode,
-    fxMode: ulaz.fxMode,
-    fxSellPercent: ulaz.fxSellPercent,
-  });
+  const greske = validirajPodesavanjaSlanja({ autoSendMode: ulaz.autoSendMode });
   const greskaSifraOsnova = validirajSifruOsnova(ulaz.sifraOsnova);
   if (greskaSifraOsnova) greske.sifraOsnova = greskaSifraOsnova;
   if (Object.keys(greske).length > 0) return { ok: false, greske };
 
-  const fxMode = ulaz.fxMode as FxMode;
-  const fxSellPercent = ocisciFxSellPercent(fxMode, ulaz.fxSellPercent);
-
   await prisma.$transaction([
+    // Korak 9k: fxMode/fxSellPercent NAMERNO izostavljeni iz "data" - ekran više ne odlučuje o devizama,
+    // kolone ostaju u bazi (migracija je poseban korak) ali ih ovo čuvanje više ne dira.
     prisma.business.update({
       where: { id: biznis.id },
-      data: { autoSendMode: ulaz.autoSendMode, fxMode, fxSellPercent, sifraOsnova: ulaz.sifraOsnova },
+      data: { autoSendMode: ulaz.autoSendMode, sifraOsnova: ulaz.sifraOsnova },
     }),
     // Tenant-safe preko businessId u WHERE (ne samo id) - klijent koji ne pripada ovoj firmi (izmenjen
     // formData) jednostavno ne pogađa nijedan red, bez greške (isti princip kao poveziSaPostojecomFakturom).
@@ -132,7 +119,7 @@ export async function ucitajOdlukuAutoSend(userId: string): Promise<{ prikaziPro
 
 export type UlazOdluke =
   | { akcija: "ostavi" }
-  | { akcija: "ukljuci"; autoSendMode: string; fxMode: string };
+  | { akcija: "ukljuci"; autoSendMode: string };
 
 export type RezultatOdluke =
   | { ok: true }
@@ -155,19 +142,15 @@ export async function resiOdlukuAutoSend(userId: string, ulaz: UlazOdluke): Prom
     return { ok: true };
   }
 
-  const greske = validirajPodesavanjaSlanja({
-    autoSendMode: ulaz.autoSendMode,
-    fxMode: ulaz.fxMode,
-    fxSellPercent: null,
-  });
+  const greske = validirajPodesavanjaSlanja({ autoSendMode: ulaz.autoSendMode });
   if (Object.keys(greske).length > 0) return { ok: false, greske };
 
+  // Korak 9k: fxMode/fxSellPercent NAMERNO izostavljeni iz "data" - prozor više ne nudi taj izbor
+  // (kartica je uklonjena), kolone ostaju netaknute (migracija je poseban korak).
   await prisma.business.updateMany({
     where: { id: biznis.id, autoSendOdlukaDonetaAt: null },
     data: {
       autoSendMode: ulaz.autoSendMode,
-      fxMode: ulaz.fxMode,
-      fxSellPercent: null,
       autoSendOdlukaDonetaAt: new Date(),
     },
   });

@@ -1,6 +1,9 @@
-// Mejlovi banke, Korak 6a ("Podešavanja slanja" - Mb8/PhMb8). Čuva SAMO podešavanja (Business
-// autoSendMode/fxMode/fxSellPercent, Client.autoSendMode po klijentu) - ne šalje mejlove, ne menja status
-// nijednog BankEmail reda (zato ne koristi "create-bank-email" fixture kao ostali mejlovi-banke testovi).
+// Mejlovi banke, Korak 6a ("Podešavanja slanja" - Mb8/PhMb8). Čuva SAMO podešavanja (Business.autoSendMode,
+// Client.autoSendMode po klijentu) - ne šalje mejlove, ne menja status nijednog BankEmail reda (zato ne
+// koristi "create-bank-email" fixture kao ostali mejlovi-banke testovi).
+// Korak 9k: kartica "Devizni priliv" više nema opcije ni procenat (Business.fxMode/fxSellPercent više
+// ništa ne odlučuju - izbor se pravi pri odobravanju/kroz "Prodaj devize") - ovaj fajl samo dokazuje da
+// čuvanje ovog ekrana te kolone više ne dira.
 import { test, expect } from "@playwright/test";
 import { e2eDb } from "./db";
 
@@ -20,69 +23,44 @@ test.afterAll(() => {
 });
 
 test.describe("Opšta podešavanja - čuvanje i učitavanje (desktop)", () => {
-  test("podrazumevano stanje, pa čuvanje auto/prodaj_deo sa procentom opstaje posle reload-a", async ({ page }) => {
+  test("kartica 'Devizni priliv' nema opcije ni procenat, prikazuje novu informativnu napomenu", async ({ page }) => {
     ociscenaBaza();
     await page.goto("/mejlovi-banke/podesavanja");
     const desktop = page.getByTestId("podesavanja-slanja-desktop");
 
-    // Podrazumevano (nijedna firma još nije menjala): "ask"/"proknjizi".
-    await expect(desktop.getByTestId("opsti-izbor-ask").locator("input")).toBeChecked();
-    await expect(desktop.getByTestId("fx-mode-proknjizi").locator('input[type="radio"]')).toBeChecked();
+    await expect(desktop.getByTestId("fx-mode-proknjizi")).toHaveCount(0);
+    await expect(desktop.getByTestId("fx-mode-prodaj_deo")).toHaveCount(0);
+    await expect(desktop.getByTestId("fx-mode-prodaj_sve")).toHaveCount(0);
     await expect(desktop.getByTestId("fx-sell-percent")).toHaveCount(0);
+    await expect(
+      desktop.getByText(
+        "Šta radim sa devizama biraš za svaki devizni priliv posebno, kad ga odobravaš. Kad šaljem automatski, devize ostaju na deviznom računu dok ih ti ne prodaš dugmetom Prodaj devize.",
+      ),
+    ).toBeVisible();
+  });
+
+  test("čuvanje auto opstaje posle reload-a, Business.fxMode/fxSellPercent ostaju nepromenjeni", async ({ page }) => {
+    ociscenaBaza();
+    // Namerno postavljena prepoznatljiva vrednost PRE čuvanja (regresiona brava, zadatak tačka 6e Koraka
+    // 9k) - ekran Mb8 više ne čita/piše ove kolone, pa moraju ostati TAČNO ovakve posle čuvanja.
+    e2eDb("set-podesavanja-slanja", { autoSendMode: "ask", fxMode: "prodaj_deo", fxSellPercent: 77 });
+    await page.goto("/mejlovi-banke/podesavanja");
+    const desktop = page.getByTestId("podesavanja-slanja-desktop");
+
+    await expect(desktop.getByTestId("opsti-izbor-ask").locator("input")).toBeChecked();
 
     await desktop.getByTestId("opsti-izbor-auto").click();
-    await desktop.getByTestId("fx-mode-prodaj_deo").click();
-    await desktop.getByTestId("fx-sell-percent").fill("35");
     await desktop.getByTestId("sacuvaj-podesavanja").click();
     await expect(desktop.getByText("Sačuvano.")).toBeVisible();
 
     const posle = e2eDb("get-podesavanja-slanja") as { autoSendMode: string; fxMode: string; fxSellPercent: number | null };
     expect(posle.autoSendMode).toBe("auto");
     expect(posle.fxMode).toBe("prodaj_deo");
-    expect(posle.fxSellPercent).toBe(35);
+    expect(posle.fxSellPercent).toBe(77);
 
     await page.reload();
     const desktopPosle = page.getByTestId("podesavanja-slanja-desktop");
     await expect(desktopPosle.getByTestId("opsti-izbor-auto").locator("input")).toBeChecked();
-    await expect(desktopPosle.getByTestId("fx-mode-prodaj_deo").locator('input[type="radio"]')).toBeChecked();
-    await expect(desktopPosle.getByTestId("fx-sell-percent")).toHaveValue("35");
-  });
-
-  test("prebacivanje nazad na proknjizi briše sačuvan procenat (null, ne stara vrednost)", async ({ page }) => {
-    ociscenaBaza();
-    e2eDb("get-podesavanja-slanja"); // samo da postoji red (findFirstOrThrow u "mejlovi-cisti" ga već garantuje)
-    await page.goto("/mejlovi-banke/podesavanja");
-    const desktop = page.getByTestId("podesavanja-slanja-desktop");
-
-    await desktop.getByTestId("fx-mode-prodaj_deo").click();
-    await desktop.getByTestId("fx-sell-percent").fill("20");
-    await desktop.getByTestId("sacuvaj-podesavanja").click();
-    await expect(desktop.getByText("Sačuvano.")).toBeVisible();
-
-    await desktop.getByTestId("fx-mode-proknjizi").click();
-    await desktop.getByTestId("sacuvaj-podesavanja").click();
-    await expect(desktop.getByText("Sačuvano.")).toBeVisible();
-
-    const posle = e2eDb("get-podesavanja-slanja") as { fxMode: string; fxSellPercent: number | null };
-    expect(posle.fxMode).toBe("proknjizi");
-    expect(posle.fxSellPercent).toBeNull();
-  });
-
-  test("procenat van opsega (0, 101, necelo) se odbija i ne upisuje", async ({ page }) => {
-    ociscenaBaza();
-    await page.goto("/mejlovi-banke/podesavanja");
-    const desktop = page.getByTestId("podesavanja-slanja-desktop");
-
-    await desktop.getByTestId("fx-mode-prodaj_deo").click();
-    await desktop.getByTestId("fx-sell-percent").fill("0");
-    await desktop.getByTestId("sacuvaj-podesavanja").click();
-    await expect(desktop.getByText("Unesi ceo broj od 1 do 100.")).toBeVisible();
-
-    const posle = e2eDb("get-podesavanja-slanja") as { fxMode: string; fxSellPercent: number | null };
-    // Prethodno sačuvano stanje (iz "mejlovi-cisti" reseta) je ostalo nedirnuto - neuspešna validacija ne
-    // upisuje ništa (greška se vraća PRE $transaction u sacuvajPodesavanjaSlanja).
-    expect(posle.fxMode).toBe("proknjizi");
-    expect(posle.fxSellPercent).toBeNull();
   });
 });
 

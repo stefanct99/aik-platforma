@@ -6,7 +6,6 @@ import {
   dopuniStaSamUradioAutomatski,
   izaberiAdresuZaSlanje,
   izgradiIstorijuAutomatski,
-  izracunajFxProdajuAutomatski,
   jedinstvenaAdresaIzTeksta,
   proveriUsloveAutoSlanja,
   spisakPrilogaTekst,
@@ -271,24 +270,6 @@ describe("efektivnoAutoSendKlijenta - kombinacije relevantne za 6c", () => {
 
   it("klijent 'nasledi' prati opšte 'ask'", () => {
     expect(efektivnoAutoSendKlijenta("ask", "nasledi")).toBe(false);
-  });
-});
-
-describe("izracunajFxProdajuAutomatski (zadatak tačka C)", () => {
-  it("dinarski priliv nikad nema prodaju, bez obzira na fxMode", () => {
-    expect(izracunajFxProdajuAutomatski("prodaj_sve", null, 100000, "RSD")).toBeNull();
-  });
-
-  it("proknjizi - bez prodaje", () => {
-    expect(izracunajFxProdajuAutomatski("proknjizi", null, 120000, "EUR")).toBeNull();
-  });
-
-  it("prodaj_sve - ceo iznos", () => {
-    expect(izracunajFxProdajuAutomatski("prodaj_sve", null, 120000, "EUR")).toBe(120000);
-  });
-
-  it("prodaj_deo - procenat od iznosa, zaokruženo", () => {
-    expect(izracunajFxProdajuAutomatski("prodaj_deo", 50, 120001, "EUR")).toBe(60001);
   });
 });
 

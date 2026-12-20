@@ -1,5 +1,6 @@
 // Klijenti: dodavanje, izmena, obavezna polja (zadatak tačka 4).
 import { test, expect } from "@playwright/test";
+import { e2eDb } from "./db";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/fakture/klijenti");
@@ -40,4 +41,22 @@ test("izmena postojećeg klijenta se čuva", async ({ page }) => {
   await page.getByLabel("Naziv klijenta").fill("Acme Inc. (E2E)");
   await page.getByRole("button", { name: "Sačuvaj izmene" }).click();
   await expect(page.getByText("Acme Inc. (E2E)").first()).toBeVisible();
+});
+
+// Korak 9k: panel klijenta više nema sekciju "Devizni priliv od ovog klijenta" (Client.fxMode više ništa
+// ne odlučuje - izbor se pravi pri odobravanju/kroz "Prodaj devize"), samo "Mejlovi banke za ovog
+// klijenta" ostaje. Čuvanje klijenta ne sme da dirne postojeću vrednost Client.fxMode u bazi.
+test("panel klijenta nema sekciju za devizni priliv, čuvanje ne dira Client.fxMode", async ({ page }) => {
+  const pre = e2eDb("find-client-by-name", { clientName: "Acme Inc. (E2E)" }) as { id: string | null; fxMode: string | null };
+  expect(pre.id).not.toBeNull();
+
+  await page.getByText("Acme Inc. (E2E)").first().click();
+  await expect(page.getByText("Devizni priliv od ovog klijenta")).toHaveCount(0);
+  await expect(page.getByText("Mejlovi banke za ovog klijenta")).toBeVisible();
+
+  await page.getByRole("button", { name: "Sačuvaj izmene" }).click();
+  await expect(page.getByRole("button", { name: "Sačuvaj izmene" })).toHaveCount(0);
+
+  const posle = e2eDb("find-client-by-name", { clientName: "Acme Inc. (E2E)" }) as { fxMode: string | null };
+  expect(posle.fxMode).toBe(pre.fxMode);
 });

@@ -2,7 +2,6 @@
 import { describe, expect, it } from "vitest";
 import {
   efektivnoAutoSendKlijenta,
-  ocisciFxSellPercent,
   tekstEfektivnogStanja,
   tekstPregledaOdluke,
   validirajPodesavanjaSlanja,
@@ -10,61 +9,14 @@ import {
 } from "./mejl-banke-podesavanja";
 
 describe("validirajPodesavanjaSlanja", () => {
-  it("prihvata ispravnu kombinaciju (proknjizi, bez procenta)", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask", fxMode: "proknjizi", fxSellPercent: null });
-    expect(greske).toEqual({});
-  });
-
-  it("prihvata ispravnu kombinaciju (prodaj_deo, procenat 1-100)", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "auto", fxMode: "prodaj_deo", fxSellPercent: 50 });
+  it("prihvata ispravan autoSendMode", () => {
+    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask" });
     expect(greske).toEqual({});
   });
 
   it("odbija nepoznat autoSendMode", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "nasledi", fxMode: "proknjizi", fxSellPercent: null });
+    const greske = validirajPodesavanjaSlanja({ autoSendMode: "nasledi" });
     expect(greske.autoSendMode).toBeDefined();
-  });
-
-  it("odbija nepoznat fxMode", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask", fxMode: "nepoznato", fxSellPercent: null });
-    expect(greske.fxMode).toBeDefined();
-  });
-
-  it("prodaj_deo bez procenta je greška", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask", fxMode: "prodaj_deo", fxSellPercent: null });
-    expect(greske.fxSellPercent).toBeDefined();
-  });
-
-  it("prodaj_deo sa procentom 0 je greška (mora biti 1-100)", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask", fxMode: "prodaj_deo", fxSellPercent: 0 });
-    expect(greske.fxSellPercent).toBeDefined();
-  });
-
-  it("prodaj_deo sa procentom 101 je greška", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask", fxMode: "prodaj_deo", fxSellPercent: 101 });
-    expect(greske.fxSellPercent).toBeDefined();
-  });
-
-  it("prodaj_deo sa necelim procentom je greška", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask", fxMode: "prodaj_deo", fxSellPercent: 50.5 });
-    expect(greske.fxSellPercent).toBeDefined();
-  });
-
-  it("prodaj_sve ignoriše procenat (nije obavezan)", () => {
-    const greske = validirajPodesavanjaSlanja({ autoSendMode: "ask", fxMode: "prodaj_sve", fxSellPercent: null });
-    expect(greske.fxSellPercent).toBeUndefined();
-  });
-});
-
-describe("ocisciFxSellPercent", () => {
-  it("čuva procenat samo za prodaj_deo", () => {
-    expect(ocisciFxSellPercent("prodaj_deo", 50)).toBe(50);
-  });
-  it("vraća null za proknjizi, bez obzira na uneto", () => {
-    expect(ocisciFxSellPercent("proknjizi", 50)).toBeNull();
-  });
-  it("vraća null za prodaj_sve, bez obzira na uneto", () => {
-    expect(ocisciFxSellPercent("prodaj_sve", 50)).toBeNull();
   });
 });
 
@@ -92,22 +44,16 @@ describe("tekstEfektivnogStanja", () => {
   });
 });
 
-describe("tekstPregledaOdluke", () => {
-  it("auto + prodaj_sve (podrazumevano u prozoru, Mb9 raw HTML)", () => {
-    expect(tekstPregledaOdluke("auto", "prodaj_sve")).toBe(
-      "Kad banka javi priliv u evrima, pošaljem joj sva dokumenta i prodam ceo iznos. Dinarski račun se popuni odmah, a ti dobiješ mejl.",
+describe("tekstPregledaOdluke (Korak 9k: bez fxMode)", () => {
+  it("auto (podrazumevano u prozoru, Mb9 raw HTML)", () => {
+    expect(tekstPregledaOdluke("auto")).toBe(
+      "Kad banka javi priliv, pročitam mejl, popunim dokumenta i pošaljem ih banci. Dobiješ mejl kad je gotovo. Devize ostaju na deviznom računu dok ih ti ne prodaš.",
     );
   });
-  it("sve 4 kombinacije daju različit, neprazan tekst", () => {
-    const kombinacije = [
-      ["ask", "proknjizi"],
-      ["ask", "prodaj_sve"],
-      ["auto", "proknjizi"],
-      ["auto", "prodaj_sve"],
-    ] as const;
-    const tekstovi = kombinacije.map(([a, f]) => tekstPregledaOdluke(a, f));
-    for (const t of tekstovi) expect(t.length).toBeGreaterThan(0);
-    expect(new Set(tekstovi).size).toBe(4);
+  it("ask", () => {
+    expect(tekstPregledaOdluke("ask")).toBe(
+      "Kad banka javi priliv, pripremim dokumenta i sačekam tvoje odobrenje. Devizni priliv ostaje na računu dok ne odlučiš da li i koliko prodaješ.",
+    );
   });
 });
 

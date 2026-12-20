@@ -5,7 +5,7 @@
 // JEDINIM mestom pozivanja (mejl-banke-obrada-db.ts, obradiMejlBanke, odmah pošto status postane
 // ceka_odobrenje), zato se ne ponovo proverava. Uslov "limit 10/sat" (stavka 5) zahteva bazu - u
 // mejl-banke-auto-slanje-db.ts.
-import type { FxMode, UzrokAutoSlanja } from "./mejl-banke-podesavanja";
+import type { UzrokAutoSlanja } from "./mejl-banke-podesavanja";
 import { izracunajPrilozi, type IstorijaStavka, type NazivPriloga } from "./mejl-banke-odobri";
 
 export const NAJVISE_AUTOMATSKIH_SLANJA_NA_SAT = 10;
@@ -133,21 +133,6 @@ export function proveriUsloveAutoSlanja(ulaz: {
 
 export const RAZLOG_LIMIT = "Nisam poslao automatski: dostignut je limit od 10 automatskih slanja na sat.";
 export const RAZLOG_SLANJE_NIJE_USPELO = "Automatsko slanje nije uspelo.";
-
-// Prodaja deviza (zadatak tačka C): dinarski priliv NIKAD nema prodaju. "proknjizi" = bez prodaje,
-// "prodaj_sve" = ceo iznos, "prodaj_deo" = fxSellPercent% (zaokruženo na najmanju jedinicu valute - para/
-// centi su celi brojevi, isto kao svuda u projektu za novac).
-export function izracunajFxProdajuAutomatski(
-  fxMode: FxMode,
-  fxSellPercent: number | null,
-  amount: number,
-  currency: string,
-): number | null {
-  if (currency === "RSD") return null;
-  if (fxMode === "prodaj_sve") return amount;
-  if (fxMode === "prodaj_deo" && fxSellPercent != null) return Math.round((amount * fxSellPercent) / 100);
-  return null;
-}
 
 // Istorija automatskog slanja (zadatak tačka B: "u Istoriji piše 'Poslato automatski'") - 3 stavke umesto
 // 4 iz izgradiIstoriju (mejl-banke-odobri.ts): nema ljudskog klika, zato nema "Ti si odobrio slanje", a

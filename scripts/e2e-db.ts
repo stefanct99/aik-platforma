@@ -232,7 +232,14 @@ async function main() {
       const klijent = await prisma.client.findFirst({
         where: { businessId: biznis.id, name: { contains: a.clientName } },
       });
-      console.log(JSON.stringify({ id: klijent?.id ?? null, defaultCurrency: klijent?.defaultCurrency ?? null }));
+      console.log(
+        JSON.stringify({
+          id: klijent?.id ?? null,
+          defaultCurrency: klijent?.defaultCurrency ?? null,
+          // Korak 9k: čita se radi provere da ClientPanel čuvanje VIŠE ne dira ovu kolonu (ostaje što je bilo).
+          fxMode: klijent?.fxMode ?? null,
+        }),
+      );
       break;
     }
     case "create-other-business": {

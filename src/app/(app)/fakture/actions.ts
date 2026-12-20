@@ -132,7 +132,6 @@ function procitajKlijentPodatke(formData: FormData): KlijentPodaci {
     defaultItemDesc: itemDesc || null,
     defaultItemAmount: itemDesc && itemAmount ? Math.round(Number(itemAmount) * 100) : null,
     autoSendMode: (String(formData.get("autoSendMode") || "nasledi") as KlijentPodaci["autoSendMode"]) || "nasledi",
-    fxMode: (String(formData.get("fxMode") || "proknjizi") as KlijentPodaci["fxMode"]) || "proknjizi",
   };
 }
 

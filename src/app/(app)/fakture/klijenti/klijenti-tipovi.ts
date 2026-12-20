@@ -12,7 +12,6 @@ export type KlijentRed = {
   defaultItemDesc: string | null;
   defaultItemAmount: number | null;
   autoSendMode: string;
-  fxMode: string;
   archived: boolean;
   poslednjaFaktura: string | null; // ISO
   imaFaktura: boolean;

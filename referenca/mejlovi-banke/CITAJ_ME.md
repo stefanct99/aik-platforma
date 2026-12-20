@@ -428,3 +428,11 @@ praznom ekranu). `tsc`/`eslint` čisti (osim jedne postojeće, nepovezane eslint
 `vitest` 1640/1 preskočen, ceo `npm run test:e2e` (jedan pokušaj) 509/1 palo/1 preskočeno - pali test
 (`obrisi-prihod.spec.ts`, nepovezan sa ovim korakom) prolazi čisto kad se pokrene sam, zastareo/nestabilan
 test iz ranije, ne regresija ovog koraka.
+
+## IZMENA POSLE 9i-2: uklonjena mrtva podesavanja prodaje deviza (2026-12-19)
+
+Od 9i-2 izbor "sta radim sa devizama" se pravi pri svakom prilivu (ekran za odobravanje) ili kroz dugme "Prodaj devize"; Business.fxMode i Client.fxMode vise nista ne odlucuju. Okviri su izmenjeni NA MESTU (stare verzije su u gitu):
+- Mb8/PhMb8 (Podesavanja slanja): kartica "Devizni priliv: sta radim sa novcem" nema vise opcije ni procenat, samo naslov i jednu informativnu napomenu (biras po prilivu; kod automatskog slanja devize ostaju na deviznom racunu dok se ne prodaju dugmetom Prodaj devize). Raspored kolona isti.
+- Mb9/PhMb9 (prozor "Kako da obradjujem mejlove banke?"): izbacena kartica sa devizama; ostaje samo izbor "Kad stigne mejl banke", koji sada zauzima celu sirinu. Tekst pregleda ispod promenjen: "Kad banka javi priliv, procitam mejl, popunim dokumenta i posaljem ih banci. Dobijes mejl kad je gotovo. Devize ostaju na deviznom racunu dok ih ti ne prodas."
+- Fak28, Dk_Fak28, PhFak28, Dk_PhFak28 (panel klijenta u Fakture/Klijenti): izbacena sekcija "Devizni priliv od ovog klijenta". Ostaje samo "Mejlovi banke za ovog klijenta" sa tri opcije.
+Zahteva izmenu koda (DevizniPrilivPolja, DevizniPrilivOdlukaPolja, OdlukaAutoSendModal, ClientPanel, tekstPregledaOdluke) posle odobrenja okvira.

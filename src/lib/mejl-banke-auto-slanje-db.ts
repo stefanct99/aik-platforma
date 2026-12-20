@@ -95,8 +95,9 @@ export async function pokusajAutomatskoSlanje(ulaz: UlazAutoSlanja): Promise<Ban
 
     // Korak 9i-2 (zadatak tačka 1: "automatsko slanje nikad ne šalje Zahtev, samo fakturu i Obaveštenje") -
     // automatsko slanje nema korisnika da pita "Šta radimo sa devizama?" (ekran odobravanja, Mb24-26), zato
-    // NIKAD ne prodaje - fxProdatoAmount ostaje null, izracunajFxProdajuAutomatski (Business.fxMode/
-    // fxSellPercent) se više NE poziva ovde (videti izveštaj Koraka 9i-2 gde se ta polja još koriste).
+    // NIKAD ne prodaje - fxProdatoAmount ostaje null. Korak 9k: Business.fxMode/fxSellPercent više niko ne
+    // čita ni piše (kolone ostaju u bazi, migracija je poseban korak) - stara funkcija koja je iz njih
+    // računala iznos prodaje je obrisana.
     const fxProdatoAmount: number | null = null;
 
     const prilozi = izracunajPrilozi({

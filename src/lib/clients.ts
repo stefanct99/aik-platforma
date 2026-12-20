@@ -18,7 +18,6 @@ export type KlijentPodaci = {
   defaultItemDesc?: string | null;
   defaultItemAmount?: number | null;
   autoSendMode?: "nasledi" | "ask" | "auto";
-  fxMode?: "proknjizi" | "prodaj_deo" | "prodaj_sve";
 };
 
 export type GreskeKlijentaPodataka = Partial<Record<"name" | "address" | "billingEmail" | "pib", string>>;

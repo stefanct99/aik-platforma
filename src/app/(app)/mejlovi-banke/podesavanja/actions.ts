@@ -25,9 +25,6 @@ export async function sacuvajPodesavanjaSlanjaAction(
   if (!session) redirect("/prijava");
 
   const autoSendMode = String(formData.get("autoSendMode") || "");
-  const fxMode = String(formData.get("fxMode") || "");
-  const fxSellPercentTekst = String(formData.get("fxSellPercent") || "");
-  const fxSellPercent = fxSellPercentTekst.trim() ? Number(fxSellPercentTekst) : null;
   const sifraOsnova = String(formData.get("sifraOsnova") || "");
   const izuzeciTekst = String(formData.get("izuzeci") || "[]");
 
@@ -38,13 +35,7 @@ export async function sacuvajPodesavanjaSlanjaAction(
     izuzeci = [];
   }
 
-  const rezultat = await sacuvajPodesavanjaSlanja(session.user.id, {
-    autoSendMode,
-    fxMode,
-    fxSellPercent: fxSellPercent != null && Number.isFinite(fxSellPercent) ? Math.trunc(fxSellPercent) : fxSellPercent,
-    sifraOsnova,
-    izuzeci,
-  });
+  const rezultat = await sacuvajPodesavanjaSlanja(session.user.id, { autoSendMode, sifraOsnova, izuzeci });
 
   if (!rezultat.ok) return { greske: rezultat.greske, sacuvano: false };
   return { greske: {}, sacuvano: true };

@@ -3,39 +3,23 @@
 // mejl-banke-podesavanja.test.ts.
 
 export type AutoSendMode = "ask" | "auto";
-export type FxMode = "proknjizi" | "prodaj_deo" | "prodaj_sve";
 // Isto kao Client.autoSendMode (Korak 8a) - "nasledi" ovde ima smisla SAMO na nivou klijenta (opšti izbor
 // firme ne može da nasledi samog sebe, zato Business.autoSendMode iznad koristi uži AutoSendMode).
 export type KlijentAutoSendMode = "nasledi" | "ask" | "auto";
 
 export type GreskePodesavanjaSlanja = {
   autoSendMode?: string;
-  fxMode?: string;
-  fxSellPercent?: string;
   sifraOsnova?: string;
 };
 
-// Validacija forme Mb8 (zadatak tačka 2): autoSendMode/fxMode moraju biti tačno jedna od dozvoljenih
-// vrednosti (forma šalje tekst, ne enum - server nikad ne veruje klijentu). fxSellPercent je obavezan i
-// ceo broj 1-100 SAMO kad je fxMode "prodaj_deo" - u svakom drugom slučaju se NE proverava (poziva se
-// null bez obzira šta je poslato, videti ocisciFxSellPercent ispod).
-export function validirajPodesavanjaSlanja(ulaz: {
-  autoSendMode: string;
-  fxMode: string;
-  fxSellPercent: number | null;
-}): GreskePodesavanjaSlanja {
+// Validacija forme Mb8 (zadatak tačka 2): autoSendMode mora biti tačno jedna od dozvoljenih vrednosti
+// (forma šalje tekst, ne enum - server nikad ne veruje klijentu).
+// Korak 9k: fxMode/fxSellPercent su UKLONJENI odavde - izbor "šta radim sa devizama" se od 9i-2 pravi pri
+// odobravanju (ili kroz "Prodaj devize"), ovaj ekran više ništa ne odlučuje o tome (videti izveštaj).
+export function validirajPodesavanjaSlanja(ulaz: { autoSendMode: string }): GreskePodesavanjaSlanja {
   const greske: GreskePodesavanjaSlanja = {};
   if (ulaz.autoSendMode !== "ask" && ulaz.autoSendMode !== "auto") {
     greske.autoSendMode = "Neispravan izbor.";
-  }
-  if (ulaz.fxMode !== "proknjizi" && ulaz.fxMode !== "prodaj_deo" && ulaz.fxMode !== "prodaj_sve") {
-    greske.fxMode = "Neispravan izbor.";
-  }
-  if (ulaz.fxMode === "prodaj_deo") {
-    const p = ulaz.fxSellPercent;
-    if (p == null || !Number.isInteger(p) || p < 1 || p > 100) {
-      greske.fxSellPercent = "Unesi ceo broj od 1 do 100.";
-    }
   }
   return greske;
 }
@@ -46,14 +30,6 @@ export function validirajPodesavanjaSlanja(ulaz: {
 export function validirajSifruOsnova(sifraOsnova: string): string | undefined {
   if (!/^\d{3}$/.test(sifraOsnova)) return "Unesi tačno 3 cifre.";
   return undefined;
-}
-
-// "Koliko prodajem" ima smisla SAMO uz fxMode="prodaj_deo" (zadatak: "procenat je jedini način delimične
-// prodaje") - svaka druga vrednost fxMode čuva ovo polje kao null, čak i ako forma pošalje broj (npr.
-// korisnik je prebacio na "Prodaj sve automatski" posle kucanja procenta) - sprečava da zastarela
-// vrednost tiho ostane u bazi i izgleda primenjena kad nije.
-export function ocisciFxSellPercent(fxMode: FxMode, fxSellPercent: number | null): number | null {
-  return fxMode === "prodaj_deo" ? fxSellPercent : null;
 }
 
 // Izuzeci po klijentu (Mb8, zadatak - odluka vlasnika): prekidač prikazuje EFEKTIVNO stanje. "nasledi" se
@@ -81,18 +57,14 @@ export function tekstEfektivnogStanja(efektivnoUkljuceno: boolean): string {
 }
 
 // Mejlovi banke, Korak 6b (Mb9/PhMb9, prozor "Kako da obrađujem mejlove banke?") - rečenica pregleda u
-// istaknutoj kutiji, ŽIVO prati trenutni izbor u prozoru (frejm crta samo podrazumevanu kombinaciju
-// auto+prodaj_sve - ostale 3 kombinacije su ovde napisane u istom tonu, videti izveštaj). Prozor NE nudi
-// "prodaj_deo" (zadatak - nema polja za procenat u prozoru), zato uži tip od FxMode.
-export function tekstPregledaOdluke(autoSendMode: AutoSendMode, fxMode: Exclude<FxMode, "prodaj_deo">): string {
-  if (autoSendMode === "auto" && fxMode === "prodaj_sve") {
-    return "Kad banka javi priliv u evrima, pošaljem joj sva dokumenta i prodam ceo iznos. Dinarski račun se popuni odmah, a ti dobiješ mejl.";
-  }
-  if (autoSendMode === "auto" && fxMode === "proknjizi") {
-    return "Kad banka javi priliv, sam pripremim i pošaljem dokumenta banci. Devizni priliv ostaje na računu, a ti dobiješ mejl kad je gotovo.";
-  }
-  if (autoSendMode === "ask" && fxMode === "prodaj_sve") {
-    return "Kad banka javi priliv u evrima, pripremim dokumenta i sačekam tvoje odobrenje. Čim odobriš, prodam ceo iznos i dinarski račun se odmah popuni.";
+// istaknutoj kutiji, ŽIVO prati trenutni izbor u prozoru.
+// Korak 9k: prozor više NE nudi izbor "šta radim sa devizama" (kartica je uklonjena - taj izbor se od
+// 9i-2 pravi pri odobravanju/kroz "Prodaj devize"), zato ova funkcija više ne prima fxMode - "auto" dobija
+// JEDAN fiksan tekst (raw HTML Mb9/PhMb9), "ask" zadržava dosadašnji tekst grane koja NIJE zavisila od
+// fxMode (grana "ask"+"prodaj_sve" je obrisana zajedno sa izborom koji ju je proizvodio).
+export function tekstPregledaOdluke(autoSendMode: AutoSendMode): string {
+  if (autoSendMode === "auto") {
+    return "Kad banka javi priliv, pročitam mejl, popunim dokumenta i pošaljem ih banci. Dobiješ mejl kad je gotovo. Devize ostaju na deviznom računu dok ih ti ne prodaš.";
   }
   return "Kad banka javi priliv, pripremim dokumenta i sačekam tvoje odobrenje. Devizni priliv ostaje na računu dok ne odlučiš da li i koliko prodaješ.";
 }

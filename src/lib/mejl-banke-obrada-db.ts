@@ -564,10 +564,10 @@ export async function obradiMejlBanke(
 
   // Korak 9i-2 (zamenjuje Korak 7a): fxProdatoAmount se VIŠE NE postavlja ovde pri prijemu - odluka
   // "Šta radimo sa devizama?" je sad UVEK korisnikov izbor na ekranu odobravanja (OdobriEkran.tsx), nikad
-  // unapred izveden iz Business.fxMode/fxSellPercent (videti izveštaj Koraka 9i-2 gde se ta polja još
-  // koriste). Automatsko slanje (pokusajAutomatskoSlanje, mejl-banke-auto-slanje-db.ts) nema korisnika da
-  // pita, zato NIKAD ne prodaje - ostaje null i tamo. Svaki novosačuvan mejl zato kreće sa null, bez obzira
-  // na status.
+  // unapred izveden iz Business.fxMode/fxSellPercent (Korak 9k: ta polja više niko ne čita, kolone ostaju
+  // u bazi - migracija je poseban korak). Automatsko slanje (pokusajAutomatskoSlanje, mejl-banke-auto-
+  // slanje-db.ts) nema korisnika da pita, zato NIKAD ne prodaje - ostaje null i tamo. Svaki novosačuvan
+  // mejl zato kreće sa null, bez obzira na status.
   const fxProdatoAmount = null;
 
   // Korak 8h NASTAVAK 3 (zadatak tačka 3, ispravka): dve ISTOVREMENE obrade istog mejla mogu obe proći

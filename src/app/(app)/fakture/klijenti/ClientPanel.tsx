@@ -17,12 +17,6 @@ const AUTO_SEND_OPCIJE = [
   { kljuc: "auto" as const, naziv: "Obradi sve automatski", opis: "Pošaljem banci dokumenta i obavestim te kad je gotovo." },
 ];
 
-const FX_OPCIJE = [
-  { kljuc: "proknjizi" as const, naziv: "Samo proknjiži", opis: "Devize ostaju na deviznom računu." },
-  { kljuc: "prodaj_deo" as const, naziv: "Prodaj deo po izboru", opis: "Prodajem onoliko koliko ti kažeš, na primer 50 %." },
-  { kljuc: "prodaj_sve" as const, naziv: "Prodaj sve automatski", opis: "Ceo iznos odmah prelazi u dinare po kursu banke." },
-];
-
 export function ClientPanel({
   klijent,
   racuni,
@@ -43,7 +37,6 @@ export function ClientPanel({
   const [valuta, setValuta] = useState(klijent?.defaultCurrency ?? "EUR");
   const [jezik, setJezik] = useState<"sr" | "en">((klijent?.defaultLang as "sr" | "en") ?? "sr");
   const [autoSendMode, setAutoSendMode] = useState(klijent?.autoSendMode ?? "nasledi");
-  const [fxMode, setFxMode] = useState(klijent?.fxMode ?? "proknjizi");
 
   // Kontrolisana polja (Korak 8b, otkriveno uzgred dok se gradio modal "Novi klijent" u formi fakture):
   // React 19 posle svake izmene stanja iz <form action={...}> SAMA vraća nekontrolisana polja (ona sa
@@ -257,33 +250,6 @@ export function ClientPanel({
                 </button>
               ))}
               <input type="hidden" name="autoSendMode" value={autoSendMode} />
-
-              {valuta !== "RSD" && (
-                <>
-                  <div>
-                    <span className={styles.naslovSekcije}>Devizni priliv od ovog klijenta</span>
-                    <p className={styles.pomocniTekst}>
-                      Važi samo uz automatsku obradu. Za dinarske uplate ništa ne prodajem.
-                    </p>
-                  </div>
-                  {FX_OPCIJE.map((op) => (
-                    <button
-                      key={op.kljuc}
-                      type="button"
-                      className={`${styles.radioKartica} ${fxMode === op.kljuc ? styles.radioAktivna : ""}`}
-                      onClick={() => setFxMode(op.kljuc)}
-                      disabled={uToku}
-                    >
-                      <span className={styles.radioTacka} />
-                      <span className={styles.radioTekst}>
-                        <span>{op.naziv}</span>
-                        <span className={styles.pomocniTekst}>{op.opis}</span>
-                      </span>
-                    </button>
-                  ))}
-                  <input type="hidden" name="fxMode" value={fxMode} />
-                </>
-              )}
             </div>
           </>
         )}

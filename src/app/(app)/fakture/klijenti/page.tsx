@@ -47,7 +47,6 @@ export default async function KlijentiPage() {
     defaultItemDesc: k.defaultItemDesc,
     defaultItemAmount: k.defaultItemAmount,
     autoSendMode: k.autoSendMode,
-    fxMode: k.fxMode,
     archived: k.archived,
     poslednjaFaktura: poslednjaPoKlijentu.get(k.id)?.toISOString() ?? null,
     imaFaktura: (brojFakturaPoKlijentu.get(k.id) ?? 0) > 0 || (brojPonavljajucihPoKlijentu.get(k.id) ?? 0) > 0,

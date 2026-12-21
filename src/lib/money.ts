@@ -4,6 +4,10 @@
 //   isto za svaku valutu (1.200 €, 850 €, 85.000 din, 2.100 $, ali 441,28 $).
 // - formatNovacPuno (pregled fakture, forme, sam dokument fakture): UVEK dve decimale, bez obzira na
 //   valutu (1.200,00 €, 85.000,00 din).
+// - formatNovacBezDecimala (kartica limita na Početnoj, Korak izgradnje Početne - ispravka): frejmovi
+//   (Dash4_ima/Poc1/Poc2) NIKAD ne prikazuju decimale za ove iznose, ni kad iznos nije ceo dinar
+//   (zaokruženo na ceo dinar) - za razliku od formatNovacKompaktno, koji bi neokrugao iznos ipak prikazao
+//   sa dve decimale.
 const SIMBOLI: Record<string, string> = { EUR: "€", USD: "$", RSD: "din" };
 
 function simbolZaValutu(valuta: string): string {
@@ -19,6 +23,12 @@ export function formatNovacPuno(iznosUNajmanjojJedinici: number, valuta: string)
 export function formatNovacKompaktno(iznosUNajmanjojJedinici: number, valuta: string): string {
   const iznos = iznosUNajmanjojJedinici / 100;
   const broj = iznos.toLocaleString("sr-RS", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return `${broj} ${simbolZaValutu(valuta)}`;
+}
+
+export function formatNovacBezDecimala(iznosUNajmanjojJedinici: number, valuta: string): string {
+  const iznos = Math.round(iznosUNajmanjojJedinici / 100);
+  const broj = iznos.toLocaleString("sr-RS");
   return `${broj} ${simbolZaValutu(valuta)}`;
 }
 
@@ -40,6 +50,13 @@ export function formatProcenat(p: number): string {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   });
+}
+
+// Procenat limita na Početnoj (Korak izgradnje Početne - ispravka): frejm Poc2 NIKAD ne prikazuje
+// decimalu za procenat ("92%", ne "92,3%"/"92,0%") - za razliku od formatProcenat (Knjiga prihoda/
+// sadrzajLimitBanera), koji ostaje nepromenjen jer njegov frejm (Kp7) decimalu ima.
+export function formatProcenatCeo(p: number): string {
+  return Math.round(p).toLocaleString("sr-RS");
 }
 
 // Procenat udela klijenta (Korak 9g, Kp11/Kp12) - jedna decimala, ali BEZ suvišne ",0" (zadatak: "78%",

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatNovacKompaktno, formatNovacPuno, formatProcenat, formatProcenatPrirodno } from "./money";
+import {
+  formatNovacBezDecimala,
+  formatNovacKompaktno,
+  formatNovacPuno,
+  formatProcenat,
+  formatProcenatCeo,
+  formatProcenatPrirodno,
+} from "./money";
 
 describe("formatNovacKompaktno (lista, kartice - Korak 8a ispravka)", () => {
   it("okrugli iznosi bez decimala, za svaku valutu (primeri iz zadatka)", () => {
@@ -30,6 +37,18 @@ describe("formatNovacPuno (pregled fakture, forme, dokument - Korak 8a ispravka)
   });
 });
 
+describe("formatNovacBezDecimala (kartica limita na Početnoj - ispravka)", () => {
+  it("nikad ne prikazuje decimale, ni kad iznos nije ceo dinar", () => {
+    expect(formatNovacBezDecimala(216000050, "RSD")).toBe("2.160.001 din");
+    expect(formatNovacBezDecimala(600000000, "RSD")).toBe("6.000.000 din");
+  });
+
+  it("zaokružuje na najbliži ceo dinar", () => {
+    expect(formatNovacBezDecimala(100049, "RSD")).toBe("1.000 din");
+    expect(formatNovacBezDecimala(100050, "RSD")).toBe("1.001 din");
+  });
+});
+
 describe("formatProcenat (kartica limita, baner upozorenja - Korak 9a/9f)", () => {
   it("jedna decimala, srpski format (zarez)", () => {
     expect(formatProcenat(83.7)).toBe("83,7");
@@ -38,6 +57,18 @@ describe("formatProcenat (kartica limita, baner upozorenja - Korak 9a/9f)", () =
 
   it("ceo broj dobija jednu decimalnu nulu", () => {
     expect(formatProcenat(80)).toBe("80,0");
+  });
+});
+
+describe("formatProcenatCeo (baner limita na Početnoj - ispravka)", () => {
+  it("nikad ne prikazuje decimalu, ni kad procenat nije ceo broj", () => {
+    expect(formatProcenatCeo(92.345)).toBe("92");
+    expect(formatProcenatCeo(80)).toBe("80");
+  });
+
+  it("zaokružuje na najbliži ceo broj", () => {
+    expect(formatProcenatCeo(92.49)).toBe("92");
+    expect(formatProcenatCeo(92.5)).toBe("93");
   });
 });
 

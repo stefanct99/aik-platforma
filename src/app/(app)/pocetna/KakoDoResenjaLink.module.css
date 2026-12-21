@@ -1,0 +1,17 @@
+.link {
+  font-size: 0.875rem;
+  color: var(--color-forest-900);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+:global(.appShell[data-theme="tamni"]) .link {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .link {
+    color: var(--color-text);
+  }
+}

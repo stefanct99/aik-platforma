@@ -418,34 +418,38 @@ async function main() {
       // ažurira (ne pravi novi svaki put) da ukupan klizni zbir (365 dana, ista logika kao
       // izracunajPausalniLimit) ode na traženi "procenat". Iznos ovog reda se računa iz ostatka (zbir
       // SVIH OSTALIH redova u istom periodu), ne iz apsolutnog broja - radi bez obzira koliko druge spec
-      // datoteke ostave iza sebe. "datum" je UVEK ponoć UTC (ne "new Date()" sa vremenom dana) -
-      // izracunajPausalniLimit poredi sa "danas" koje je isto ponoć (src/lib/datum.ts pocetakDanaUtc), pa
-      // bi vreme dana posle ponoći gurnulo red "u budućnost" i isključilo ga iz zbira (nađeno uživo dok
-      // se ovo gradilo).
+      // datoteke ostave iza sebe. "datum"/gornja granica prozora su TRENUTAK poziva ("new Date()"), ne
+      // ponoć UTC - src/app/(app)/pocetna/page.tsx poredi sa "danas = new Date()" (stvaran trenutak), ne sa
+      // ponoći, pa bi ponoć kao gornja granica ISKLJUČILA iz zbira svaki red nastao kasnije istog dana
+      // (npr. markInvoicePaid pri obradi ostalih spec fajlova) - stranica bi ga i dalje računala, pa bi
+      // ukupno na stranici bilo VEĆE od traženog procenta (nađeno uživo kroz ceo e2e paket).
       const LIMIT = 600_000_000;
       const biznis = await prisma.business.findFirstOrThrow({
         where: { name: "E2E Probna Firma" },
       });
-      const danasPonoc = new Date();
-      danasPonoc.setUTCHours(0, 0, 0, 0);
-      const pre365Dana = new Date(danasPonoc);
+      const sada = new Date();
+      const pre365Dana = new Date(sada);
       pre365Dana.setUTCDate(pre365Dana.getUTCDate() - 365);
 
       const ostaliRedovi = await prisma.income.findMany({
         where: {
           businessId: biznis.id,
           id: argumenti.id ? { not: argumenti.id } : undefined,
-          date: { gte: pre365Dana, lte: danasPonoc },
+          date: { gte: pre365Dana, lte: sada },
         },
       });
-      const ostatak = ostaliRedovi.reduce((s, r) => s + (r.amountRsd ?? 0), 0);
+      // Ispravka: dinarski red RSD protivvrednost čita iz "amount", ne "amountRsd" (koji ostaje null za
+      // dinarski - ista logika kao uPrihodRed u src/lib/prihodi-db.ts) - stari zbir je ovde ćutke tretirao
+      // svaki dinarski red kao 0 i promašivao traženi procenat čim bi se nagomilalo dovoljno dinarskih
+      // plaćenih faktura iz drugih spec fajlova (nađeno kroz ceo e2e paket, pocetna.spec.ts "90% limita").
+      const ostatak = ostaliRedovi.reduce((s, r) => s + (r.kind === "dinarski" ? r.amount : (r.amountRsd ?? 0)), 0);
       const amountRsd = Math.round((argumenti.procenat / 100) * LIMIT - ostatak);
 
       const red = await prisma.income.upsert({
         where: { id: argumenti.id ?? "" },
         create: {
           businessId: biznis.id,
-          date: danasPonoc,
+          date: sada,
           currency: "RSD",
           amount: amountRsd,
           rate: null,

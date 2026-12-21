@@ -1,0 +1,42 @@
+.zaglavlje {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+.datum {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.pozdrav {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 400;
+}
+.stanje {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.tackica {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #7bb82d;
+  box-shadow: 0 0 0 4px rgba(123, 184, 45, 0.18);
+}
+.tackicaUpozorenje {
+  background: #e0a526;
+  box-shadow: 0 0 0 4px rgba(224, 165, 38, 0.18);
+}
+
+@media (max-width: 767px) {
+  .pozdrav {
+    font-size: 1.5rem;
+  }
+}

@@ -1,0 +1,188 @@
+.kartica {
+  box-sizing: border-box;
+  padding: 28px;
+  background: var(--color-surface);
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 767px) {
+  .kartica {
+    padding: 16px;
+    gap: 16px;
+  }
+}
+
+.zaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.naslov {
+  font-size: 1.25rem;
+}
+.znacka {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: #fff4db;
+  color: #8a5a00;
+  font-size: 0.875rem;
+}
+:global(.appShell[data-theme="tamni"]) .znacka {
+  background: rgba(255, 190, 70, 0.16);
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znacka {
+    background: rgba(255, 190, 70, 0.16);
+    color: #f2c46b;
+  }
+}
+
+.prazno {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 24px;
+  text-align: center;
+}
+.praznoIkona {
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: var(--color-bg);
+  color: var(--color-mark-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.praznoTekst {
+  font-size: 1rem;
+  color: var(--color-text-muted);
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.red {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fbfbf7;
+  border: 1px solid var(--color-border);
+}
+:global(.appShell[data-theme="tamni"]) .red {
+  background: rgba(255, 255, 255, 0.03);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .red {
+    background: rgba(255, 255, 255, 0.03);
+  }
+}
+@media (max-width: 767px) {
+  .red {
+    padding: 14px 0;
+    background: none;
+    border: 0;
+  }
+}
+
+.ikonicaLimeta,
+.ikonicaCilibar,
+.ikonicaCrvena {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ikonicaLimeta {
+  background: var(--color-icon-chip-bg);
+  color: var(--color-icon-chip-ink);
+}
+.ikonicaCilibar {
+  background: #fff4db;
+  color: #8a5a00;
+}
+:global(.appShell[data-theme="tamni"]) .ikonicaCilibar {
+  background: rgba(255, 190, 70, 0.16);
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ikonicaCilibar {
+    background: rgba(255, 190, 70, 0.16);
+    color: #f2c46b;
+  }
+}
+.ikonicaCrvena {
+  background: var(--color-alert-danger-bg);
+  color: var(--color-alert-danger-text);
+}
+
+.tekst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* Stavka 1 (ispravka): nijedan red ne sme da prelama tekst, ni na desktopu ni na telefonu - naslov i
+   opis skrate se sa "..." kao poslednje rešenje ako ne stanu pored dugmeta (ne prelamaju se). */
+.redNaslov {
+  font-size: 1rem;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.redOpis {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dugmePrimarno,
+.dugmeSekundarno {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.dugmePrimarno {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+.dugmeSekundarno {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-input);
+}

@@ -86,3 +86,30 @@ export function sadrzajLimitBanera(
   }
   return { nivo: "upozorenje", naslov: "Približavaš se limitu za paušalce", poruka };
 }
+
+// Kartica limita na Početnoj (Korak izgradnje Početne, spec 7.2 tačka 3, frejmovi Poc1/Poc2/Dash4_*) -
+// projekcija "Po tvom tempu..." prepisana iz referenca/prototip/js/pocetna.js (LimitCard), čista funkcija
+// porede sa izracunajPausalniLimit iznad (koji ne računa mesečnu istoriju, samo zbir/procenat).
+export function mesecaIstorije(prviDatumUplate: Date | null, danas: Date): number {
+  if (!prviDatumUplate) return 0;
+  const godine = danas.getUTCFullYear() - prviDatumUplate.getUTCFullYear();
+  const meseci = danas.getUTCMonth() - prviDatumUplate.getUTCMonth();
+  return Math.min(12, Math.max(0, godine * 12 + meseci));
+}
+
+// Tekst prepisan doslovno iz prototipa, uključujući "meseca" bez gramatičkog slaganja sa brojem (1
+// mesec/2-4 meseca/5+ meseci) - prototip uvek piše "meseca", nema frejma koji pokazuje drugu vrednost N
+// da se proveri drugačije, zato je ponašanje prepisano kako jeste (navedeno u izveštaju).
+export function projekcijaLimita(procenat: number, ukupno: number, mesecaIstorijeBroj: number): string | null {
+  if (ukupno === 0) return "Pratim od prve uplate";
+  if (mesecaIstorijeBroj < 2) return null;
+  if (procenat >= 100) return "Limit je pređen za ovu godinu";
+
+  const godisnjaProjekcija = (procenat / 100) * (12 / mesecaIstorijeBroj);
+  if (godisnjaProjekcija >= 1) {
+    const mesecnaStopa = procenat / mesecaIstorijeBroj;
+    const meseciDoLimita = Math.max(1, Math.round((100 - procenat) / mesecnaStopa));
+    return `Po tvom tempu prelaziš limit za oko ${meseciDoLimita} meseca`;
+  }
+  return "Po tvom tempu limit ne prelaziš ove godine";
+}

@@ -1,0 +1,71 @@
+/* Raspored kartica Početne (frejm Poc1 - "Počni ovde" red; Poc2/Dash4_* - 2x2 mreža) - isti obrazac kao
+   src/app/(app)/porez/PorezPregled.module.css (.red1/.red2 "display:contents" na telefonu, redosled
+   isključivo preko "order" na svakoj kartici), primenjen ovde na DVE moguće grupe kartica (stanje "Počni
+   ovde" vs. redovno stanje), ne na fiksne 4 kartice kao tamo. */
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.red {
+  display: flex;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.kolonaLeva {
+  flex: 3 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.kolonaDesna {
+  flex: 2 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.stavka {
+  display: flex;
+  min-width: 0;
+}
+/* Ispravka poravnanja: poslednja kartica U KOLONI SA VIŠE KARTICA (stanje "Počni ovde": Limit ostaje
+   prirodne visine, samo Poslednje uplate raste do dna, tačno kao u frejmu Poc1) se razvuče do donje ivice
+   druge kolone (red je "align-items:stretch", ali kolona sama po sebi ne razvlači svoju decu po visini
+   bez eksplicitnog flex-grow). Selektor namerno gleda SAMO ugnježdene ".stavka" (dete kolone), ne i same
+   ".kolonaLeva"/".kolonaDesna" (koje u redovnom stanju NOSE i klasu ".stavka" na istom elementu) - inače
+   "flex:1" ovde nadjača njihov "flex:3 1 0"/"flex:2 1 0" (ista specifičnost, kasnije u fajlu) i pokvari
+   širinski odnos kolona. Redovno stanje (jedna kartica po koloni) ne treba ovo pravilo: kartica sama već
+   ima "flex:1" (videti npr. NadolazeciRokoviKartica.module.css), dovoljno da ispuni već razvučenu kolonu. */
+.kolonaLeva > .stavka:last-child,
+.kolonaDesna > .stavka:last-child {
+  flex: 1;
+}
+
+@media (max-width: 767px) {
+  .red,
+  .kolonaLeva,
+  .kolonaDesna {
+    display: contents;
+  }
+  /* Redosled na telefonu (potvrđeno PhPoc1/PhDash1/PhDash3/PhDash4): Limit prvo, pa Počni-ovde ILI
+     Nadolazeći-rokovi/Dodaj-rešenje (nikad oba u istom prikazu), pa Čeka tebe, pa Poslednje uplate -
+     DRUGAČIJI redosled od desktopa, gde Počni-ovde/Rokovi stoje levo u svom redu, ne na vrhu. */
+  .stavkaLimit {
+    order: 1;
+  }
+  .stavkaPocniOvde,
+  .stavkaRokovi {
+    order: 2;
+  }
+  .stavkaCekaTebe {
+    order: 3;
+  }
+  .stavkaPoslednjeUplate {
+    order: 4;
+  }
+}

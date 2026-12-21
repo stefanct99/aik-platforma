@@ -1,0 +1,103 @@
+.baner {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 16px 20px;
+  border-radius: 12px;
+}
+.amber {
+  background: #fffbf0;
+  border: 1px solid #f3e2b3;
+}
+:global(.appShell[data-theme="tamni"]) .amber {
+  background: rgba(255, 190, 70, 0.07);
+  border-color: rgba(242, 196, 107, 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .amber {
+    background: rgba(255, 190, 70, 0.07);
+    border-color: rgba(242, 196, 107, 0.3);
+  }
+}
+
+.ikonica {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: #fff1d0;
+  color: #8a5a00;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+:global(.appShell[data-theme="tamni"]) .ikonica {
+  background: rgba(255, 190, 70, 0.16);
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ikonica {
+    background: rgba(255, 190, 70, 0.16);
+    color: #f2c46b;
+  }
+}
+
+.tekst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.naslov {
+  font-size: 1rem;
+}
+.poruka {
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.link {
+  font-size: 0.875rem;
+  color: var(--color-forest-900);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  width: fit-content;
+}
+:global(.appShell[data-theme="tamni"]) .link {
+  color: var(--color-text);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .link {
+    color: var(--color-text);
+  }
+}
+
+.dugmad {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.dugmePrimarno,
+.dugmeSekundarno {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.dugmePrimarno {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+.dugmeSekundarno {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-input);
+}

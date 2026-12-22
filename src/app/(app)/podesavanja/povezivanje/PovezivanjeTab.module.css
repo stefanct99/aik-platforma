@@ -77,7 +77,51 @@
   text-underline-offset: 3px;
 }
 
+/* Kartica "Uvoz podataka" (Poništavanje uvoza) - lista brojeva deli izgled sa .red iznad (ista "upadnuta"
+   kutija unutar kartice: bg --color-surface na pozadini --color-bg kartice), samo bez "reda" obrasca
+   (više stavki jedna ispod druge, ne jedan red). */
+.listaBrojeva {
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+}
+.redBroja {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+.redBroja + .redBroja {
+  border-top: 1px solid var(--color-border);
+}
+.redBrojaVrednost {
+  font-weight: 500;
+}
+
+/* Dugme "Poništi uvoz" - u zaglavlju na desktopu (frejm Pov1/Pov2), u sopstvenom redu preko cele širine
+   na telefonu POSLE liste brojeva (frejm PhPov1/PhPov2) - zato se renderuje DVA PUTA, samo jedna kopija
+   je vidljiva (isti princip kao Uvoz.module.css .samoDesktop/.samoTelefon, ovde na 767px kao i ostatak
+   ovog fajla, ne na 1023px kao uvoz - frejm za OVU stranicu lomi tačno tu). */
+.samoDesktop {
+  display: inline-flex;
+}
+.samoTelefon {
+  display: none;
+  width: 100%;
+}
 @media (max-width: 767px) {
+  .samoDesktop {
+    display: none;
+  }
+  .samoTelefon {
+    display: flex;
+  }
+
   .zaglavljeKartice {
     flex-direction: column;
     align-items: flex-start;

@@ -1,0 +1,94 @@
+/* Prozori potvrde/rezultata za poništavanje uvoza (frejmovi PovP/PovR, referenca/povezivanje-uvoz/
+   dizajn/) - unutar Modal-a (sirina/radijus/padding su override 560/20/32, videti PonistiUvozDialog.tsx).
+   Razmak između naslova (h2 u Modal-u) i ovog sadržaja ostaje Modal-ov sopstveni --space-5 (24px, isti kao
+   svi ostali dijalozi, npr. OznaciPlacenomDialog) - NIJE prepravljeno na frejmov doslovni 16px, da ne
+   razbija postojeću konvenciju dijaloga u aplikaciji. */
+.telo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tekst {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+.tekstPriguseno {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.grupa {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.grupaNaslov {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.listaBrojeva {
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+}
+.redBroja {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+}
+.redBroja + .redBroja {
+  border-top: 1px solid var(--color-border);
+}
+.redBrojaVrednost {
+  font-weight: 500;
+}
+
+.naslovSaIkonicom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ikonicaKrug {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.dugmad {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.dugmadJedno {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+  .dugmad {
+    flex-direction: column-reverse;
+  }
+  .dugmad > button {
+    width: 100%;
+  }
+  .dugmadJedno > button {
+    width: 100%;
+  }
+}

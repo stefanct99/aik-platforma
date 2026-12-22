@@ -513,6 +513,14 @@ model RecurringInvoice {
   importBatchId String?
   importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
 
+  // Poništavanje uvoza (zadatak "Poništavanje uvoza podataka", tačka 4): null dok korisnik nije dirao ovaj
+  // predlog - updateRecurringInvoice i postaviStatusPonavljajuce (recurring-invoices.ts) upisuju razlog čim
+  // se STVARNO pozovu (i kad se status vrati nazad na "pauzirana" - korisnik je ipak eksplicitno
+  // interagovao, videti izveštaj). "Nije iz nje generisana nijedna faktura" (zadatak) se NE proverava
+  // posebnim poljem - generisanje zahteva status "aktivna" (recurring-status.ts proveriPonavljanje), pa je
+  // već pokriveno time što aktivacija sama po sebi upisuje dirano.
+  dirano String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -577,6 +585,14 @@ model Invoice {
   // SetNull (ne Cascade) - brisanje ImportBatch (kad to postoji) ne sme da obriše stvarne fakture.
   importBatchId String?
   importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  // Poništavanje uvoza (zadatak "Poništavanje uvoza podataka", tačka 4): null dok korisnik ništa nije
+  // uradio sa ovom fakturom posle uvoza - čim JEDNA od markInvoicePaid/voidInvoice/updateInvoiceWithItems/
+  // promeniBrojFakture/sendReminder/resendInvoice (invoices.ts) ili odobravanje mejla banke koji je uparen
+  // sa OVOM fakturom (bank-emails-odobri-db.ts) stvarno izmeni fakturu, upisuje RAZLOG (ne samo true/false)
+  // - poništaj to čita da izgradi grupu "Ostaje, jer si ih menjao" bez ponovnog izvođenja signala iz
+  // statusa/događaja/uplata. Nebitno za fakture van uvoza (uvek ostaje null, bezopasno).
+  dirano String?
 
   items      InvoiceItem[]
   events     InvoiceEvent[]
@@ -700,6 +716,12 @@ model Income {
   // "Prvi ulaz" deo 2 (uvoz podataka): oznaka uvoza - null za uplate nastale normalnim putem.
   importBatchId String?
   importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
+  // Poništavanje uvoza (zadatak "Poništavanje uvoza podataka", tačka 4): null dok korisnik nije ručno
+  // ispravio ovaj prihod (ispraviPrihod u prihodi-db.ts upisuje razlog). NAMERNO se NE postavlja u
+  // popuniKurseveKojiNedostaju (kursevi-db.ts) - taj automatski upis kursa je deo SAMOG uvoza (odloženo
+  // van transakcije zbog mreže), ne korisnikova izmena, pa ne sme da učini uplatu "dirano".
+  dirano String?
 
   // Korak 8g - partija knjiženja (NBS obaveštenje o dinarskom prilivu): OBAVEZNA za kind="dinarski" iz
   // mejl_banke toka (ručno uneta na ekranu odobravanja, videti mejl-banke-odobri.ts validirajOdobrenje),
@@ -1053,6 +1075,14 @@ model ImportBatch {
   // POSLE poslednjeg pregleda (createdAt > lastFinalizedAt - tek za njih duplikat/ponavljanje postavlja
   // podrazumevani "included").
   lastFinalizedAt DateTime?
+
+  // Poništavanje uvoza (Podešavanja > Povezivanje, zadatak "Poništavanje uvoza podataka") - "zavrsen" ->
+  // "ponisten" je atomski prelaz (updateMany PRVO u transakciji, isti princip kao "spremno"->"zavrsen"
+  // iznad), pa revertedAt/revertedByUserId postoje SAMO kad je status "ponisten". Firma u v1 ima tačno
+  // jednog vlasnika (Business.ownerId) - revertedByUserId je zato danas uvek taj isti korisnik, ali polje
+  // ostaje eksplicitno (ne izvedeno iz business.ownerId) kao istorijski zapis ko je stvarno kliknuo.
+  revertedAt       DateTime?
+  revertedByUserId String?
 
   files             ImportFile[]
   invoiceRows       ImportInvoiceRow[]

@@ -106,6 +106,8 @@ export async function updateRecurringInvoice(
   const postojeca = await nadjiPonavljajucuKorisnika(userId, id);
   if (!postojeca) return { ok: false, razlog: "Ponavljajuća faktura ne postoji." };
 
+  // dirano (Poništavanje uvoza, uvoz-podataka/uvoz-ponisti.ts): bilo koja izmena preko "Uredi" znači da
+  // korisnik nije samo pogledao predlog nastao iz uvoza, nego ga je stvarno promenio.
   await prisma.recurringInvoice.update({
     where: { id },
     data: {
@@ -116,6 +118,7 @@ export async function updateRecurringInvoice(
       startDate: pocetakDanaUtc(podaci.startDate),
       endDate: podaci.endDate ? pocetakDanaUtc(podaci.endDate) : null,
       mode: podaci.mode,
+      dirano: "izmenjena",
     },
   });
   return { ok: true };
@@ -129,7 +132,12 @@ export async function postaviStatusPonavljajuce(
 ): Promise<AzuriranjePonavljajuceRezultat> {
   const postojeca = await nadjiPonavljajucuKorisnika(userId, id);
   if (!postojeca) return { ok: false, razlog: "Ponavljajuća faktura ne postoji." };
-  await prisma.recurringInvoice.update({ where: { id }, data: { status } });
+  // dirano (Poništavanje uvoza): i vraćanje nazad na "pauzirana" se broji kao dirano - korisnik je svesno
+  // interagovao sa predlogom, čak i ako se predomislio (odluka zadatka, videti izveštaj).
+  await prisma.recurringInvoice.update({
+    where: { id },
+    data: { status, dirano: status === "aktivna" ? "aktivirana" : "ponovo_pauzirana" },
+  });
   return { ok: true };
 }
 

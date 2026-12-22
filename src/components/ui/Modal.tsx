@@ -24,7 +24,9 @@ export function Modal({
   radijus,
   padding,
 }: {
-  naslov: string;
+  /** String za većinu dijaloga; ReactNode kad naslov ide uz ikonicu (npr. prozor rezultata poništavanja
+      uvoza, PovR) - string i dalje zadovoljava ReactNode, pa ovo ne menja postojeće pozivaoce. */
+  naslov: ReactNode;
   children: ReactNode;
   onClose?: () => void;
   /** Širina kartice u px (podrazumevano 440, iz CSS-a) - npr. Korak 8d-6, dijalog "Raspored" (840px, Fak24). */

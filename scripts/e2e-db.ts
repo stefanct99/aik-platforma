@@ -1680,6 +1680,89 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "create-completed-import": {
+      // Poništavanje uvoza (e2e/ponisti-uvoz.spec.ts) - seeduje VEĆ ZAVRŠEN uvoz DIREKTNO (bez vožnje kroz
+      // ubacivanje -> pregled -> potvrda, koji je već pokriven u e2e/prvi-ulaz-uvoz.spec.ts) - jedna
+      // faktura "placena" (sa svojom Income preko importBatchId, isti kod kao pravi potvrdiUvoz -
+      // createInvoiceWithHistory), jedna "poslata" (test je kasnije ručno označava kao plaćenu preko UI-a,
+      // da proveri da DIRANA faktura ostaje posle poništaja), jedna uplata bez fakture, jedna ponavljajuća
+      // "pauzirana".
+      const { createInvoiceWithHistory } = await import("../src/lib/invoices");
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = await prisma.client.create({
+        data: { businessId: biznis.id, name: "E2E Uvoz Poništi Klijent", address: "Test adresa 1" },
+      });
+
+      const batch = await prisma.importBatch.create({
+        data: { businessId: biznis.id, status: "zavrsen", committedAt: new Date("2026-12-22T09:00:00.000Z") },
+      });
+      await prisma.importFile.create({
+        data: { importBatchId: batch.id, fileName: "fakture.xlsx", sizeBytes: 100, status: "procitano" },
+      });
+      await prisma.importFile.create({
+        data: { importBatchId: batch.id, fileName: "uplate.xlsx", sizeBytes: 100, status: "procitano" },
+      });
+
+      const datum = new Date("2026-12-20T00:00:00.000Z");
+      const fakturaPlacena = await createInvoiceWithHistory(biznis.id, {
+        clientId: klijent.id,
+        currency: "RSD",
+        lang: "sr",
+        issueDate: datum,
+        dueDays: 15,
+        status: "placena",
+        sentAt: datum,
+        paidDate: datum,
+        items: [{ desc: "E2E uvezena faktura", qty: 1, price: 100000 }],
+        importBatchId: batch.id,
+      });
+      const fakturaNedirana = await createInvoiceWithHistory(biznis.id, {
+        clientId: klijent.id,
+        currency: "RSD",
+        lang: "sr",
+        issueDate: datum,
+        dueDays: 15,
+        status: "poslata",
+        sentAt: datum,
+        items: [{ desc: "E2E uvezena faktura 2", qty: 1, price: 50000 }],
+        importBatchId: batch.id,
+      });
+      await prisma.income.create({
+        data: {
+          businessId: biznis.id,
+          date: datum,
+          currency: "RSD",
+          amount: 30000,
+          amountRsd: 30000,
+          source: "rucno",
+          kind: "dinarski",
+          importBatchId: batch.id,
+        },
+      });
+      const ponavljajuca = await prisma.recurringInvoice.create({
+        data: {
+          businessId: biznis.id,
+          clientId: klijent.id,
+          amount: 20000,
+          dayOfMonth: 20,
+          startDate: datum,
+          mode: "ask",
+          status: "pauzirana",
+          nextDate: new Date("2027-01-20T00:00:00.000Z"),
+          importBatchId: batch.id,
+        },
+      });
+
+      console.log(
+        JSON.stringify({
+          importBatchId: batch.id,
+          fakturaPlacenaId: fakturaPlacena.id,
+          fakturaNediranaId: fakturaNedirana.id,
+          recurringId: ponavljajuca.id,
+        }),
+      );
+      break;
+    }
     case "cisti-uvoz-podataka": {
       // "Prvi ulaz" deo 2 (uvoz podataka, e2e/prvi-ulaz-uvoz.spec.ts) - briše sve što je ceo tok (ubacivanje
       // -> pregled -> potvrda) stvarno upisao preko E2E Probne Firme, da ponovljeno pokretanje paketa (ili

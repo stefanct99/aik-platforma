@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/Button";
 import { Toggle } from "@/components/ui/Toggle";
 import { IkonaKopiraj, IkonaKvacica } from "@/components/ui/icons";
 import { generisiNoviKalendarTokenAction, promeniKalendarSinhronizacijuAction } from "./actions";
+import { PonistiUvozDialog } from "./PonistiUvozDialog";
+import { porukaUvozOd, type KarticaUvozaPodataka } from "@/lib/uvoz-podataka/uvoz-ponisti-tekst";
 import styles from "./PovezivanjeTab.module.css";
 
 function KopirajDugme({ vrednost }: { vrednost: string }) {
@@ -29,15 +31,24 @@ export function PovezivanjeTab({
   adresaZaPrijem,
   kalendarUrl: pocetniKalendarUrl,
   kalendarSyncEnabled,
+  karticaUvoza,
 }: {
   adresaZaPrijem: string;
   kalendarUrl: string;
   kalendarSyncEnabled: boolean;
+  karticaUvoza: KarticaUvozaPodataka | null;
 }) {
   const [kalendarUrl, setKalendarUrl] = useState(pocetniKalendarUrl);
   const [sinhronizacija, setSinhronizacija] = useState(kalendarSyncEnabled);
   const [, pokreni] = useTransition();
   const [generisanjeUToku, setGenerisanjeUToku] = useState(false);
+  // ID uvoza umesto golog boolean-a (bag otkriven e2e testom): "Poništi uvoz" (izvrsiPonistavanjeUvozaAction)
+  // revalidira OVU stranicu preko revalidatePath, pa server posle uspešnog zahteva vrati NOVU karticaUvoza
+  // (null - batch više nije "zavrsen") PRE nego što PonistiUvozDialog stigne da prikaže prozor rezultata.
+  // Da dijalog ne bi nestao zajedno sa karticom (uslov bi tad bio "dijalogOtvoren && karticaUvoza", a
+  // karticaUvoza je već null), ID se pamti ODVOJENO, u trenutku otvaranja - dijalog ostaje montiran sve
+  // dok ga sam ne zatvori (dugme "U redu"), bez obzira na kasniju promenu karticaUvoza.
+  const [otvorenImportBatchId, setOtvorenImportBatchId] = useState<string | null>(null);
 
   function generisiNoviToken() {
     setGenerisanjeUToku(true);
@@ -109,6 +120,56 @@ export function PovezivanjeTab({
           </a>
         </div>
       </div>
+
+      {karticaUvoza && (
+        <div className={styles.kartica}>
+          <div className={styles.zaglavljeKartice}>
+            <div>
+              <div className={styles.naslov}>Uvoz podataka</div>
+              <div className={styles.opis}>Fakture i uplate uvezene pri prvom ulazu.</div>
+            </div>
+            <Button
+              varijanta="sekundarno"
+              className={styles.samoDesktop}
+              onClick={() => setOtvorenImportBatchId(karticaUvoza.importBatchId)}
+            >
+              Poništi uvoz
+            </Button>
+          </div>
+          <span className={styles.opis}>
+            {porukaUvozOd(karticaUvoza.datumZavrsetka, karticaUvoza.brojFajlova)}
+          </span>
+          <div className={styles.listaBrojeva}>
+            <div className={styles.redBroja}>
+              <span>Fakture</span>
+              <span className={styles.redBrojaVrednost}>{karticaUvoza.upisano.fakture}</span>
+            </div>
+            <div className={styles.redBroja}>
+              <span>Uplate</span>
+              <span className={styles.redBrojaVrednost}>{karticaUvoza.upisano.uplate}</span>
+            </div>
+            <div className={styles.redBroja}>
+              <span>Ponavljajuće fakture</span>
+              <span className={styles.redBrojaVrednost}>{karticaUvoza.upisano.ponavljajuce}</span>
+            </div>
+          </div>
+          <Button
+            varijanta="sekundarno"
+            puniRed
+            className={styles.samoTelefon}
+            onClick={() => setOtvorenImportBatchId(karticaUvoza.importBatchId)}
+          >
+            Poništi uvoz
+          </Button>
+        </div>
+      )}
+
+      {otvorenImportBatchId && (
+        <PonistiUvozDialog
+          importBatchId={otvorenImportBatchId}
+          onClose={() => setOtvorenImportBatchId(null)}
+        />
+      )}
     </div>
   );
 }

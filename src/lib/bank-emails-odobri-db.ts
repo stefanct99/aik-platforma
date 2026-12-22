@@ -139,9 +139,12 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
       }
 
       if (faktura && faktura.status !== "placena") {
+        // dirano (Poništavanje uvoza, uvoz-podataka/uvoz-ponisti.ts): treći (i poslednji) put kod koji
+        // može da upiše "placena" POSLE uvoza - markInvoicePaid i ovo (invoices.ts upisuje isti razlog za
+        // oba, poništaj ih ne mora da razlikuje).
         await tx.invoice.update({
           where: { id: faktura.id },
-          data: { status: "placena", paidDate: mejl.receivedAt },
+          data: { status: "placena", paidDate: mejl.receivedAt, dirano: "placena" },
         });
         await tx.invoiceEvent.create({
           data: { invoiceId: faktura.id, tip: "placena", datum: mejl.receivedAt },

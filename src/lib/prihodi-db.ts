@@ -128,14 +128,17 @@ export async function ispraviPrihod(
     } catch {
       return { ok: false, razlog: "Kurs mora biti broj veći od 0." };
     }
+    // dirano (Poništavanje uvoza, uvoz-podataka/uvoz-ponisti.ts): ručna ispravka kursa - RAZLIČITO od
+    // popuniKurseveKojiNedostaju (kursevi-db.ts), koji je deo SAMOG uvoza (deferred FX dopuna), ne
+    // korisnikova izmena, i zato namerno NE upisuje dirano.
     await prisma.income.update({
       where: { id: red.id },
-      data: { rate: podaci.kurs, amountRsd, description: podaci.opis },
+      data: { rate: podaci.kurs, amountRsd, description: podaci.opis, dirano: "ispravljen" },
     });
   } else {
     await prisma.income.update({
       where: { id: red.id },
-      data: { description: podaci.opis },
+      data: { description: podaci.opis, dirano: "ispravljen" },
     });
   }
   return { ok: true };

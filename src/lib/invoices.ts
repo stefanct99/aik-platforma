@@ -252,7 +252,12 @@ export async function markInvoicePaid(
   const ukupno = stavke.reduce((z, st) => z + st.qty * st.price, 0);
 
   await prisma.$transaction([
-    prisma.invoice.update({ where: { id: faktura.id }, data: { status: "placena", paidDate: datumUplate } }),
+    // dirano (Poništavanje uvoza, uvoz-podataka/uvoz-ponisti.ts): "placena" ručno POSLE uvoza - različito
+    // od uvoza koji fakturu upisuje direktno kao "placena" (tad se ovaj kod uopšte ne poziva).
+    prisma.invoice.update({
+      where: { id: faktura.id },
+      data: { status: "placena", paidDate: datumUplate, dirano: "placena" },
+    }),
     prisma.invoiceEvent.create({ data: { invoiceId: faktura.id, tip: "placena", datum: datumUplate } }),
     prisma.income.create({
       data: {
@@ -290,9 +295,11 @@ export async function voidInvoice(
 
   const sad = new Date();
   await prisma.$transaction([
+    // dirano (Poništavanje uvoza): uvoz nikad ne pravi fakturu direktno kao "stornirana" - ovaj status je
+    // uvek znak stvarne korisnikove akcije.
     prisma.invoice.update({
       where: { id: faktura.id },
-      data: { status: "stornirana", voidedAt: sad, voidNotifyClient: obavestiMejlom },
+      data: { status: "stornirana", voidedAt: sad, voidNotifyClient: obavestiMejlom, dirano: "stornirana" },
     }),
     prisma.invoiceEvent.create({ data: { invoiceId: faktura.id, tip: "stornirana", datum: sad } }),
   ]);
@@ -321,6 +328,9 @@ export async function sendReminder(userId: string, invoiceId: string): Promise<b
   const sad = new Date();
   await prisma.$transaction([
     prisma.invoiceEvent.create({ data: { invoiceId: faktura.id, tip: "podsetnik_poslat", datum: sad } }),
+    // dirano (Poništavanje uvoza): podsetnik ne menja nijedno drugo polje fakture - bez ovoga bi ostala
+    // nerazlučiva od uvoza (uvoz nikad ne šalje podsetnik).
+    prisma.invoice.update({ where: { id: faktura.id }, data: { dirano: "podsetnik_poslat" } }),
   ]);
   if (klijent?.billingEmail) {
     await posaljiRazvojniMejl(
@@ -374,6 +384,10 @@ export async function updateInvoiceWithItems(
         items: {
           create: podaci.items.map((st, i) => ({ desc: st.desc, qty: st.qty, price: st.price, redosled: i })),
         },
+        // dirano (Poništavanje uvoza): i nacrt napravljen normalnim putem prolazi ovuda (bezopasno - nema
+        // importBatchId, poništaj ga nikad ne čita), ali ovo je JEDINA izmena uvezene fakture koja ne menja
+        // ni status ni događaje ni uplatu - bez eksplicitne oznake bi ostala nerazlučiva od netaknute.
+        dirano: "izmenjena",
       },
     }),
   ]);
@@ -529,7 +543,12 @@ export async function resendInvoice(
   }
 
   const sad = new Date();
-  await prisma.invoiceEvent.create({ data: { invoiceId, tip: "ponovo_poslata", datum: sad } });
+  await prisma.$transaction([
+    prisma.invoiceEvent.create({ data: { invoiceId, tip: "ponovo_poslata", datum: sad } }),
+    // dirano (Poništavanje uvoza): isti razlog kao sendReminder - "ponovo_poslata" ne menja nijedno drugo
+    // polje fakture, uvoz ga nikad ne upisuje.
+    prisma.invoice.update({ where: { id: invoiceId }, data: { dirano: "ponovo_poslata" } }),
+  ]);
 
   const imeFirme = `${(puna.business.ownerName || "").trim()} ${puna.business.name}`.trim();
   await posaljiRazvojniMejl(
@@ -587,7 +606,9 @@ export async function promeniBrojFakture(
   if (!slobodan) return { ok: false, razlog: `Broj ${noviBroj} je već zauzet.` };
 
   await prisma.$transaction(async (tx) => {
-    await tx.invoice.update({ where: { id: faktura.id }, data: { number: noviBroj } });
+    // dirano (Poništavanje uvoza): ručna promena broja ne menja status/događaje/uplatu - isti razlog kao
+    // updateInvoiceWithItems.
+    await tx.invoice.update({ where: { id: faktura.id }, data: { number: noviBroj, dirano: "broj_promenjen" } });
     const trenutni = await tx.invoiceCounter.findUnique({
       where: { businessId_year: { businessId: faktura.businessId, year: godina } },
     });

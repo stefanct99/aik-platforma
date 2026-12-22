@@ -18,10 +18,14 @@ const nextConfig: NextConfig = {
   // Server Action (FormData) - Next.js podrazumevano ograničava telo zahteva na 1 MB, pa bi veći fajl
   // pao na OVOJ granici pre nego što stigne do naše sopstvene provere veličine (koja bi inače ispisala
   // jasnu poruku na srpskom). 21 MB ostavlja rezervu za multipart/form-data zaglavlja (NE 20 MB tačno).
+  // "Prvi ulaz" (onboarding deo 1/2): proxy.ts sada mora da hvata i /porez/:path* (zbog provere da li je
+  // "Prvi ulaz" završen), pa telo ovog istog uploada sada prolazi i kroz proxy-jevo SOPSTVENO,
+  // ODVOJENO ograničenje (podrazumevano 10 MB) - bez ovoga bi ga proxy odsekao PRE Server Action-a iznad.
   experimental: {
     serverActions: {
       bodySizeLimit: "21mb",
     },
+    proxyClientMaxBodySize: "21mb",
   },
 };
 

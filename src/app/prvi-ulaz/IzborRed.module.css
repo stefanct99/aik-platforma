@@ -1,0 +1,140 @@
+/* Red za izbor (Korak 1/2/3, frejmovi BgB1/BgOb21/BgOb31) - kružić sa kvačicom + naslov + opis +
+   opciona "Preporučeno" značka. Boje pročitane direktno iz BgB1 (svetla) i BgB2 (tamna) - nema
+   postojećeg tokena za žuto-zelenu značku (proveren src/styles/theme.css), zato lokalne vrednosti,
+   isti obrazac dualnog selektora kao RadioKartica.module.css. */
+
+.red {
+  width: 100%;
+  padding: 18px 20px;
+  border-radius: 14px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--color-border-input);
+  background: var(--color-surface);
+}
+
+/* Dodatak: najduži naslov ("Preskačem, porez plaćam sam", data-testid "bez-preloma" - MORA da stane u
+   jedan red) na 365px ide do same ivice reda sa izvornim razmakom (18px 20px, frejm PhBgOb21/22) - manji
+   bočni razmak reda SAMO na telefonu, font ostaje 1rem (.naslov iznad, nepromenjen). */
+@media (max-width: 1023px) {
+  .red {
+    padding: 18px 10px;
+  }
+}
+
+/* Sadržaj je stvarno dugme (klik bira red) - "Kako do rešenja" je PRAVO dugme (otvara modal), zato ne
+   sme da bude ugnježdeno u drugo <button> (nevažeći HTML); .red ostaje <div>, ova klasa je <button>. */
+.dugme {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  text-align: left;
+  font-family: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.red.izabran {
+  border-color: #d3e3ae;
+  background: #fbfcf7;
+}
+/* ":global(...)" je OBAVEZNO ovde - ".appShell" je GLOBALNA klasa (AuthShell.tsx je postavlja kao
+   običan string, ne kao CSS modul); bez :global() CSS modul je hashuje u lokalnu klasu koja se NIKAD ne
+   poklapa sa stvarnom ".appShell" u DOM-u, pa tamna varijanta ćutke nikad ne bi bila primenjena. */
+:global(.appShell[data-theme="tamni"]) .red.izabran {
+  border-color: rgba(200, 241, 105, 0.45);
+  background: rgba(200, 241, 105, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .red.izabran {
+    border-color: rgba(200, 241, 105, 0.45);
+    background: rgba(200, 241, 105, 0.06);
+  }
+}
+
+.krug {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--color-border-input);
+}
+
+.krug.izabran {
+  border: none;
+  background: #0f2a22;
+  color: #c8f169;
+}
+:global(.appShell[data-theme="tamni"]) .krug.izabran {
+  background: #c8f169;
+  color: #0f2a22;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .krug.izabran {
+    background: #c8f169;
+    color: #0f2a22;
+  }
+}
+
+.sadrzaj {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.naslovRed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.naslov {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.znacka {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: #eef5db;
+  color: #4a6a1c;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+:global(.appShell[data-theme="tamni"]) .znacka {
+  background: rgba(200, 241, 105, 0.14);
+  color: #c8f169;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znacka {
+    background: rgba(200, 241, 105, 0.14);
+    color: #c8f169;
+  }
+}
+
+.opis {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.extraOmot {
+  padding-left: 34px; /* širina kružića (20px) + razmak (14px) - poravnanje sa tekstom iznad */
+  margin-top: 6px;
+}

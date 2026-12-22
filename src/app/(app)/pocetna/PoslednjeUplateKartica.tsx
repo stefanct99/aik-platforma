@@ -1,11 +1,16 @@
-// "Poslednje uplate" (frejm Poc2/Dash4_*, spec 7.2 tačka 4) - poslednje 3 uplate povezane sa fakturom.
+// "Poslednje uplate" (Korak Početna v2, frejm Po1/PhPo1) - poslednje 3 uplate povezane sa fakturom.
+// Frejm dodaje status-značku ("Proknjiženo"/"Čeka odobrenje"/"Poslato automatski") i UKLANJA avatar
+// krug i referencu "Faktura X ·" iz v1 - ALI ta tri statusa dolaze iz mejlova banke (BankEmail), ne iz
+// primljenog prihoda (PrihodRed, bez takvog polja) - veza između njih ne postoji u modelu podataka, pa bi
+// prikaz pravog statusa zahtevao novu šemu/logiku van onoga što je zadatak tražio ("tanke linije", "dva
+// reda na telefonu"). Pojednostavljeno: SVAKI red ovde je VEĆ upisan prihod, pa uvek nosi "Proknjiženo" -
+// neslaganje (pojednostavljenje) prijavljeno u izveštaju.
 import Link from "next/link";
-import { formatNovacKompaktno } from "@/lib/money";
+import { formatNovacKompaktno, formatNovacBezDecimala } from "@/lib/money";
 import type { UplataZaPrikaz } from "@/lib/pocetna-uplate";
-import { formatDatumUplate, indeksBojeAvatara } from "@/lib/pocetna-uplate";
+import { formatDatumUplate } from "@/lib/pocetna-uplate";
+import { IkonaInbox } from "@/components/ui/icons";
 import styles from "./PoslednjeUplateKartica.module.css";
-
-const BOJE_AVATARA = [styles.avatarA, styles.avatarB, styles.avatarC];
 
 export function PoslednjeUplateKartica({ uplate, danas }: { uplate: UplataZaPrikaz[]; danas: Date }) {
   return (
@@ -13,12 +18,14 @@ export function PoslednjeUplateKartica({ uplate, danas }: { uplate: UplataZaPrik
       <div className={styles.zaglavlje}>
         <span className={styles.naslov}>Poslednje uplate</span>
         <Link href="/knjiga-prihoda" className={styles.link}>
-          Sve uplate
+          Prikaži sve
         </Link>
       </div>
       {uplate.length === 0 ? (
         <div className={styles.prazno}>
-          <span className={styles.praznoIkona} />
+          <span className={styles.praznoIkona}>
+            <IkonaInbox size={26} />
+          </span>
           <span className={styles.praznoNaslov}>Još nema uplata</span>
           <span className={styles.praznoOpis}>
             Čim stigne prvi mejl banke ili proknjižiš prvu fakturu, uplate se pojavljuju ovde.
@@ -28,21 +35,16 @@ export function PoslednjeUplateKartica({ uplate, danas }: { uplate: UplataZaPrik
         <div className={styles.lista}>
           {uplate.map((u) => (
             <div key={u.id} className={styles.red}>
-              <span className={`${styles.avatar} ${BOJE_AVATARA[indeksBojeAvatara(u.klijentId)]}`}>
-                {u.klijentIme.charAt(0).toUpperCase()}
-              </span>
-              <div className={styles.tekst}>
+              <div className={styles.gornjiRed}>
                 <span className={styles.klijent}>{u.klijentIme}</span>
-                <span className={styles.referenca}>
-                  <span className={styles.fakturaDeo}>Faktura {u.brojFakture} · </span>
-                  {formatDatumUplate(u.datum, danas)}
+                <span className={styles.iznos}>
+                  <span className={styles.iznosDesktop}>+ {formatNovacKompaktno(u.iznos, u.valuta)}</span>
+                  <span className={styles.iznosMobilni}>+ {formatNovacBezDecimala(u.iznos, u.valuta)}</span>
                 </span>
               </div>
-              <div className={styles.iznosi}>
-                <span className={styles.iznos}>{formatNovacKompaktno(u.iznos, u.valuta)}</span>
-                {u.iznosRsd != null && u.valuta !== "RSD" && (
-                  <span className={styles.iznosRsd}>{formatNovacKompaktno(u.iznosRsd, "RSD")}</span>
-                )}
+              <div className={styles.donjiRed}>
+                <span className={styles.datum}>{formatDatumUplate(u.datum, danas)}</span>
+                <span className={styles.status}>Proknjiženo</span>
               </div>
             </div>
           ))}

@@ -1008,6 +1008,14 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "delete-pocetna-raspored": {
+      // Čisti sačuvani raspored sekcija Početne v2 (panel "Prilagodi početnu") posle testova koji ga
+      // menjaju - sledeći testovi (i druge spec datoteke u istom serijalu) očekuju podrazumevani raspored.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.pocetnaRaspored.deleteMany({ where: { userId: biznis.ownerId } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "kalendar-cisti": {
       // Korak 10f-3: e2e/kalendar-placanje.spec.ts sad označava fakture KAO PLAĆENE preko stvarnog
       // markInvoicePaid toka (Income.invoiceId je onDelete:SetNull, NE Cascade - brisanje same fakture
@@ -1331,6 +1339,30 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "resetuj-prvi-ulaz": {
+      // "Prvi ulaz" (onboarding deo 1/2) - vraća probnu firmu na nezavršen tok (podrazumevano Korak 1,
+      // ili argumenti.korak ako je dat - npr. za test osvežavanja na Koraku 2) da test stvarno vidi
+      // /prvi-ulaz, NE direktno dovršen tok iz e2e-seed.ts. Vraća se preko "zavrsi-prvi-ulaz" na kraju
+      // testa - isti obrazac kao "postavi-onboarding-korak2"/"zavrsi-onboarding" iznad.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.business.update({
+        where: { id: biznis.id },
+        data: {
+          prviUlazKorak: (argumenti.korak as number | undefined) ?? 1,
+          prviUlazCompletedAt: null,
+          prviUlazUvozPodataka: null,
+        },
+      });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "zavrsi-prvi-ulaz": {
+      const { finishPrviUlaz } = await import("../src/lib/business");
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await finishPrviUlaz(biznis.ownerId);
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     case "create-other-user": {
       // Drugi korisnik/firma SA POZNATOM lozinkom (za razliku od "create-other-business", čija se lozinka
       // odmah odbacuje) - treba kad test mora STVARNO da se uloguje kao taj korisnik u novom browser
@@ -1339,7 +1371,9 @@ async function main() {
       // ruta vrati 404 (sopstveni potpis ne postoji), ne potpis probne firme.
       const { randomBytes } = await import("node:crypto");
       const { auth } = await import("../src/lib/auth");
-      const { saveOnboardingStep1, saveOnboardingStep2, finishOnboarding } = await import("../src/lib/business");
+      const { saveOnboardingStep1, saveOnboardingStep2, finishOnboarding, finishPrviUlaz } = await import(
+        "../src/lib/business"
+      );
       const sufiks = randomBytes(6).toString("hex");
       const email = `e2e-drugi-korisnik-${sufiks}@aik-test.local`;
       const password = `E2e-${randomBytes(9).toString("hex")}`;
@@ -1361,6 +1395,10 @@ async function main() {
       });
       await saveOnboardingStep2(korisnik.id, { street: "Druga 3", city: "Novi Sad", zip: "21000" });
       await finishOnboarding(korisnik.id);
+      // Testovi koji koriste ovaj nalog se STVARNO loguju kroz UI i očekuju da stignu na /pocetna - bez
+      // ovoga, novi nalog (nepokriven migracijom) bi bio preusmeren na "Prvi ulaz" (isti princip kao
+      // scripts/e2e-seed.ts).
+      await finishPrviUlaz(korisnik.id);
       console.log(JSON.stringify({ userId: korisnik.id, email, password }));
       break;
     }

@@ -1,18 +1,29 @@
-// "Čeka tebe" (Početna, spec 7.2 tačka 3, frejm Poc2/Dash4_*): stavke koje traže odluku korisnika.
-// Redosled: prvo najhitnije (rokovi - kasne fakture), pa novac (mejlovi banke). Spec/prototip
-// (referenca/prototip/js/selectors.js waitingForYouItems) dodaju i "rok za porez" kao treću vrstu stavke
-// ovde - ALI frejmovi Dash4_ima (rok za porez dospeva sutra) i Dash4_auto (bez dospevanja) imaju
-// IDENTIČNU Čeka tebe karticu (ista 2 stavke, isti redosled) - rok za porez se NE duplira ovde jer je već
-// prikazan u kartici "Nadolazeći rokovi" i u rečenici stanja (src/lib/pocetna-status.ts). Frejm pobeđuje
-// - ovo je neslaganje prijavljeno u izveštaju.
-import { formatNovacPuno } from "./money";
+// "Čeka tebe" (Početna, spec 7.2 tačka 3, frejm Poc2/Dash4_*/Po1 - Korak Početna v2): stavke koje traže
+// odluku korisnika. Redosled: prvo najhitnije (rokovi - kasne fakture), pa novac (mejlovi banke), pa rok za
+// porez (ako je hitan). V1 je NAMERNO isključivao rok za porez odavde (frejmovi Dash4_ima/auto su imali
+// identičnu karticu bez njega - već je prikazan u "Nadolazeći rokovi" i u rečenici stanja). Frejm Po1
+// (Početna v2) sada EKSPLICITNO prikazuje "Porez i doprinosi" kao treću stavku ovde - frejm pobeđuje, ova
+// stavka je DODATA. Redosled u Po1 je "Odobri mejl banke" pa "Faktura kasni" pa "Porez i doprinosi" (novac
+// pre roka), ALI to je jedan jedini primer sa po tačno jednom stavkom svake vrste - nedovoljno da pouzdano
+// zaključimo da je pravilo OBRNUTO (novac pre roka), pa je zadržano postojeće, namerno (hitnost pre svega:
+// kasna faktura je objektivno hitnija od čekanja na odobrenje mejla) - neslaganje prijavljeno u izveštaju.
+import { formatDatumSrpski } from "./datum";
+import { formatNovacPuno, formatNovacPunoKod } from "./money";
 
-export type VrstaStavkeCekaTebe = "rok" | "novac";
-// Boja ikonice (frejm Poc2): "Obrazac za banku" je limeta (isto kao icon-chip token), "Uplata od X" je
-// ćilibar/amber (isto kao podsetnik-ikona token) - obe su "novac", ali razlikuju se bojom. Kasna faktura
-// (rok) nema frejm u dostupnom setu - crvenkasta nijansa je ista kao "Kasni" značka drugde u aplikaciji
-// (badge-danger token), razumna pretpostavka navedena u izveštaju.
-export type TonStavkeCekaTebe = "limeta" | "cilibar" | "crvena";
+// "Erste Bank" -> "Erste" (frejm Po1: "Erste · 1.250,00 EUR", ne pun pravni naziv banke) - skida samo
+// završnu reč "bank"/"banka" (bez obzira na veličinu slova), ostatak naziva ostaje nepromenjen.
+function skratiNazivBanke(senderName: string): string {
+  return senderName.replace(/\s+(bank|banka)$/i, "").trim() || senderName;
+}
+
+export type VrstaStavkeCekaTebe = "rok" | "novac" | "porez";
+// Boja značke (pilule) desno, frejm Po1 (Početna v2): "Odobri" je ćilibar/amber, "Kasni" je crvena, "27
+// dana" (rok za porez) je neutralna/siva. Ikonica je UVEK neutralna siva u v2 (razlika od v1 - tamo je
+// ikonica nosila boju) - boja sada nosi SAMO značka, po "ton" polju ispod. V1 je imao i "limeta" (odvojenu
+// od "cilibar") za dve vrste "novac" stavki - frejm Po1 ima primer samo za JEDNU (mejl za pregled,
+// ćilibar); druga ("Uplata od X") nema primer u dostupnom frejmu, pa je zadržana u istoj porodici boja
+// (cilibar) - "limeta" više nema upotrebu, razumna pretpostavka navedena u izveštaju.
+export type TonStavkeCekaTebe = "cilibar" | "crvena" | "neutralna";
 
 export type StavkaCekaTebe = {
   kljuc: string;
@@ -25,7 +36,10 @@ export type StavkaCekaTebe = {
 };
 
 export type KasnaFakturaUlaz = { id: string; number: string; clientName: string };
-export type MejlZaPregledUlaz = { id: string };
+// senderName/amount/currency (Korak Početna v2, frejmovi Po1/Pn1/Pz1): opis stavke sada pokazuje KOJA
+// banka i koliki iznos ("Erste · 1.250,00 EUR"), ne generički tekst kao ranije (videti izveštaj,
+// neslaganje - stari tekst "Obrazac za banku"/"Spreman, pregledaj pa pošalji." je zamenjen frejmovim).
+export type MejlZaPregledUlaz = { id: string; senderName: string; amount: number; currency: string };
 // predlogBroja: broj fakture najboljeg predloga (src/lib/povezivanje-priliva.ts
 // rasporediFaktureZaPovezivanje, prvi element sortirane liste) - null kad nijedna otvorena faktura ne
 // postoji da se predloži (prototip nema ovaj slučaj u frejmu, tekst je ipak uzet iz
@@ -38,10 +52,20 @@ export type MejlZaPovezivanjeUlaz = {
   predlogBroja: string | null;
 };
 
+// Rok za porez i doprinose (Korak Početna v2, frejm Po1) - DODATO u v2 (v1 ga je namerno isključivao,
+// videti komentar iznad). Prosleđuje se SAMO kad je hitan (isti uslov "jeRokHitan" kao rečenica stanja,
+// pocetna-status.ts) - page.tsx računa danaDoRoka istom logikom kao NadolazeciRokoviKartica.
+export type PorezRokUlaz = { rok: Date; danaDoRoka: number } | null;
+
 export function sastaviCekaTebe(ulaz: {
   kasneFakture: KasnaFakturaUlaz[];
   mejloviZaPregled: MejlZaPregledUlaz[];
   mejloviZaPovezivanje: MejlZaPovezivanjeUlaz[];
+  porezRok?: PorezRokUlaz;
+  // "Prvi ulaz" (onboarding deo 1/2, zadatak tačka 2) - dok rešenje ne postoji, aplikacija ne računa
+  // akontacije ni rokove, pa ni "porezRok" iznad nikad nije postavljen; ovaj mali podsetnik je JEDINA
+  // izmena dozvoljena na Početnoj u ovom delu zadatka (sama kartica se ne menja, samo još jedna stavka).
+  imaResenje?: boolean;
 }): StavkaCekaTebe[] {
   const rokovi: StavkaCekaTebe[] = ulaz.kasneFakture.map((f) => ({
     kljuc: `faktura-${f.id}`,
@@ -57,10 +81,12 @@ export function sastaviCekaTebe(ulaz: {
     ...ulaz.mejloviZaPregled.map((m) => ({
       kljuc: `pregled-${m.id}`,
       vrsta: "novac" as const,
-      ton: "limeta" as const,
-      naslov: "Obrazac za banku",
-      opis: "Spreman, pregledaj pa pošalji.",
-      cta: "Pregledaj",
+      ton: "cilibar" as const,
+      naslov: "Odobri mejl banke",
+      // formatNovacPunoKod (kod valute, ne simbol) - isti princip kao svaki drugi tekst "mejlovi banke"
+      // (money.ts, formatNovacPunoKod) - frejm Po1 potvrđuje "Erste · 1.250,00 EUR".
+      opis: `${skratiNazivBanke(m.senderName)} · ${formatNovacPunoKod(m.amount, m.currency)}`,
+      cta: "Odobri",
       ruta: `/mejlovi-banke/${m.id}`,
     })),
     ...ulaz.mejloviZaPovezivanje.map((m) =>
@@ -86,5 +112,31 @@ export function sastaviCekaTebe(ulaz: {
     ),
   ];
 
-  return [...rokovi, ...novac];
+  const porez: StavkaCekaTebe[] = ulaz.porezRok
+    ? [
+        {
+          kljuc: "porez-rok",
+          vrsta: "porez" as const,
+          ton: "neutralna" as const,
+          naslov: "Porez i doprinosi",
+          opis: `Rok ${formatDatumSrpski(ulaz.porezRok.rok)}`,
+          cta: ulaz.porezRok.danaDoRoka === 1 ? "1 dan" : `${ulaz.porezRok.danaDoRoka} dana`,
+          ruta: "/porez",
+        },
+      ]
+    : ulaz.imaResenje === false
+      ? [
+          {
+            kljuc: "porez-nema-resenje",
+            vrsta: "porez" as const,
+            ton: "neutralna" as const,
+            naslov: "Dodaj rešenje da vidiš rokove",
+            opis: "Bez njega ne računam akontacije i rokove.",
+            cta: "Dodaj",
+            ruta: "/porez/dodaj-resenje",
+          },
+        ]
+      : [];
+
+  return [...rokovi, ...novac, ...porez];
 }

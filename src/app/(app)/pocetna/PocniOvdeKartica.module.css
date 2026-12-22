@@ -32,8 +32,8 @@
   height: 24px;
   padding: 0 10px;
   border-radius: 9999px;
-  background: var(--color-bg);
-  color: var(--color-text-muted);
+  background: var(--color-badge-success-bg);
+  color: var(--color-badge-success-text);
   font-size: 0.875rem;
   white-space: nowrap;
 }
@@ -47,54 +47,68 @@
 .trakaIspuna {
   height: 100%;
   border-radius: 9999px;
-  background: var(--color-mark-bg);
-}
-:global(.appShell[data-theme="tamni"]) .trakaIspuna {
   background: var(--color-lime-400);
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trakaIspuna {
-    background: var(--color-lime-400);
-  }
 }
 
 .lista {
   display: flex;
   flex-direction: column;
-  gap: 4px;
 }
 
-.red {
+/* Vertikalna linija koja povezuje korake (Korak Početna v2, frejm Pn1 - razlika od v1). */
+.korak {
+  display: flex;
+  gap: 16px;
+}
+.linijaDeo {
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
+  align-items: center;
+}
+.linija {
+  width: 2px;
+  flex: 1;
+  min-height: 24px;
+  margin: 4px 0;
+}
+.linijaZavrsena {
+  background: var(--color-lime-400);
+}
+.linijaNezavrsena {
+  background: var(--color-border-input);
+}
+
+.sadrzajKoraka {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.korak:last-child .sadrzajKoraka {
+  padding-bottom: 0;
+}
+/* Trenutni korak (frejm Pn1): svetlozelena kutija - razlika od v1 (bila je ćilibar/amber). */
+.sadrzajIstaknut {
+  background: var(--color-lime-100);
   border-radius: 10px;
-  border: 1px solid transparent;
+  padding: 14px 16px;
+  margin: -14px -16px 6px -16px;
 }
-.redIstaknut {
-  background: #fffbf0;
-  border-color: #f3e2b3;
-}
-:global(.appShell[data-theme="tamni"]) .redIstaknut {
-  background: rgba(255, 190, 70, 0.07);
-  border-color: rgba(242, 196, 107, 0.3);
+:global(.appShell[data-theme="tamni"]) .sadrzajIstaknut {
+  background: rgba(200, 241, 105, 0.1);
 }
 @media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .redIstaknut {
-    background: rgba(255, 190, 70, 0.07);
-    border-color: rgba(242, 196, 107, 0.3);
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .sadrzajIstaknut {
+    background: rgba(200, 241, 105, 0.1);
   }
 }
 
-.redGornji {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
-}
-
-.krug,
-.krugZavrseno {
+.krugZavrseno,
+.krugTrenutno,
+.krugNaredno {
   flex: none;
   width: 28px;
   height: 28px;
@@ -103,26 +117,32 @@
   align-items: center;
   justify-content: center;
   font-size: 0.875rem;
-}
-.krug {
-  background: var(--color-icon-chip-bg);
-  color: var(--color-text);
-}
-:global(.appShell[data-theme="tamni"]) .krug {
-  color: var(--color-text);
+  box-sizing: border-box;
 }
 .krugZavrseno {
   background: var(--color-lime-400);
   color: var(--color-forest-900);
 }
-
-.tekst {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.krugTrenutno {
+  background: var(--color-forest-900);
+  color: #fff;
 }
+:global(.appShell[data-theme="tamni"]) .krugTrenutno {
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .krugTrenutno {
+    background: var(--color-lime-400);
+    color: var(--color-forest-900);
+  }
+}
+.krugNaredno {
+  background: transparent;
+  border: 1.5px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
 .naslovKoraka {
   font-size: 1rem;
   color: var(--color-text);
@@ -135,6 +155,14 @@
   font-size: 0.875rem;
   line-height: 1.5;
   color: var(--color-text-muted);
+}
+
+.akcije {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 6px;
 }
 .opisLink {
   font-size: 0.875rem;
@@ -164,6 +192,11 @@
   border: 1px solid var(--color-border-input);
 }
 @media (max-width: 767px) {
+  .akcije {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
   .dugmePrimarno,
   .dugmeSekundarno {
     width: 100%;

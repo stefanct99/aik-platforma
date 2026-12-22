@@ -152,10 +152,13 @@ export async function continueFromStep3Action() {
   redirect("/onboarding");
 }
 
+// Posle profila firme ide na "Prvi ulaz" (onboarding deo 1/2, src/app/prvi-ulaz) - NE direktno na
+// /pocetna. Ta ruta sama preusmerava dalje na /pocetna za naloge kojima je "Prvi ulaz" već završen
+// (migracijom, zadatak tačka 7) ili ponovo pokreće za nove naloge.
 export async function finishOnboardingAction() {
   const korisnik = await trenutniKorisnik();
   await finishOnboarding(korisnik.id);
-  redirect("/pocetna");
+  redirect("/prvi-ulaz");
 }
 
 // Poziva se direktno iz onClick (ne kroz <form action>), zato prima običan broj, ne FormData. "Nazad"

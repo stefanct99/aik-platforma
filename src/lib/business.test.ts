@@ -8,8 +8,10 @@ import {
   regenerateCalendarToken,
   saveOnboardingStep1,
   saveOnboardingStep2,
+  saveUvozPodatakaIzbor,
   setCalendarSyncEnabled,
   setOnboardingStep,
+  setPrviUlazKorak,
   updateBusinessProfile,
 } from "./business";
 
@@ -345,6 +347,57 @@ describe("onboarding: čuvanje po koraku i nastavak od prvog nezavršenog (Korak
     expect(biznis?.onboardingStep).toBe(2);
     expect(biznis?.street).toBe("Prava ulica 1");
     expect(biznis?.city).toBe("Kragujevac");
+  });
+});
+
+// Dodatak na "Prvi ulaz" (onboarding deo 1/2): server akcije (src/app/prvi-ulaz/actions.ts) su dostupne
+// preko sirovog HTTP poziva, ne samo kroz TS tipove na klijentu - ove dve funkcije moraju same da
+// odbiju neispravnu vrednost (baci grešku, BEZ upisa), ne da je ćutke zaokruže/iskrive.
+describe("Prvi ulaz: validacija unosa (dodatak)", () => {
+  async function napraviBiznis(naziv: string) {
+    const korisnik = await napraviKorisnika();
+    await saveOnboardingStep1(korisnik.id, {
+      ownerName: "Test",
+      name: naziv,
+      pib: nasumicniPib(),
+      mb: "16161616",
+      delatnostCode: "6201",
+      delatnostName: "Računarsko programiranje",
+      regDate: new Date("2024-01-01"),
+    });
+    return korisnik;
+  }
+
+  it("saveUvozPodatakaIzbor baca grešku i ne upisuje ništa za ne-boolean vrednost", async () => {
+    const korisnik = await napraviBiznis("Firma Prvi Ulaz Validacija 1");
+
+    // @ts-expect-error - namerno neispravna vrednost (proverava RUNTIME proveru, ne TS tip)
+    await expect(saveUvozPodatakaIzbor(korisnik.id, "da")).rejects.toThrow();
+
+    const biznis = await getBusinessForUser(korisnik.id);
+    expect(biznis?.prviUlazUvozPodataka).toBeNull();
+    expect(biznis?.prviUlazKorak).toBe(1);
+  });
+
+  it("setPrviUlazKorak baca grešku za brojeve van 1-3 i za necele brojeve, bez upisa", async () => {
+    const korisnik = await napraviBiznis("Firma Prvi Ulaz Validacija 2");
+
+    await expect(setPrviUlazKorak(korisnik.id, 0)).rejects.toThrow();
+    await expect(setPrviUlazKorak(korisnik.id, 4)).rejects.toThrow();
+    await expect(setPrviUlazKorak(korisnik.id, 1.5)).rejects.toThrow();
+
+    const biznis = await getBusinessForUser(korisnik.id);
+    expect(biznis?.prviUlazKorak).toBe(1);
+  });
+
+  it("setPrviUlazKorak prihvata cele brojeve 1-3", async () => {
+    const korisnik = await napraviBiznis("Firma Prvi Ulaz Validacija 3");
+
+    const posle1 = await setPrviUlazKorak(korisnik.id, 3);
+    expect(posle1.prviUlazKorak).toBe(3);
+
+    const posle2 = await setPrviUlazKorak(korisnik.id, 1);
+    expect(posle2.prviUlazKorak).toBe(1);
   });
 });
 

@@ -1,0 +1,275 @@
+.kartica {
+  box-sizing: border-box;
+  padding: 28px;
+  border-radius: 12px;
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 767px) {
+  .kartica {
+    padding: 20px;
+    border-radius: 16px;
+    gap: 16px;
+  }
+}
+
+/* Ista tekstura kao LimitKartica.module.css .normalno/.upozorenje (frejm Po1/Po2 - isti tamnozeleni
+   prikaz, samo prošireni sadržaj). */
+.upozorenje {
+  background: #0f2a22;
+}
+:global(.appShell[data-theme="tamni"]) .upozorenje {
+  background: linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .upozorenje {
+    background: linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+  }
+}
+.normalno {
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #163d31 0%, #0f2a22 80%);
+}
+:global(.appShell[data-theme="tamni"]) .normalno {
+  background:
+    linear-gradient(
+      115deg,
+      transparent 0 46%,
+      rgba(255, 255, 255, 0.05) 46% 49%,
+      transparent 49% 55%,
+      rgba(255, 255, 255, 0.04) 55% 57%,
+      transparent 57% 63%,
+      rgba(255, 255, 255, 0.035) 63% 64%,
+      transparent 64%
+    ),
+    radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+    linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .normalno {
+    background:
+      linear-gradient(
+        115deg,
+        transparent 0 46%,
+        rgba(255, 255, 255, 0.05) 46% 49%,
+        transparent 49% 55%,
+        rgba(255, 255, 255, 0.04) 55% 57%,
+        transparent 57% 63%,
+        rgba(255, 255, 255, 0.035) 63% 64%,
+        transparent 64%
+      ),
+      radial-gradient(70% 60% at 100% 0%, rgba(200, 241, 105, 0.2), transparent 65%),
+      linear-gradient(135deg, #1a4a39 0%, #0f2a22 80%);
+  }
+}
+
+.gornjiDeo {
+  display: flex;
+  gap: 28px;
+}
+@media (max-width: 767px) {
+  .gornjiDeo {
+    flex-direction: column;
+    gap: 16px;
+  }
+}
+
+.prihodDeo {
+  flex: 3 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.limitDeo {
+  flex: 2 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+}
+
+.labela {
+  font-size: 0.875rem;
+  color: #c9d6cf;
+}
+
+.broj {
+  font-size: 2rem;
+  line-height: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .broj {
+    font-size: 1.75rem;
+  }
+}
+.decimale {
+  color: #c9d6cf;
+}
+.jedinica {
+  font-size: 1rem;
+  color: #c9d6cf;
+}
+
+.promena {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  background: rgba(200, 241, 105, 0.16);
+  color: var(--color-lime-400);
+}
+
+.limitZaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.procenat {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.traka {
+  height: 10px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.trakaIspuna {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--color-lime-400);
+}
+.trakaAmber {
+  background: #e0a526;
+}
+.ostalo {
+  font-size: 0.8125rem;
+  color: #c9d6cf;
+}
+
+.tabovi {
+  display: flex;
+  gap: 8px;
+}
+.tab {
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e6ebe8;
+  border: 0;
+}
+.tabAktivan {
+  background: #fff;
+  color: #0f2a22;
+}
+
+.grafikon {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.svg {
+  width: 100%;
+  height: 120px;
+  display: block;
+  overflow: visible;
+}
+@media (max-width: 767px) {
+  .svg {
+    height: 90px;
+  }
+}
+.povrsina {
+  fill: rgba(200, 241, 105, 0.18);
+  stroke: none;
+}
+.linija {
+  stroke: var(--color-lime-400);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.tacka {
+  fill: var(--color-lime-400);
+}
+
+.trakeZaHover {
+  position: absolute;
+  inset: 0;
+  bottom: 20px;
+  display: flex;
+}
+.trakaZaHover {
+  height: 100%;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.oznakeOsaX {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  color: #92a69b;
+}
+.oznakaOseX {
+  flex: 1;
+  text-align: center;
+}
+.oznakaOseX:first-child {
+  text-align: left;
+}
+.oznakaOseX:last-child {
+  text-align: right;
+}
+
+.tooltip {
+  position: absolute;
+  transform: translate(-50%, -115%);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #0f2a22;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-card);
+  z-index: 1;
+}
+.tooltipVrednost {
+  font-weight: 600;
+}
+.tooltipMesec {
+  color: var(--color-ink-muted);
+  font-size: 0.75rem;
+}

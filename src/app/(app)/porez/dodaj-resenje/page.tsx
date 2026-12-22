@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getBusinessForUser } from "@/lib/business";
 import { composeInboundAddress } from "@/lib/inbound-mail";
+import { trebaPreusmeravanjeNaPrviUlaz } from "@/lib/onboarding-guard";
 import { ucitajStanjeDodajResenje } from "@/lib/resenje-potvrda-db";
 import { DodajResenjeForm } from "./DodajResenjeForm";
 
@@ -26,6 +27,10 @@ export default async function DodajResenjePage() {
     <DodajResenjeForm
       adresaZaPrijem={composeInboundAddress(biznis!.inboundSlug, biznis!.inboundCode)}
       pocetnoStanje={pocetnoStanje}
+      // "Prvi ulaz" (onboarding deo 1/2, dodatak) - dok nije završen, "nazad" na ovoj stranici (Mrvice)
+      // vodi na Korak 2 /prvi-ulaz/resenje umesto na /porez (isti uslov kao preusmeravanje na uspehu,
+      // actions.ts - potvrdiResenjeAction).
+      prviUlazNezavrsen={trebaPreusmeravanjeNaPrviUlaz(biznis!.prviUlazCompletedAt)}
     />
   );
 }

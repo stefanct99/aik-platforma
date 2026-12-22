@@ -387,12 +387,15 @@ function DokumentPanel({
 function EkranProvere({
   pregled,
   onPregledAzuriran,
+  prviUlazNezavrsen,
 }: {
   pregled: Pregled;
   // Korak 10e-7f: AŽURIRA pregled na licu mesta (isti klijentski state, bez reload-a/promene rute) -
   // desna kartica i ostatak ekrana ostaju montirani cele vreme, samo se ovaj prop menja (zadatak tačka
   // 1/5). Zamenjuje raniji onOtpremiDrugo koji je resetovao CEO ekran na zonu za prevlačenje.
   onPregledAzuriran: (pregled: Pregled) => void;
+  // "Prvi ulaz" (onboarding deo 1/2, dodatak) - "nazad" u mrvicama vodi na Korak 2 dok tok nije završen.
+  prviUlazNezavrsen: boolean;
 }) {
   const { parsedResult } = pregled;
   const [greska, setGreska] = useState<string | null>(null);
@@ -450,7 +453,12 @@ function EkranProvere({
 
   return (
     <div className={styles.sadrzaj}>
-      <Mrvice stavke={[{ naziv: "Porez i rokovi", href: "/porez" }, { naziv: "Proveri rešenje" }]} />
+      <Mrvice
+        stavke={[
+          { naziv: "Porez i rokovi", href: prviUlazNezavrsen ? "/prvi-ulaz/resenje" : "/porez" },
+          { naziv: "Proveri rešenje" },
+        ]}
+      />
       <div className={styles.zaglavlje}>
         <h1 className={styles.naslov}>Proveri šta sam pročitao</h1>
         <p className={styles.opis}>
@@ -635,9 +643,14 @@ function EkranPogresnaFirma({
 export function DodajResenjeForm({
   adresaZaPrijem,
   pocetnoStanje,
+  prviUlazNezavrsen,
 }: {
   adresaZaPrijem: string;
   pocetnoStanje: StanjeDodajResenje | null;
+  // "Prvi ulaz" (onboarding deo 1/2, dodatak) - "nazad" u mrvicama vodi na Korak 2 (/prvi-ulaz/resenje)
+  // dok tok nije završen, inače ostaje /porez kao do sada (videti src/app/.../dodaj-resenje/actions.ts
+  // za odgovarajuće ponašanje na USPEH).
+  prviUlazNezavrsen: boolean;
 }) {
   const [stanje, setStanje] = useState<Stanje>(() => stanjeOd(pocetnoStanje));
   const [prevlaci, setPrevlaci] = useState(false);
@@ -696,6 +709,7 @@ export function DodajResenjeForm({
       <EkranProvere
         pregled={stanje.pregled}
         onPregledAzuriran={(noviPregled) => setStanje({ tip: "provera", pregled: noviPregled })}
+        prviUlazNezavrsen={prviUlazNezavrsen}
       />
     );
   }
@@ -704,7 +718,12 @@ export function DodajResenjeForm({
 
   return (
     <div className={styles.sadrzaj}>
-      <Mrvice stavke={[{ naziv: "Porez i rokovi", href: "/porez" }, { naziv: "Dodaj rešenje" }]} />
+      <Mrvice
+        stavke={[
+          { naziv: "Porez i rokovi", href: prviUlazNezavrsen ? "/prvi-ulaz/resenje" : "/porez" },
+          { naziv: "Dodaj rešenje" },
+        ]}
+      />
       <div className={styles.zaglavlje}>
         <h1 className={styles.naslov}>Dodaj rešenje Poreske uprave</h1>
         <p className={styles.opis}>

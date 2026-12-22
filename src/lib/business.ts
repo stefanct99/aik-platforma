@@ -167,6 +167,45 @@ export async function finishOnboarding(userId: string) {
   });
 }
 
+// "Prvi ulaz" (onboarding deo 1/2) - drugi, odvojeni tok posle profila firme iznad. Svaki korak ima
+// svoju URL rutu (src/app/prvi-ulaz/*) i radi nezavisno - prviUlazKorak ovde služi SAMO da ulazna
+// /prvi-ulaz ruta zna na koji korak da pošalje korisnika kad se vrati (nastavlja gde je stao).
+// Server akcije (src/app/prvi-ulaz/actions.ts) su dostupne preko sirovog HTTP poziva, ne samo kroz
+// TypeScript tipove na klijentu - zato ovde (dodatak) validacija baca grešku i NE upisuje ništa umesto da
+// ćutke zaokruži/iskrivi neispravnu vrednost (ista svrha kao typeof provera ispod).
+export async function saveUvozPodatakaIzbor(userId: string, uvozPodataka: boolean) {
+  if (typeof uvozPodataka !== "boolean") {
+    throw new Error("uvozPodataka mora biti boolean.");
+  }
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) throw new Error("Firma ne postoji.");
+  return prisma.business.update({
+    where: { id: biznis.id },
+    data: { prviUlazUvozPodataka: uvozPodataka, prviUlazKorak: Math.max(biznis.prviUlazKorak, 2) },
+  });
+}
+
+export async function setPrviUlazKorak(userId: string, korak: number) {
+  if (!Number.isInteger(korak) || korak < 1 || korak > 3) {
+    throw new Error("korak mora biti ceo broj od 1 do 3.");
+  }
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) throw new Error("Firma ne postoji.");
+  return prisma.business.update({
+    where: { id: biznis.id },
+    data: { prviUlazKorak: korak },
+  });
+}
+
+export async function finishPrviUlaz(userId: string) {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) throw new Error("Firma ne postoji.");
+  return prisma.business.update({
+    where: { id: biznis.id },
+    data: { prviUlazKorak: 3, prviUlazCompletedAt: new Date() },
+  });
+}
+
 // Korak 7, spec 7.13 (Povezivanje): "Generiši novi" odmah poništava stari token - stari link prestaje da
 // važi čim se ovo sačuva (nema prelaznog perioda, nema čuvanja istorije starih tokena).
 export async function regenerateCalendarToken(userId: string) {

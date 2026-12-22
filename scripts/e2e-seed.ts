@@ -17,9 +17,13 @@ const E2E_CREDS_FILE = ".playwright/.e2e-creds.json";
 async function main() {
   const { prisma } = await import("../src/lib/prisma");
   const { auth } = await import("../src/lib/auth");
-  const { saveOnboardingStep1, saveOnboardingStep2, finishOnboarding, getBusinessForUser } = await import(
-    "../src/lib/business"
-  );
+  const {
+    saveOnboardingStep1,
+    saveOnboardingStep2,
+    finishOnboarding,
+    finishPrviUlaz,
+    getBusinessForUser,
+  } = await import("../src/lib/business");
   const { addAccount } = await import("../src/lib/bank-accounts");
   const { createClient } = await import("../src/lib/clients");
 
@@ -72,6 +76,11 @@ async function main() {
   });
   await saveOnboardingStep2(korisnik.id, { street: "Probna 1", city: "Beograd", zip: "11000" });
   await finishOnboarding(korisnik.id);
+  // "Prvi ulaz" (onboarding deo 1/2) - drugi, odvojeni tok posle profila firme iznad. Bez ovog poziva bi
+  // SVAKI postojeći e2e test (koji očekuje probni nalog direktno na /pocetna ili drugim (app) rutama)
+  // umesto toga bio preusmeren u /prvi-ulaz - probni nalog je NOV pri svakom pokretanju (ne postoji pre
+  // migracije), pa migracija (koja označava SAMO već postojeće redove) njega ne pokriva.
+  await finishPrviUlaz(korisnik.id);
 
   const biznis = await getBusinessForUser(korisnik.id);
   if (!biznis) throw new Error("E2E seed: firma nije napravljena.");

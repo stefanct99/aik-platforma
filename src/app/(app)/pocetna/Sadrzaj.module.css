@@ -5,12 +5,12 @@
 .sadrzaj {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 12px;
 }
 
 .red {
   display: flex;
-  gap: 24px;
+  gap: 12px;
   align-items: stretch;
 }
 
@@ -19,14 +19,14 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 12px;
 }
 .kolonaDesna {
   flex: 2 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 12px;
 }
 
 .stavka {
@@ -46,24 +46,26 @@
   flex: 1;
 }
 
+/* Sekcija bez para (neparan broj vidljivih sekcija u grupi, Korak Početna v2) - puna širina reda. */
+.stavkaPuna {
+  display: flex;
+  min-width: 0;
+}
+
 @media (max-width: 767px) {
   .red,
   .kolonaLeva,
   .kolonaDesna {
     display: contents;
   }
-  /* Redosled na telefonu (potvrđeno PhPoc1/PhDash1/PhDash3/PhDash4): Limit prvo, pa Počni-ovde ILI
-     Nadolazeći-rokovi/Dodaj-rešenje (nikad oba u istom prikazu), pa Čeka tebe, pa Poslednje uplate -
-     DRUGAČIJI redosled od desktopa, gde Počni-ovde/Rokovi stoje levo u svom redu, ne na vrhu. */
+  /* "Počni ovde" (JEDINO stanje koje i dalje koristi fiksni redosled): Limit prvo, pa Počni ovde, pa
+     Poslednje uplate - potvrđeno PhPoc1. Redovno stanje (Korak Početna v2) NEMA fiksni redosled ovde -
+     prati se DOM redosled (raspored korisnika), display:contents gore je dovoljan bez "order". */
   .stavkaLimit {
     order: 1;
   }
-  .stavkaPocniOvde,
-  .stavkaRokovi {
+  .stavkaPocniOvde {
     order: 2;
-  }
-  .stavkaCekaTebe {
-    order: 3;
   }
   .stavkaPoslednjeUplate {
     order: 4;

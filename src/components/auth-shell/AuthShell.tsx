@@ -10,25 +10,38 @@ import styles from "./AuthShell.module.css";
 
 export function AuthShell({
   zaglavljeDesno,
+  sirinaKartice = "uobicajena",
+  sakrijPodnozje = false,
   children,
 }: {
   zaglavljeDesno?: ReactNode;
+  // "Prvi ulaz" (onboarding deo 1/2, referenca/onboarding/dizajn) ponovo koristi OVU školjku (zadatak:
+  // "ne kopiraj stilove") ali sa širom karticom (640px) - "uobicajena" (440px, podrazumevano) ostavlja
+  // prijavu/registraciju potpuno nepromenjenim.
+  sirinaKartice?: "uobicajena" | "siroka";
+  // Isti frejmovi nemaju podnožje (© .../Uslovi/Privatnost/Pomoć) - samo za "Prvi ulaz".
+  sakrijPodnozje?: boolean;
   children: ReactNode;
 }) {
+  const klaseKartice = [styles.kartica, sirinaKartice === "siroka" ? styles.karticaSiroka : ""]
+    .filter(Boolean)
+    .join(" ");
   return (
     <div id={ID_AUTH_SHELL} className={`appShell ${styles.omot}`} suppressHydrationWarning>
       <div className={styles.zaglavlje}>
         <Wordmark />
         {zaglavljeDesno && <span className={styles.zaglavljeDesnoDesktop}>{zaglavljeDesno}</span>}
       </div>
-      <div className={styles.kartica}>{children}</div>
+      <div className={klaseKartice}>{children}</div>
       {zaglavljeDesno && <div className={styles.zaglavljeDesnoMobilno}>{zaglavljeDesno}</div>}
-      <div className={styles.podnozje}>
-        <span>© 2026 tvoj AI knjigovođa</span>
-        <a href="/uslovi">Uslovi</a>
-        <a href="/privatnost">Privatnost</a>
-        <a href="#">Pomoć</a>
-      </div>
+      {!sakrijPodnozje && (
+        <div className={styles.podnozje}>
+          <span>© 2026 tvoj AI knjigovođa</span>
+          <a href="/uslovi">Uslovi</a>
+          <a href="/privatnost">Privatnost</a>
+          <a href="#">Pomoć</a>
+        </div>
+      )}
       <ThemeTogglePill />
     </div>
   );

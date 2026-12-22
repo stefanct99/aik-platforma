@@ -389,6 +389,15 @@ export function IkonaFajl(props: IkonicaProps) {
   );
 }
 
+// Prazno stanje "Poslednje uplate" (Pn1/PhPn1.dc.html) - fioka/inbox, neutralna (bez boje).
+export function IkonaInbox(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l1 3h6l1-3h5" />
+    </Ikonica>
+  );
+}
+
 // Mejlovi banke (Korak "Mejlovi banke 4", Mb4/PhMb4 dugme "Odobri i pošalji banci") - papirni avion,
 // isti path kao frejm (raw HTML potvrđeno, "M4 12l16-8-6 16-3-7z").
 export function IkonaPosalji(props: IkonicaProps) {
@@ -406,6 +415,31 @@ export function IkonaKvacicaCista(props: IkonicaProps) {
   return (
     <Ikonica {...props}>
       <path d="M5 12l5 5 9-10" />
+    </Ikonica>
+  );
+}
+
+// "Prilagodi početnu" dugme (Korak Početna v2, frejm Po1/PhPo1) - klizači/filter ikonica.
+export function IkonaPrilagodi(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M4 7h10M18 7h2M4 17h2M8 17h12" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="6" cy="17" r="2" />
+    </Ikonica>
+  );
+}
+
+// Ručka za prevlačenje (šest tačaka, Korak Početna v2, panel "Prilagodi početnu").
+export function IkonaRucka(props: IkonicaProps) {
+  return (
+    <Ikonica {...props} strokeWidth={0} fill="currentColor">
+      <circle cx="9" cy="6" r="1.4" />
+      <circle cx="9" cy="12" r="1.4" />
+      <circle cx="9" cy="18" r="1.4" />
+      <circle cx="15" cy="6" r="1.4" />
+      <circle cx="15" cy="12" r="1.4" />
+      <circle cx="15" cy="18" r="1.4" />
     </Ikonica>
   );
 }

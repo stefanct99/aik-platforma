@@ -26,28 +26,12 @@
 .naslov {
   font-size: 1.25rem;
 }
+/* "3 stavke" (frejm Po1) - obično sitan tekst, BEZ pozadine (razlika od v1, gde je bio pil - frejm
+   pobeđuje). */
 .znacka {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 24px;
-  min-width: 24px;
-  padding: 0 10px;
-  border-radius: 9999px;
-  background: #fff4db;
-  color: #8a5a00;
   font-size: 0.875rem;
-}
-:global(.appShell[data-theme="tamni"]) .znacka {
-  background: rgba(255, 190, 70, 0.16);
-  color: #f2c46b;
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znacka {
-    background: rgba(255, 190, 70, 0.16);
-    color: #f2c46b;
-  }
+  color: var(--color-text-muted);
 }
 
 .prazno {
@@ -76,37 +60,29 @@
 .lista {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 
+/* Red je ceo JEDAN link (frejm Po1 - nema više posebnog dugmeta uz tekst), tanka linija izmedju redova
+   (Korak Početna v2, zadatak tačka 1) - poslednji red bez donje linije. */
 .red {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px;
-  border-radius: 10px;
-  background: #fbfbf7;
-  border: 1px solid var(--color-border);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-border);
+  text-decoration: none;
+  color: inherit;
 }
-:global(.appShell[data-theme="tamni"]) .red {
-  background: rgba(255, 255, 255, 0.03);
+.red:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .red {
-    background: rgba(255, 255, 255, 0.03);
-  }
-}
-@media (max-width: 767px) {
-  .red {
-    padding: 14px 0;
-    background: none;
-    border: 0;
-  }
+.red:first-child {
+  padding-top: 0;
 }
 
-.ikonicaLimeta,
-.ikonicaCilibar,
-.ikonicaCrvena {
+/* Ikonica UVEK neutralna (frejm Po1 - razlika od v1, gde je nosila boju po vrsti stavke). */
+.ikonica {
   flex: none;
   width: 36px;
   height: 36px;
@@ -114,28 +90,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.ikonicaLimeta {
-  background: var(--color-icon-chip-bg);
-  color: var(--color-icon-chip-ink);
-}
-.ikonicaCilibar {
-  background: #fff4db;
-  color: #8a5a00;
-}
-:global(.appShell[data-theme="tamni"]) .ikonicaCilibar {
-  background: rgba(255, 190, 70, 0.16);
-  color: #f2c46b;
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ikonicaCilibar {
-    background: rgba(255, 190, 70, 0.16);
-    color: #f2c46b;
-  }
-}
-.ikonicaCrvena {
-  background: var(--color-alert-danger-bg);
-  color: var(--color-alert-danger-text);
+  background: var(--color-bg);
+  color: var(--color-text-muted);
 }
 
 .tekst {
@@ -145,8 +101,6 @@
   flex-direction: column;
   gap: 2px;
 }
-/* Stavka 1 (ispravka): nijedan red ne sme da prelama tekst, ni na desktopu ni na telefonu - naslov i
-   opis skrate se sa "..." kao poslednje rešenje ako ne stanu pored dugmeta (ne prelamaju se). */
 .redNaslov {
   font-size: 1rem;
   min-width: 0;
@@ -163,26 +117,40 @@
   text-overflow: ellipsis;
 }
 
-.dugmePrimarno,
-.dugmeSekundarno {
+/* Značka (pilula) desno - boja po "ton" (src/lib/pocetna-ceka-tebe.ts), frejm Po1. */
+.znackaStavke {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 32px;
-  padding: 0 16px;
-  border-radius: 6px;
-  font-size: 0.875rem;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
-  text-decoration: none;
 }
-.dugmePrimarno {
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
+/* Iste boje kao v1 .ikonicaCilibar (sada na znački, ne na ikonici - videti komentar u .ikonica) -
+   potvrđeno Po2 (tamna tema) da je ista cilibar/amber paleta. */
+.znackaCilibar {
+  background: #fff4db;
+  color: #8a5a00;
 }
-.dugmeSekundarno {
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border-input);
+:global(.appShell[data-theme="tamni"]) .znackaCilibar {
+  background: rgba(255, 190, 70, 0.16);
+  color: #f2c46b;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znackaCilibar {
+    background: rgba(255, 190, 70, 0.16);
+    color: #f2c46b;
+  }
+}
+.znackaCrvena {
+  background: var(--color-alert-danger-bg);
+  color: var(--color-alert-danger-text);
+}
+.znackaNeutralna {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
 }

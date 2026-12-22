@@ -1,0 +1,225 @@
+.omot {
+  position: relative;
+}
+
+.dugmeOtvori {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  flex: none;
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .dugmeOtvori {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .dugmeOtvoriTekst {
+    display: none;
+  }
+}
+
+.panel {
+  display: none;
+  flex-direction: column;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 400px;
+  max-height: 80vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-zvonce-panel, var(--shadow-overlay));
+  z-index: 40;
+}
+
+.zaglavlje,
+.sheetZaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 20px 12px;
+}
+.naslov {
+  font-size: 1.125rem;
+}
+.zatvoriDugme {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--color-bg);
+  border: 0;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lista {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 12px;
+  overflow-y: auto;
+}
+.podnaslov {
+  display: block;
+  padding: 14px 8px 6px;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.red {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+  border-radius: 8px;
+}
+.red:hover {
+  background: var(--color-bg);
+}
+.ruckaOmot {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+.rucka {
+  flex: none;
+  display: flex;
+  color: var(--color-text-muted);
+  cursor: grab;
+}
+/* Pozicionirano apsolutno (ne učestvuje u flex rasporedu reda) - u normalnom prikazu ne zauzima prostor
+   niti menja razmak između ručke i naziva (zadatak: izgled identičan Pz/PhPz frejmu). Vidljivo samo dok
+   neko od dugmadi unutra ima fokus tastaturom. */
+.tastaturnoPomeri {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-left: 4px;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--color-surface);
+  border-radius: 4px;
+}
+.ruckaOmot:focus-within .tastaturnoPomeri {
+  opacity: 1;
+  pointer-events: auto;
+}
+.tasterPomeri {
+  width: 20px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: 0;
+  color: var(--color-text-muted);
+  padding: 0;
+}
+.tasterPomeri:disabled {
+  opacity: 0.3;
+}
+.strelicaGore {
+  transform: rotate(180deg);
+}
+.naziv {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.podnozje {
+  display: flex;
+  gap: 10px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--color-border);
+}
+.dugmePrimarno,
+.dugmeSekundarno {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  border-radius: 6px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.dugmePrimarno {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 0;
+}
+.dugmeSekundarno {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-input);
+}
+
+.sheetPozadina {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(15, 42, 34, 0.4);
+  border: 0;
+  padding: 0;
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 51;
+  padding: 12px 0 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-zvonce-sheet, var(--shadow-overlay));
+  max-height: 85vh;
+  overflow: hidden;
+}
+.rucicaSheeta {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-toggle-off-bg, var(--color-border));
+  margin: 0 auto 12px;
+  touch-action: none;
+}
+.sheet .lista {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (min-width: 1280px) {
+  .sheetPozadina,
+  .sheet {
+    display: none;
+  }
+  .panel {
+    display: flex;
+  }
+}

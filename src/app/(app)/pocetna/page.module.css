@@ -8,6 +8,13 @@
   font-size: 0.875rem;
   color: var(--color-text-muted);
 }
+/* Red sa pozdravom + dugme "Prilagodi početnu" (Korak Početna v2, frejm Po1/PhPo1). */
+.pozdravRed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
 .pozdrav {
   margin: 0;
   font-size: 2rem;

@@ -38,7 +38,7 @@ const OPIS_KORAKA: Record<KljucKoraka, { naslov: string; opis: string; cta: stri
   },
   mejlovi: {
     naslov: "Poveži mejlove banke",
-    opis: "Da sam vidim uplate iz inostranstva.",
+    opis: "Da sama vidim uplate iz inostranstva.",
     cta: "Poveži",
     ruta: "/mejlovi-banke",
   },

@@ -13,7 +13,8 @@ export async function proxy(request: NextRequest) {
   }
 
   const biznis = await getBusinessForUser(session!.user.id);
-  const naOnboardingu = request.nextUrl.pathname.startsWith("/onboarding");
+  const putanja = request.nextUrl.pathname;
+  const naOnboardingu = putanja.startsWith("/onboarding");
 
   if (trebaPreusmeravanjeNaOnboarding(biznis?.onboardingCompletedAt) && !naOnboardingu) {
     return NextResponse.redirect(new URL("/onboarding", request.url));
@@ -23,7 +24,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL("/pocetna", request.url));
   }
 
-  return NextResponse.next();
+  // src/app/(app)/layout.tsx ne može direktno da pročita putanju (deljen layout za sve rute) - zato se
+  // ovde prosleđuje kao header, da bi mogao da izuzme /porez i /mejlovi-banke iz preusmeravanja na
+  // /prvi-ulaz (videti jeDozvoljenaRutaBezPrvogUlaza). Matcher ispod zato mora da pokriva i podrute
+  // tih dveju ruta (ne samo gole putanje), da bi header stigao i tamo.
+  const zaglavljaZahteva = new Headers(request.headers);
+  zaglavljaZahteva.set("x-pathname", putanja);
+  return NextResponse.next({ request: { headers: zaglavljaZahteva } });
 }
 
 export const config = {
@@ -34,7 +41,9 @@ export const config = {
     "/knjiga-prihoda",
     "/kalendar",
     "/porez",
+    "/porez/:path*",
     "/mejlovi-banke",
+    "/mejlovi-banke/:path*",
     "/ai",
     "/podesavanja",
     "/podesavanja/:path*",

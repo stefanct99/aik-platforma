@@ -14,11 +14,18 @@ import { rasporediFaktureZaPovezivanje } from "@/lib/povezivanje-priliva";
 import { efektivniStatus, rokFakture, type StatusFakture } from "@/lib/invoice-status";
 import { sastaviPocniOvde, jeOnboardingChecklistGotov, nedostajeSamoResenje } from "@/lib/pocetna-pocni-ovde";
 import { sastaviCekaTebe } from "@/lib/pocetna-ceka-tebe";
-import { izaberiRecenicuStanja, pozdravPoDobuDana, jeRokHitan } from "@/lib/pocetna-status";
+import { izaberiRecenicuStanja, jeRokHitan } from "@/lib/pocetna-status";
 import { poslednjeUplate } from "@/lib/pocetna-uplate";
-import { naslovDanaPun } from "@/lib/kalendar";
-import { Sadrzaj } from "./Sadrzaj";
-import styles from "./page.module.css";
+import {
+  izracunajNaplacenoTraka,
+  izracunajNeplaceneFaktureTraka,
+  izracunajDevizniPriliviTraka,
+  izracunajRokZaPorezTraka,
+} from "@/lib/pocetna-traka";
+import { izracunajPrihodGodisnje, izracunajGrafikonPrihoda } from "@/lib/pocetna-prihod-godisnje";
+import { izracunajPrihodPoKlijentu } from "@/lib/pocetna-prihod-po-klijentu";
+import { ucitajRasporedPocetne } from "@/lib/pocetna-raspored-db";
+import { PocetnaKlijent } from "./PocetnaKlijent";
 
 export const instant = false;
 
@@ -29,7 +36,7 @@ export default async function PocetnaPage() {
   const danas = new Date();
   const userId = session.user.id;
 
-  const [biznis, pregled, mejlovi, vremePoslednjegMejla, fakture, otvoreneFakture, prihodi] = await Promise.all([
+  const [biznis, pregled, mejlovi, vremePoslednjegMejla, fakture, otvoreneFakture, prihodi, raspored] = await Promise.all([
     getBusinessForUser(userId),
     ucitajStanjePodeseno(userId, danas),
     ucitajListuMejlova(userId),
@@ -37,6 +44,7 @@ export default async function PocetnaPage() {
     getInvoicesForUser(userId),
     getOtvoreneFaktureZaPovezivanje(userId),
     getPrihodiZaKorisnika(userId, danas),
+    ucitajRasporedPocetne(userId),
   ]);
   if (!biznis) redirect("/prijava");
 
@@ -66,7 +74,9 @@ export default async function PocetnaPage() {
   const kasneFakture = fakture
     .filter((f) => efektivniStatus(f.status as StatusFakture, f.issueDate, f.dueDays, danas) === "kasni")
     .map((f) => ({ id: f.id, number: f.number, clientName: f.client.name }));
-  const mejloviZaPregled = (mejlovi?.mejlovi ?? []).filter((m) => m.status === "ceka_odobrenje").map((m) => ({ id: m.id }));
+  const mejloviZaPregled = (mejlovi?.mejlovi ?? [])
+    .filter((m): m is MejlRed & { amount: number; currency: string } => m.status === "ceka_odobrenje" && m.amount !== null && m.currency !== null)
+    .map((m) => ({ id: m.id, senderName: m.senderName, amount: m.amount, currency: m.currency }));
   const mejloviZaPovezivanje = (mejlovi?.mejlovi ?? [])
     .filter(
       (m): m is MejlRed & { amount: number; currency: string } =>
@@ -84,11 +94,29 @@ export default async function PocetnaPage() {
         predlogBroja: top && top.oznaka !== null ? top.number : null,
       };
     });
-  const cekaTebe = sastaviCekaTebe({ kasneFakture, mejloviZaPregled, mejloviZaPovezivanje });
+  // Rok za porez i doprinose (src/lib/pocetna-ceka-tebe.ts, vrsta "porez", Korak Početna v2, frejm Po1) -
+  // isti uslov "hitan" kao rečenica stanja ispod (jeRokHitan), SAMO kad plaćanje nije automatsko (trajni
+  // nalog ga već pokriva bez učešća korisnika).
+  const automatskoPlacanje = pregled?.nacinPlacanja === "trajni_nalog";
+  const porezRok =
+    !automatskoPlacanje && pregled && pregled.sledeceUplate.length > 0 && jeRokHitan(pregled.sledeceUplate[0].rok, danas)
+      ? {
+          rok: pregled.sledeceUplate[0].rok,
+          danaDoRoka: Math.round((pregled.sledeceUplate[0].rok.getTime() - danas.getTime()) / (24 * 60 * 60 * 1000)),
+        }
+      : null;
+  // "Prvi ulaz" (onboarding deo 1/2, zadatak tačka 2) - imaResenje je isti uslov kao iznad (pregled !==
+  // null), ponovo iskorišćen ovde za mali podsetnik kad rešenje uopšte ne postoji.
+  const cekaTebe = sastaviCekaTebe({
+    kasneFakture,
+    mejloviZaPregled,
+    mejloviZaPovezivanje,
+    porezRok,
+    imaResenje: pregled !== null,
+  });
 
   // Rečenica stanja (src/lib/pocetna-status.ts) - rokovi "hitni" su kasne fakture + (ako plaćanje nije
   // automatsko) sledeći neplaćeni poreski rok, samo u prozoru od 7 dana ili već prošao.
-  const automatskoPlacanje = pregled?.nacinPlacanja === "trajni_nalog";
   const hitniRokovi = [
     ...kasneFakture.map((f) => {
       const faktura = fakture.find((x) => x.id === f.id)!;
@@ -109,28 +137,40 @@ export default async function PocetnaPage() {
   const uplate = poslednjeUplate(prihodi);
   const ime = (session.user.name ?? "").trim().split(/\s+/)[0] || "";
 
+  // Traka sa 4 kartice (src/lib/pocetna-traka.ts, Korak Početna v2, frejm Po1/PhPo1).
+  const traka = {
+    naplaceno: izracunajNaplacenoTraka(prihodi, danas),
+    neplaceneFakture: izracunajNeplaceneFaktureTraka(fakture, danas),
+    devizniPrilivi: izracunajDevizniPriliviTraka(prihodi, danas),
+    rokZaPorez: izracunajRokZaPorezTraka(pregled?.sledeceUplate ?? [], danas),
+  };
+
+  // Veliki prikaz "Prihod i limit" - prihod godišnje (YTD) + grafikon po mesecima (src/lib/
+  // pocetna-prihod-godisnje.ts, Korak Početna v2, frejm Po1).
+  const prihodGodisnje = izracunajPrihodGodisnje(prihodi, danas);
+  const grafikonGodina = izracunajGrafikonPrihoda(prihodi, danas, "godina");
+  const grafikonSestMeseci = izracunajGrafikonPrihoda(prihodi, danas, "sest-meseci");
+
+  // "Prihod po klijentu" (src/lib/pocetna-prihod-po-klijentu.ts, Korak Početna v2, frejm Po1).
+  const prihodPoKlijentu = izracunajPrihodPoKlijentu(prihodi, danas);
+
   return (
-    <>
-      <div className={styles.zaglavlje}>
-        <span className={styles.datum}>{naslovDanaPun(danas)}</span>
-        <h1 className={styles.pozdrav}>
-          {prikaziPocniOvde ? "Dobro došao" : pozdravPoDobuDana(danas.getHours())}
-          {ime ? `, ${ime}` : ""}
-        </h1>
-        <p className={styles.stanje}>
-          <span className={`${styles.tackica} ${recenica.upozorenje ? styles.tackicaUpozorenje : ""}`} />
-          {recenica.tekst}
-        </p>
-      </div>
-      <Sadrzaj
-        prikaziPocniOvde={prikaziPocniOvde}
-        koraci={koraci}
-        limit={{ ukupno, procenat, preostalo, projekcija }}
-        cekaTebe={cekaTebe}
-        uplate={uplate}
-        pregled={pregled}
-        danas={danas}
-      />
-    </>
+    <PocetnaKlijent
+      zaglavlje={{ danas, ime, prikaziPocniOvde, recenica }}
+      sadrzaj={{
+        prikaziPocniOvde,
+        koraci,
+        limit: { ukupno, procenat, preostalo, projekcija },
+        cekaTebe,
+        uplate,
+        danas,
+        raspored,
+        traka,
+        prihodGodisnje,
+        grafikonGodina,
+        grafikonSestMeseci,
+        prihodPoKlijentu,
+      }}
+    />
   );
 }

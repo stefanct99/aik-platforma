@@ -1,0 +1,125 @@
+/* "Prvi ulaz" (onboarding deo 1/2) - deljeni stilovi za sva 3 koraka. Vrednosti su pročitane direktno iz
+   referenca/onboarding/dizajn/BgB1, BgOb21, BgOb31 (i Ph varijanti) - nije procena. */
+
+.sadrzaj {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+@media (max-width: 1023px) {
+  .sadrzaj {
+    gap: 16px;
+  }
+}
+
+.zaglavljeKoraka {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+@media (max-width: 1023px) {
+  .zaglavljeKoraka {
+    gap: 16px;
+  }
+}
+
+.progresTraka {
+  height: 6px;
+  border-radius: 9999px;
+  background: #e7e4df;
+  overflow: hidden;
+}
+/* ":global(...)" je OBAVEZNO ovde - ".appShell" je GLOBALNA klasa (AuthShell.tsx je postavlja kao
+   običan string, ne kao CSS modul); bez :global() CSS modul je hashuje u lokalnu klasu koja se NIKAD ne
+   poklapa sa stvarnom ".appShell" u DOM-u, pa tamna varijanta ćutke nikad ne bi bila primenjena (isti
+   obrazac kao src/app/(app)/pocetna/KakoDoResenjaLink.module.css). */
+:global(.appShell[data-theme="tamni"]) .progresTraka {
+  background: rgba(255, 255, 255, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .progresTraka {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.progresPopunjeno {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #a8d94a, #c8f169);
+}
+
+.naslovOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.korakOznaka {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.naslov {
+  margin: 0;
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+@media (max-width: 1023px) {
+  .naslov {
+    font-size: 1.5rem;
+  }
+}
+
+.podnaslov {
+  font-size: 1rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+@media (max-width: 1023px) {
+  .podnaslov {
+    font-size: 0.875rem;
+  }
+}
+
+.izborOmot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.navRed {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.navRedBezNazad {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 1023px) {
+  .navRed {
+    flex-direction: column-reverse;
+  }
+  .navNazad,
+  .navNastavi {
+    display: flex;
+    width: 100%;
+  }
+}
+
+.spiner {
+  animation: okretanje 0.9s linear infinite;
+}
+@keyframes okretanje {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spiner {
+    animation: none;
+  }
+}

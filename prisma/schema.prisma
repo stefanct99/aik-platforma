@@ -28,6 +28,7 @@ model User {
   accounts             Account[]
   businesses           Business[]
   notificationSettings NotificationSettings?
+  pocetnaRaspored      PocetnaRaspored?
 
   @@unique([email])
   @@map("user")
@@ -133,6 +134,16 @@ model Business {
 
   // Rešenje Poreske uprave ne postoji još (budući korak), ovo je samo podrazumevana vrednost.
   taxDecisionStatus String @default("nije_dodato")
+
+  // "Prvi ulaz" (zadatak: onboarding deo 1/2) - DRUGI, odvojeni tok (3 koraka: uvoz podataka / poresko
+  // rešenje / mejlovi banke) posle profila firme iznad (onboardingStep/onboardingCompletedAt) a pre
+  // /pocetna. Namerno odvojena polja - ne diraju postojeću (već završenu) logiku profila firme.
+  // prviUlazKorak prati SAMO odakle da se nastavi (ulazna /prvi-ulaz ruta) - svaki korak ima svoju URL
+  // rutu i radi nezavisno od ove vrednosti. prviUlazUvozPodataka je izbor sa Koraka 1 ("Da, uvešću ih" /
+  // "Ne, krećem od nule"), null dok nije izabran - koristiće ga Deo 2 (uvoz) da zna da li da ponudi uvoz.
+  prviUlazKorak        Int       @default(1)
+  prviUlazCompletedAt  DateTime?
+  prviUlazUvozPodataka Boolean?
 
   // Korak 7, spec 7.13 (Povezivanje): privatan token za pretplatu na kalendar (tvojaiknjigovodja.rs/cal/
   // <token>). Nasumičan, menja se na zahtev korisnika ("Generiši novi") - stari odmah prestaje da važi,
@@ -351,6 +362,25 @@ model NotificationSettings {
   updatedAt DateTime @updatedAt
 
   @@map("notification_settings")
+}
+
+// Raspored sekcija Početne (Korak Početna v2, panel "Prilagodi početnu", frejmovi Pz/PhPz) - PO
+// KORISNIKU (lično podešavanje prikaza, ne firme - isti princip kao User.theme), isti 1:1 obrazac kao
+// NotificationSettings iznad. "sekcije" je niz {id, prikazano} U REDOSLEDU PRIKAZA (prevlačenje menja
+// redosled niza) - JSON kolona (razmotreno u zadatku) jer je oblik prost i menja se samo kao celina sa
+// "Sačuvaj". Sekcije koje se NE MOGU sakriti (baner limita na 90%, "Počni ovde") nisu ovde - uvek se
+// prikazuju, nezavisno od ovog reda (src/lib/pocetna-raspored.ts POCETNA_SEKCIJE_PODRAZUMEVANO). Nema reda
+// za korisnika = podrazumevani redosled, sve uključeno (isto ponašanje kao da je red obrisan preko "Vrati
+// na početno" - src/lib/pocetna-raspored-db.ts).
+model PocetnaRaspored {
+  userId String @id
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  sekcije Json
+
+  updatedAt DateTime @updatedAt
+
+  @@map("pocetna_raspored")
 }
 
 // Obaveštenje u zvoncu (Korak 10e-13, spec 5.4/8.10) - MEJL/PUSH NISU ovde (ti idu preko

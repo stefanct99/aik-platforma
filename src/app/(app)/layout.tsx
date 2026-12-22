@@ -4,7 +4,11 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { trebaPreusmeravanjeNaPrijavu } from "@/lib/auth-guard";
 import { jeDozvoljenaAdminPrijava } from "@/lib/admin-dev-gate";
-import { trebaPreusmeravanjeNaOnboarding } from "@/lib/onboarding-guard";
+import {
+  trebaPreusmeravanjeNaOnboarding,
+  trebaPreusmeravanjeNaPrviUlaz,
+  jeDozvoljenaRutaBezPrvogUlaza,
+} from "@/lib/onboarding-guard";
 import { getBusinessForUser } from "@/lib/business";
 import { isValidTema } from "@/lib/theme";
 import { ucitajObavestenjaZaZvonce } from "@/lib/obavestenja-db";
@@ -18,7 +22,8 @@ export const instant = false;
 // Zajednički okvir (Korak 4) za sve ekrane prijavljenih korisnika sa završenim onboardingom: isti
 // zaštitni kod kao ranije u svakoj stranici posebno (/pocetna, /onboarding), sad na jednom mestu.
 export default async function AppLayout({ children }: { children: ReactNode }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const zaglavlja = await headers();
+  const session = await auth.api.getSession({ headers: zaglavlja });
 
   if (trebaPreusmeravanjeNaPrijavu(session, jeDozvoljenaAdminPrijava())) {
     redirect("/prijava");
@@ -28,6 +33,17 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   if (trebaPreusmeravanjeNaOnboarding(biznis?.onboardingCompletedAt)) {
     redirect("/onboarding");
+  }
+
+  // "Prvi ulaz" (onboarding deo 1/2) - drugi tok, posle profila firme a pre /pocetna. /porez i
+  // /mejlovi-banke su izuzeti (koraci 2/3 vode korisnika tamo, postojećim tokovima) - putanja dolazi
+  // kao header iz src/proxy.ts jer ovaj deljeni layout inače nema pristup trenutnoj putanji.
+  const putanja = zaglavlja.get("x-pathname") ?? "";
+  if (
+    trebaPreusmeravanjeNaPrviUlaz(biznis?.prviUlazCompletedAt) &&
+    !jeDozvoljenaRutaBezPrvogUlaza(putanja)
+  ) {
+    redirect("/prvi-ulaz");
   }
 
   const tema = session!.user.theme;

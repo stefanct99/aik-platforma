@@ -58,4 +58,38 @@ describe("sastaviPocniOvde", () => {
     expect(koraci.map((k) => k.kljuc)).toEqual(["nalog", "firma", "resenje", "mejlovi", "faktura"]);
     expect(koraci.map((k) => k.stanje)).toEqual(["zavrseno", "zavrseno", "zavrseno", "sledece", "zavrseno"]);
   });
+
+  it("rešenje izričito preskočeno u Prvom ulazu: ne pojavljuje se uopšte, 'sledece' prelazi na mejlove", () => {
+    const koraci = sastaviPocniOvde({
+      imaResenje: false,
+      imaMejlBanke: false,
+      imaFakturu: false,
+      resenjePreskoceno: true,
+    });
+    expect(koraci.map((k) => k.kljuc)).toEqual(["nalog", "firma", "mejlovi", "faktura"]);
+    expect(koraci.map((k) => k.stanje)).toEqual(["zavrseno", "zavrseno", "sledece", "naredno"]);
+  });
+
+  it("mejlovi banke izričito preskočeni: ne pojavljuju se, a rešenje (neodgovoreno) ostaje 'sledece'", () => {
+    const koraci = sastaviPocniOvde({
+      imaResenje: false,
+      imaMejlBanke: false,
+      imaFakturu: false,
+      mejloviPreskoceni: true,
+    });
+    expect(koraci.map((k) => k.kljuc)).toEqual(["nalog", "firma", "resenje", "faktura"]);
+    expect(koraci.map((k) => k.stanje)).toEqual(["zavrseno", "zavrseno", "sledece", "naredno"]);
+  });
+
+  it("oba preskočena: ostaju samo nalog/firma/faktura, faktura je 'sledece'", () => {
+    const koraci = sastaviPocniOvde({
+      imaResenje: false,
+      imaMejlBanke: false,
+      imaFakturu: false,
+      resenjePreskoceno: true,
+      mejloviPreskoceni: true,
+    });
+    expect(koraci.map((k) => k.kljuc)).toEqual(["nalog", "firma", "faktura"]);
+    expect(koraci.map((k) => k.stanje)).toEqual(["zavrseno", "zavrseno", "sledece"]);
+  });
 });

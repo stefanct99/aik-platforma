@@ -197,6 +197,28 @@ export async function setPrviUlazKorak(userId: string, korak: number) {
   });
 }
 
+// Kartica "Počni ovde" (Početna, zadatak deo 2) - poziva se SAMO iz eksplicitnog klika "Preskačem"
+// (prvi-ulaz/actions.ts: preskociKorak2Action), nikad iz odsustva rešenja (videti komentar na
+// Business.resenjePreskocenoIzricito u schema.prisma).
+export async function oznaciResenjePreskoceno(userId: string) {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) throw new Error("Firma ne postoji.");
+  return prisma.business.update({
+    where: { id: biznis.id },
+    data: { prviUlazKorak: 3, resenjePreskocenoIzricito: true },
+  });
+}
+
+// Isto kao oznaciResenjePreskoceno, za "Preskoči za sada" na Koraku 3 (zavrsiBezMejlovaAction).
+export async function oznaciMejloviPreskoceni(userId: string) {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) throw new Error("Firma ne postoji.");
+  return prisma.business.update({
+    where: { id: biznis.id },
+    data: { mejloviPreskoceniIzricito: true },
+  });
+}
+
 export async function finishPrviUlaz(userId: string) {
   const biznis = await getBusinessForUser(userId);
   if (!biznis) throw new Error("Firma ne postoji.");

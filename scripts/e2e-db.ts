@@ -1680,6 +1680,27 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "cisti-uvoz-podataka": {
+      // "Prvi ulaz" deo 2 (uvoz podataka, e2e/prvi-ulaz-uvoz.spec.ts) - briše sve što je ceo tok (ubacivanje
+      // -> pregled -> potvrda) stvarno upisao preko E2E Probne Firme, da ponovljeno pokretanje paketa (ili
+      // drugi spec fajlovi koji gledaju iste fakture/prihode/klijente te firme) ne vide ostatke prethodnog
+      // uvoza. Invoice/Income/RecurringInvoice.importBatchId je onDelete:SetNull (schema.prisma) - zato se
+      // BRIŠU eksplicitno PRE ImportBatch (čiji cascade inače samo nuliše tu vezu, ne briše redove).
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const grupe = await prisma.importBatch.findMany({ where: { businessId: biznis.id }, select: { id: true } });
+      const idGrupa = grupe.map((g) => g.id);
+      if (idGrupa.length > 0) {
+        await prisma.invoice.deleteMany({ where: { importBatchId: { in: idGrupa } } });
+        await prisma.income.deleteMany({ where: { importBatchId: { in: idGrupa } } });
+        await prisma.recurringInvoice.deleteMany({ where: { importBatchId: { in: idGrupa } } });
+        await prisma.importBatch.deleteMany({ where: { id: { in: idGrupa } } });
+      }
+      // Klijenti koje je uvoz sâm napravio (find-or-create po nazivu) - prepoznatljivi po test-markeru u
+      // nazivu (isti princip kao "E2E Probna Firma" - test fajl uvek koristi imena koja počinju sa "E2E").
+      await prisma.client.deleteMany({ where: { businessId: biznis.id, name: { startsWith: "E2E Uvoz" } } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

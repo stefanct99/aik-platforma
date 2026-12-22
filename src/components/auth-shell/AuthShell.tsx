@@ -17,13 +17,19 @@ export function AuthShell({
   zaglavljeDesno?: ReactNode;
   // "Prvi ulaz" (onboarding deo 1/2, referenca/onboarding/dizajn) ponovo koristi OVU školjku (zadatak:
   // "ne kopiraj stilove") ali sa širom karticom (640px) - "uobicajena" (440px, podrazumevano) ostavlja
-  // prijavu/registraciju potpuno nepromenjenim.
-  sirinaKartice?: "uobicajena" | "siroka";
+  // prijavu/registraciju potpuno nepromenjenim. "uvozna" (880px, deo 2 - uvoz podataka,
+  // referenca/onboarding/dizajn/BgIm*) je ŠIRA od "siroka" - frejmovi uvoza nemaju traku napretka/naslov
+  // koraka (PrviUlazKorak ih ne koristi za ove ekrane, videti UvozKorak.tsx), samo je kartica šira.
+  sirinaKartice?: "uobicajena" | "siroka" | "uvozna";
   // Isti frejmovi nemaju podnožje (© .../Uslovi/Privatnost/Pomoć) - samo za "Prvi ulaz".
   sakrijPodnozje?: boolean;
   children: ReactNode;
 }) {
-  const klaseKartice = [styles.kartica, sirinaKartice === "siroka" ? styles.karticaSiroka : ""]
+  const klaseKartice = [
+    styles.kartica,
+    sirinaKartice === "siroka" ? styles.karticaSiroka : "",
+    sirinaKartice === "uvozna" ? styles.karticaUvoz : "",
+  ]
     .filter(Boolean)
     .join(" ");
   return (

@@ -52,10 +52,19 @@ export default async function PocetnaPage() {
   // setupChecklist): rešenje = BILO KOJE rešenje ikad sačuvano (ne samo za tekuću godinu - ucitajStanjePodeseno
   // uzima najnoviju godinu firme, pa pregled!==null je tačno taj uslov), mejlovi = bar jedan mejl banke ikad
   // primljen, faktura = bar jedna faktura ikad napravljena (bilo kog statusa).
+  // "Prvi ulaz" deo 2 (zadatak, kartica "Počni ovde"): preskočen = Business.resenjePreskocenoIzricito /
+  // mejloviPreskoceniIzricito, polja koja se postavljaju SAMO na eksplicitan klik "Preskačem" (actions.ts),
+  // NIKAD izvedeno iz odsustva rešenja/mejla - migracija 20261221234048_prvi_ulaz_onboarding retroaktivno
+  // postavlja prviUlazCompletedAt za SVE postojeće firme, pa bi ta inferencija pogrešno sakrila
+  // rešenje/mejlove svakoj firmi koja nikad nije ni videla Korak 2/3 (videti izveštaj).
+  const resenjePreskoceno = biznis.resenjePreskocenoIzricito;
+  const mejloviPreskoceni = biznis.mejloviPreskoceniIzricito;
   const koraci = sastaviPocniOvde({
     imaResenje: pregled !== null,
     imaMejlBanke: vremePoslednjegMejla !== null,
     imaFakturu: fakture.length > 0,
+    resenjePreskoceno,
+    mejloviPreskoceni,
   });
   const svrseno = jeOnboardingChecklistGotov(koraci);
   const samoResenje = nedostajeSamoResenje(koraci);
@@ -113,6 +122,7 @@ export default async function PocetnaPage() {
     mejloviZaPovezivanje,
     porezRok,
     imaResenje: pregled !== null,
+    imaMejlBanke: vremePoslednjegMejla !== null,
   });
 
   // Rečenica stanja (src/lib/pocetna-status.ts) - rokovi "hitni" su kasne fakture + (ako plaćanje nije

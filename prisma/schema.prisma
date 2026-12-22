@@ -144,6 +144,14 @@ model Business {
   prviUlazKorak        Int       @default(1)
   prviUlazCompletedAt  DateTime?
   prviUlazUvozPodataka Boolean?
+  // Kartica "Počni ovde" (Početna, zadatak deo 2): postavlja se SAMO na eksplicitan klik "Preskačem"/
+  // "Preskoči za sada" (actions.ts: preskociKorak2Action/zavrsiBezMejlovaAction) - NE sme da se izvede iz
+  // odsustva rešenja/mejla, jer migracija 20261221234048_prvi_ulaz_onboarding retroaktivno postavlja
+  // prviUlazCompletedAt za SVE postojeće firme (koje nikad nisu ni videle Korak 2/3) - bez ova dva
+  // posebna polja bi "Počni ovde" POGREŠNO sakrila rešenje/mejlove svakoj takvoj (migriranoj) firmi, iako
+  // niko ništa nije izričito preskočio. Podrazumevano false (i za nove i za migrirane/postojeće redove).
+  resenjePreskocenoIzricito Boolean @default(false)
+  mejloviPreskoceniIzricito Boolean @default(false)
 
   // Korak 7, spec 7.13 (Povezivanje): privatan token za pretplatu na kalendar (tvojaiknjigovodja.rs/cal/
   // <token>). Nasumičan, menja se na zahtev korisnika ("Generiši novi") - stari odmah prestaje da važi,
@@ -193,6 +201,7 @@ model Business {
   signature          BusinessSignature?
   logo               BusinessLogo?
   gmailPotvrdniKod   GmailPotvrdniKod?
+  importBatches      ImportBatch[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -497,11 +506,19 @@ model RecurringInvoice {
 
   nextDate DateTime // datum sledeće fakture (spec 3.5) - pomera ga generisanje (src/lib/recurring-invoices.ts)
 
+  // "Prvi ulaz" deo 2 (uvoz podataka): predlog otkriven pri uvozu (zadatak tačka 5, status "pauzirana" -
+  // korisnik ga sam uključuje u Fakturama) - null za ponavljajuće fakture napravljene normalnim putem.
+  // Potrebno OVDE (ne samo na Invoice/Income) da rezultat uvoza (tačka 6) može tačno da izbroji koliko je
+  // predloga nastalo iz OVOG uvoza, bez pogađanja.
+  importBatchId String?
+  importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([businessId])
   @@index([clientId])
+  @@index([importBatchId])
   @@map("recurring_invoice")
 }
 
@@ -556,6 +573,11 @@ model Invoice {
   // koraku (8d-2/8d-3, kad postoji funkcija koja bira pravi šablon za fakturu) - ovde postoji samo mesto.
   templateSnapshot Json?
 
+  // "Prvi ulaz" deo 2 (uvoz podataka): oznaka uvoza - null za fakture napravljene normalnim putem.
+  // SetNull (ne Cascade) - brisanje ImportBatch (kad to postoji) ne sme da obriše stvarne fakture.
+  importBatchId String?
+  importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
   items      InvoiceItem[]
   events     InvoiceEvent[]
   incomes    Income[]
@@ -567,6 +589,7 @@ model Invoice {
   @@unique([businessId, number])
   @@index([businessId])
   @@index([clientId])
+  @@index([importBatchId])
   @@map("invoice")
 }
 
@@ -674,6 +697,10 @@ model Income {
   kind        String // "devizni" | "dinarski"
   description String?
 
+  // "Prvi ulaz" deo 2 (uvoz podataka): oznaka uvoza - null za uplate nastale normalnim putem.
+  importBatchId String?
+  importBatch   ImportBatch? @relation(fields: [importBatchId], references: [id], onDelete: SetNull)
+
   // Korak 8g - partija knjiženja (NBS obaveštenje o dinarskom prilivu): OBAVEZNA za kind="dinarski" iz
   // mejl_banke toka (ručno uneta na ekranu odobravanja, videti mejl-banke-odobri.ts validirajOdobrenje),
   // opciona/null za sve ostalo (devizni priliv, ručno dodat prihod).
@@ -684,6 +711,7 @@ model Income {
   @@index([businessId])
   @@index([invoiceId])
   @@index([clientId])
+  @@index([importBatchId])
   @@map("income")
 }
 
@@ -1001,4 +1029,129 @@ model ExchangeRate {
 
   @@unique([rateDate, currency])
   @@map("exchange_rate")
+}
+
+// "Prvi ulaz" deo 2 (uvoz podataka, zadatak) - JEDAN uvoz (grupa fajlova koje korisnik otpremi odjednom
+// na koraku "ubacivanje fajlova") prolazi kroz ubacivanje -> čitanje -> pregled -> potvrda/upis. Status
+// prati TAČNO te faze: "u_toku" (fajlovi se čitaju / korisnik je na pregledu, ništa još nije upisano u
+// Invoice/Income), "spremno" (red redova je spreman za pregled - isto stanje kao "u_toku" iz ugla ove
+// kolone, ALI je zadržano odvojeno da budući ekran poništavanja uvoza - zadatak tačka 6, NIJE pravljen
+// sad - ima gde da razlikuje "pre potvrde" od "posle") i "zavrsen" (POTVRĐENO - jedna transakcija je
+// upisala fakture/uplate, redova se više ne dira). "zavrsen" je i brana protiv duplog klika/duplog uvoza
+// (zadatak tačka 4) - akcija potvrde PRVO proverava da status već nije "zavrsen".
+model ImportBatch {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  status         String    @default("u_toku") // "u_toku" | "spremno" | "zavrsen"
+  createdAt      DateTime  @default(now())
+  committedAt    DateTime?
+  // "Nazad" sa pregleda vraća status na "u_toku" (vratiUvozNaUbacivanje) - finalizujUbacivanje se zato
+  // može pozvati više puta za ISTI uvoz. lastFinalizedAt razlikuje redove koje je korisnik VEĆ video i
+  // možda ručno isključio (createdAt <= lastFinalizedAt - "included" se NE prepisuje) od redova dodatih
+  // POSLE poslednjeg pregleda (createdAt > lastFinalizedAt - tek za njih duplikat/ponavljanje postavlja
+  // podrazumevani "included").
+  lastFinalizedAt DateTime?
+
+  files             ImportFile[]
+  invoiceRows       ImportInvoiceRow[]
+  paymentRows       ImportPaymentRow[]
+  invoices          Invoice[]
+  incomes           Income[]
+  recurringInvoices RecurringInvoice[]
+
+  @@index([businessId])
+  @@map("import_batch")
+}
+
+// Jedan otpremljen fajl u okviru uvoza (zadatak tačka 1) - SAMO upload/čitanje, bez čuvanja sirovog
+// sadržaja posle čitanja (storageKey ostaje da redovi niže mogu da se povežu sa fajlom, ali se sadržaj
+// NIKAD ne izlaže u UI/log posle čitanja - isti princip kao TaxDocumentUpload/resenje-citanje.ts).
+model ImportFile {
+  id            String      @id @default(cuid())
+  importBatchId String
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+
+  fileName  String // ime sa korisnikovog računara - SAMO za prikaz u listi, nikad za logiku.
+  sizeBytes Int
+  // Tip prepoznat iz STVARNOG sadržaja (zadatak: "ne samo po nastavku") - "xlsx" | "csv" | "pdf".
+  detectedType String?
+  storageKey   String? // null dok se ne sačuva; vidi file-storage.ts (isti princip, UUID ključ).
+
+  status       String  @default("cita_se") // "cita_se" | "procitano" | "greska"
+  errorMessage String? // poruka na srpskom (zadatak) - null dok nije "greska".
+
+  invoiceRows ImportInvoiceRow[]
+  paymentRows ImportPaymentRow[]
+
+  createdAt DateTime @default(now())
+
+  @@index([importBatchId])
+  @@map("import_file")
+}
+
+// Jedan kandidat za fakturu, pronađen u nekom od otpremljenih fajlova (zadatak tačka 3) - ništa od ovoga
+// NIJE stvarna Invoice dok se uvoz ne potvrdi (tačka 4 upisuje stvarne Invoice/Income redove i briše ove
+// kandidate, videti uvoz-db.ts). clientName je SIROV tekst iz fajla - pravi/postojeći Client se traži
+// (ili pravi) tek pri upisu (isti princip kao numeracija fakture - ne pre nego što je sigurno da se red
+// stvarno upisuje).
+model ImportInvoiceRow {
+  id            String      @id @default(cuid())
+  importBatchId String
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sourceFileId  String?
+  sourceFile    ImportFile? @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
+
+  invoiceNumber String? // broj fakture iz fajla, ako postoji - koristi se i za uparivanje sa uplatama.
+  clientName    String?
+  issueDate     DateTime?
+  amount        Int? // pare, ceo broj (zadatak) - null kad polje nije moglo da se pročita.
+  currency      String?
+
+  included  Boolean @default(true) // kvačica u pregledu - korisnik može da isključi red (zadatak tačka 3).
+  // Duplikat prema VEĆ POSTOJEĆIM podacima u bazi (isti broj fakture, ili isti klijent+datum+iznos,
+  // zadatak tačka 3) - isključen PO DEFAULTU (included se postavlja na false kad je ovo true).
+  isDuplicate       Boolean @default(false)
+  duplicateReason   String? // "broj_fakture" | "klijent_datum_iznos" - za prikaz u pregledu.
+  parseError        String? // poruka kad polje nedostaje/nije sigurno pročitano - red i dalje prikazan.
+  isRecurringCandidate Boolean @default(false) // "Ponavljaju se" tab (zadatak tačka 5).
+
+  redosled Int @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([importBatchId])
+  @@index([sourceFileId])
+  @@map("import_invoice_row")
+}
+
+// Jedan kandidat za uplatu (zadatak tačka 3) - uparuje se sa ImportInvoiceRow preko invoiceNumber pri
+// upisu (tačka 4): uparena uplata upisuje fakturu kao "placena" (ista putanja kao createInvoiceWithHistory
+// status:"placena"), neuparena postaje ručni prihod (ista putanja kao dodajPrihod, bez invoiceId).
+model ImportPaymentRow {
+  id            String      @id @default(cuid())
+  importBatchId String
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id], onDelete: Cascade)
+  sourceFileId  String?
+  sourceFile    ImportFile? @relation(fields: [sourceFileId], references: [id], onDelete: SetNull)
+
+  invoiceNumber String? // za uparivanje sa ImportInvoiceRow, ako je navedeno u fajlu.
+  clientName    String?
+  paymentDate   DateTime?
+  amount        Int? // pare, ceo broj.
+  currency      String?
+
+  included Boolean @default(true)
+  isDuplicate     Boolean @default(false)
+  duplicateReason String? // "klijent_datum_iznos" (uplate nemaju broj fakture kao Income u bazi).
+  parseError      String?
+
+  redosled Int @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([importBatchId])
+  @@index([sourceFileId])
+  @@map("import_payment_row")
 }

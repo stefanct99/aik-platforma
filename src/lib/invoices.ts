@@ -86,65 +86,84 @@ export type NovaFakturaPodaci = {
   sentAt?: Date;
   paidDate?: Date;
   voidedAt?: Date;
+  // "Prvi ulaz" deo 2 (uvoz podataka) - oznaka uvoza na fakturi I na Income koji ovaj poziv eventualno
+  // napravi (grana status:"placena" ispod) - normalni pozivaoci je nikad ne prosleđuju (ostaje null).
+  importBatchId?: string | null;
 };
 
 // Pravi fakturu SA ODGOVARAJUĆOM istorijom (InvoiceEvent) za zadati status - koristi i buduća forma
 // (8b, uvek status:"nacrt") i razvojni seed (scripts/seed-fakture.ts, svi statusi odjednom).
-export async function createInvoiceWithHistory(businessId: string, podaci: NovaFakturaPodaci) {
-  return prisma.$transaction(async (tx) => {
-    const broj = await rezervisiSledeciBroj(tx, businessId, podaci.issueDate);
+//
+// tx (opciono, "Prvi ulaz" deo 2 - uvoz podataka): kad je prosleđen, NE otvara se nova
+// prisma.$transaction (ne mogu da se ugnezde) - koristi se DATA transakcija pozivaoca, da ceo uvoz (više
+// faktura odjednom) ostane JEDNA transakcija (zadatak: "jedna transakcija po uvozu"), bez dupliranja ovog
+// upisa na drugom mestu.
+export async function createInvoiceWithHistory(
+  businessId: string,
+  podaci: NovaFakturaPodaci,
+  tx?: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+) {
+  if (tx) return upisiFakturuSaIstorijom(tx, businessId, podaci);
+  return prisma.$transaction((noviTx) => upisiFakturuSaIstorijom(noviTx, businessId, podaci));
+}
 
-    const faktura = await tx.invoice.create({
+type TxKlijent = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+async function upisiFakturuSaIstorijom(tx: TxKlijent, businessId: string, podaci: NovaFakturaPodaci) {
+  const broj = await rezervisiSledeciBroj(tx, businessId, podaci.issueDate);
+
+  const faktura = await tx.invoice.create({
+    data: {
+      businessId,
+      clientId: podaci.clientId,
+      number: broj,
+      currency: podaci.currency,
+      lang: podaci.lang,
+      issueDate: podaci.issueDate,
+      dueDays: podaci.dueDays,
+      accountId: podaci.accountId ?? null,
+      note: podaci.note ?? null,
+      status: podaci.status,
+      sentAt: podaci.sentAt ?? null,
+      paidDate: podaci.paidDate ?? null,
+      voidedAt: podaci.voidedAt ?? null,
+      importBatchId: podaci.importBatchId ?? null,
+      items: {
+        create: podaci.items.map((st, i) => ({
+          desc: st.desc,
+          qty: st.qty,
+          price: st.price,
+          redosled: i,
+        })),
+      },
+    },
+  });
+
+  const dogadjaji: { tip: string; datum: Date }[] = [{ tip: "napravljena", datum: podaci.issueDate }];
+  if (podaci.status !== "nacrt") dogadjaji.push({ tip: "poslata", datum: podaci.sentAt ?? podaci.issueDate });
+  if (podaci.status === "placena") dogadjaji.push({ tip: "placena", datum: podaci.paidDate! });
+  if (podaci.status === "stornirana") dogadjaji.push({ tip: "stornirana", datum: podaci.voidedAt! });
+  await tx.invoiceEvent.createMany({
+    data: dogadjaji.map((d) => ({ invoiceId: faktura.id, tip: d.tip, datum: d.datum })),
+  });
+
+  if (podaci.status === "placena") {
+    const ukupno = podaci.items.reduce((z, st) => z + (st.qty || 1) * (st.price || 0), 0);
+    await tx.income.create({
       data: {
         businessId,
-        clientId: podaci.clientId,
-        number: broj,
+        invoiceId: faktura.id,
+        date: podaci.paidDate!,
         currency: podaci.currency,
-        lang: podaci.lang,
-        issueDate: podaci.issueDate,
-        dueDays: podaci.dueDays,
-        accountId: podaci.accountId ?? null,
-        note: podaci.note ?? null,
-        status: podaci.status,
-        sentAt: podaci.sentAt ?? null,
-        paidDate: podaci.paidDate ?? null,
-        voidedAt: podaci.voidedAt ?? null,
-        items: {
-          create: podaci.items.map((st, i) => ({
-            desc: st.desc,
-            qty: st.qty,
-            price: st.price,
-            redosled: i,
-          })),
-        },
+        amount: ukupno,
+        kind: podaci.currency === "RSD" ? "dinarski" : "devizni",
+        source: "rucno",
+        importBatchId: podaci.importBatchId ?? null,
       },
     });
+  }
 
-    const dogadjaji: { tip: string; datum: Date }[] = [{ tip: "napravljena", datum: podaci.issueDate }];
-    if (podaci.status !== "nacrt") dogadjaji.push({ tip: "poslata", datum: podaci.sentAt ?? podaci.issueDate });
-    if (podaci.status === "placena") dogadjaji.push({ tip: "placena", datum: podaci.paidDate! });
-    if (podaci.status === "stornirana") dogadjaji.push({ tip: "stornirana", datum: podaci.voidedAt! });
-    await tx.invoiceEvent.createMany({
-      data: dogadjaji.map((d) => ({ invoiceId: faktura.id, tip: d.tip, datum: d.datum })),
-    });
-
-    if (podaci.status === "placena") {
-      const ukupno = podaci.items.reduce((z, st) => z + (st.qty || 1) * (st.price || 0), 0);
-      await tx.income.create({
-        data: {
-          businessId,
-          invoiceId: faktura.id,
-          date: podaci.paidDate!,
-          currency: podaci.currency,
-          amount: ukupno,
-          kind: podaci.currency === "RSD" ? "dinarski" : "devizni",
-          source: "rucno",
-        },
-      });
-    }
-
-    return faktura;
-  });
+  return faktura;
 }
 
 function ukljuciSve() {

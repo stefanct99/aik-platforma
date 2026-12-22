@@ -9,7 +9,7 @@
 // - isti kalendarski dan, preko 12h (npr. obaveštenje u 00:30, sad je veče): "jutros"
 // - prethodni kalendarski dan: "juče"
 // - starije: datum "12. nov" (dan + skraćen mesec)
-const MESECI_SR_KRATKO = [
+export const MESECI_SR_KRATKO = [
   "jan",
   "feb",
   "mart",

@@ -142,8 +142,9 @@ export async function ispraviPrihod(
 }
 
 // Isti spisak kao AccountPanel.tsx VALUTE (devizni računi) - prototip (js/knjiga.js AddIncomeModal) nudi
-// iste četiri valute za devizni ručni prihod.
-const DOZVOLJENE_VALUTE = ["EUR", "USD", "GBP", "CHF"];
+// iste četiri valute za devizni ručni prihod. Izvezeno (Prvi ulaz deo 2, uvoz podataka) - isti spisak
+// "podržanih valuta" koristi i validacija uvoznih redova (uvoz-podataka/tipovi.ts), bez dupliranja.
+export const DOZVOLJENE_VALUTE = ["EUR", "USD", "GBP", "CHF"];
 
 export type DodajPrihodPodaci = {
   vrsta: "dinarski" | "devizni";

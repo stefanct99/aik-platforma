@@ -43,6 +43,9 @@ const child = spawn("npx", ["next", "dev", "-p", port], {
     FAKE_RESENJE_CITANJE: "1",
     // Korak "Mejlovi banke 2": isti princip kao FAKE_RESENJE_CITANJE iznad, za mejl-banke-citanje.ts.
     FAKE_MEJL_BANKE_CITANJE: "1",
+    // "Prvi ulaz" deo 2 (uvoz podataka): isti princip kao FAKE_RESENJE_CITANJE iznad, za
+    // uvoz-podataka/parsiranje-ai.ts (PDF i xlsx/csv kad determinističko mapiranje ne uspe).
+    FAKE_UVOZ_CITANJE: "1",
     // Korak "Mejlovi banke 8h": isti princip, za prepoznavanje/mapiranje PRAVOG obrasca banke
     // (mapa-obrasca.ts) - e2e nikad ne zove pravi AI servis za ovo, koristi laznaMapaObrasca preko
     // OBRASCI_TEST_* markera u sintetičkim fixture-ima (e2e/fixtures/obrasci/).

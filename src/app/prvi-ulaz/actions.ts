@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import {
   finishPrviUlaz,
+  oznaciMejloviPreskoceni,
+  oznaciResenjePreskoceno,
   saveUvozPodatakaIzbor,
   setPrviUlazKorak,
 } from "@/lib/business";
@@ -15,11 +17,12 @@ async function trenutniKorisnik() {
   return session.user;
 }
 
-// Korak 1: oba izbora vode na Korak 2 (zadatak tačka 1) - izbor se samo čuva (koristiće ga Deo 2).
+// Korak 1 (deo 2 - uvoz podataka, zadatak TOK): "Da, uvešću ih" vodi na uvoz (/prvi-ulaz/uvoz), "Ne,
+// krećem od nule" ide DIREKTNO na Korak 2 kao ranije.
 export async function sacuvajKorak1Action(uvozPodataka: boolean) {
   const korisnik = await trenutniKorisnik();
   await saveUvozPodatakaIzbor(korisnik.id, uvozPodataka);
-  redirect("/prvi-ulaz/resenje");
+  redirect(uvozPodataka ? "/prvi-ulaz/uvoz" : "/prvi-ulaz/resenje");
 }
 
 // Korak 2: "Dodaj rešenje" vodi na postojeći tok (src/app/(app)/porez/dodaj-resenje), "Preskačem" ide
@@ -32,7 +35,7 @@ export async function idiNaDodajResenjeAction() {
 
 export async function preskociKorak2Action() {
   const korisnik = await trenutniKorisnik();
-  await setPrviUlazKorak(korisnik.id, 3);
+  await oznaciResenjePreskoceno(korisnik.id);
   redirect("/prvi-ulaz/mejlovi");
 }
 
@@ -45,6 +48,7 @@ export async function poveziMejloveAction() {
 
 export async function zavrsiBezMejlovaAction() {
   const korisnik = await trenutniKorisnik();
+  await oznaciMejloviPreskoceni(korisnik.id);
   await finishPrviUlaz(korisnik.id);
   redirect("/pocetna");
 }

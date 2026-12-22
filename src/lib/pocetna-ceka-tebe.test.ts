@@ -70,6 +70,38 @@ describe("sastaviCekaTebe", () => {
     ]);
   });
 
+  it("'Prvi ulaz' deo 2: bez mejlova banke (imaMejlBanke=false) dodaje simetričan podsetnik, poslednji u redu", () => {
+    const stavke = sastaviCekaTebe({
+      kasneFakture: [],
+      mejloviZaPregled: [],
+      mejloviZaPovezivanje: [],
+      imaResenje: true,
+      imaMejlBanke: false,
+    });
+    expect(stavke).toEqual([
+      {
+        kljuc: "mejlovi-nije-povezano",
+        vrsta: "novac",
+        ton: "neutralna",
+        naslov: "Poveži mejlove banke",
+        opis: "Da sama vidim uplate iz inostranstva.",
+        cta: "Poveži",
+        ruta: "/mejlovi-banke",
+      },
+    ]);
+  });
+
+  it("'Prvi ulaz' deo 2: oba podsetnika (rešenje i mejlovi) mogu da se pojave zajedno, rešenje prvo", () => {
+    const stavke = sastaviCekaTebe({
+      kasneFakture: [],
+      mejloviZaPregled: [],
+      mejloviZaPovezivanje: [],
+      imaResenje: false,
+      imaMejlBanke: false,
+    });
+    expect(stavke.map((s) => s.kljuc)).toEqual(["porez-nema-resenje", "mejlovi-nije-povezano"]);
+  });
+
   it("'Prvi ulaz': kad postoji hitan rok za porez, podsetnik se NE dodaje (rok ima prednost)", () => {
     const rok = new Date("2027-01-15T00:00:00.000Z");
     const stavke = sastaviCekaTebe({

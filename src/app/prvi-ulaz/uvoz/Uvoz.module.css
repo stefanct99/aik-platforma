@@ -1,0 +1,410 @@
+/* "Prvi ulaz" deo 2 (uvoz podataka) - vrednosti pročitane direktno iz referenca/onboarding/dizajn/
+   BgIm11/21/31 i Ph varijanti (nije procena). */
+
+/* ---------- 1. Ubacivanje fajlova (BgIm11/PhBgIm11) ---------- */
+
+.dropzona {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 36px 24px;
+  border: 1.5px dashed var(--color-border);
+  border-radius: 14px;
+  text-align: center;
+}
+.dropzonaAktivna {
+  border-color: var(--color-lime-400);
+  background: rgba(200, 241, 105, 0.06);
+}
+@media (max-width: 1023px) {
+  .dropzona {
+    padding: 24px 16px;
+  }
+}
+
+.dropzonaIkona {
+  color: var(--color-text-muted);
+}
+.dropzonaNaslov {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.dropzonaPomoc {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+.skrivenInput {
+  display: none;
+}
+
+.listaFajlova {
+  display: flex;
+  flex-direction: column;
+}
+.redFajla {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  flex-shrink: 0;
+}
+.redFajla:not(:first-child) {
+  border-top: 1px solid var(--color-border);
+}
+.redFajlaIkona {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+/* naziv+veličina u koloni unutar JEDNOG flex:1 elementa (kao frejm) - ime dobija ellipsis, veličina
+   ostaje ispod njega, umesto da se oba bore za prostor sa statusom/dugmetom za uklanjanje na uskom
+   telefonskom ekranu (bez ovoga se ime agresivno seče i pre nego što zaista zafali prostora). */
+.redFajlaInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.redFajlaNaziv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.redFajlaVelicina {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+.redFajlaStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+.redFajlaStatusGreska {
+  color: var(--color-danger);
+}
+.redFajlaTrakaOmot {
+  width: 80px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--color-border);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.redFajlaTraka {
+  height: 100%;
+  border-radius: 9999px;
+  background: var(--color-lime-400);
+}
+.redFajlaUkloni {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--color-text-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.redFajlaUkloni:hover {
+  background: var(--color-border);
+}
+
+/* ---------- 2. Pregled "Evo šta sam pronašla" (BgIm21/PhBgIm21) ---------- */
+
+/* Uokvirena kutija (frejm: 4 u nizu na desktopu, 2x2 mreža na telefonu) - grid umesto ugnježdenih
+   flex-redova (frejm ima poseban "razdelni" div po granici) daje isti vizuelni rezultat jednostavnije. */
+.statRed {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.statStavka {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 20px;
+}
+.statStavka:not(:nth-child(4n + 1)) {
+  border-left: 1px solid var(--color-border);
+}
+/* Mora da bude POSLE osnovnog pravila iznad (ista specifičnost - redosled u fajlu odlučuje). */
+@media (max-width: 1023px) {
+  .statRed {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .statStavka {
+    padding: 14px;
+  }
+  .statStavka:nth-child(odd) {
+    border-left: none;
+  }
+  .statStavka:nth-child(n + 3) {
+    border-top: 1px solid var(--color-border);
+  }
+}
+.statBroj {
+  font-size: 1.5rem;
+  font-weight: 500;
+}
+.statLabela {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.samoTelefon {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .samoDesktop {
+    display: none;
+  }
+  .samoTelefon {
+    display: inline;
+  }
+}
+
+.tabRed {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--color-border);
+}
+.tab {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 10px 4px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.tabAktivan {
+  color: var(--color-text);
+  border-bottom-color: var(--color-text);
+}
+/* Telefon (ispravka, zadatak tačka 1): kraći natpis ("Ponavljaju" bez "se", videti PregledForm.tsx
+   nazivTelefon) + manji razmak (8px, umesto 12px) daju dovoljno rezerve da sva tri taba staju u 365px
+   (293px raspoloživo u kartici) BEZ sečenja zatvorene zagrade. overflow-x:auto (bez vidljive trake, isti
+   obrazac kao mobilne tab trake) ostaje kao odbrana za slučaj duplocifrenih brojeva (10+) koji svejedno
+   ne bi stali - tad se ceo natpis i dalje može videti skrolom, samo ne odmah bez interakcije. */
+@media (max-width: 1023px) {
+  .tabRed {
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tabRed::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    flex-shrink: 0;
+  }
+}
+
+.redPregleda {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  flex-shrink: 0;
+}
+.redPregleda:not(:first-child) {
+  border-top: 1px solid var(--color-border);
+}
+/* Prilagođen checkbox (frejm: 20x20, zaobljen kvadrat, popunjen kad je uključen) - nativni
+   <input type="checkbox"> i dalje nosi fokus/tastaturu/čitač ekrana, samo je vizuelno drugačiji. */
+.kvacica {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-border-input);
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+.kvacica:checked {
+  background: var(--color-text);
+  border-color: var(--color-text);
+}
+.kvacica:checked::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  background-color: var(--color-bg);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+}
+/* Desktop SAMO (frejm BgIm21/22: broj/datum su odvojene kolone pored klijenta) - na telefonu su broj+datum
+   spojeni u DRUGI red unutar .redPregledaKlijentKolona (frejm PhBgIm21/22), zato se ovde kriju. */
+.redPregledaBroj {
+  width: 110px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Kolona ime+broj/datum(telefon)+duplikat/greška (zadatak 4a, frejm PhBgIm21/22) - ime klijenta je UVEK
+   sopstveni red, nikad ne deli prostor sa datumom/iznosom/duplikat-oznakom kao ranije (kad su sve bile
+   stavke JEDNOG flex reda, dodatna duplikat-oznaka je krala širinu baš od imena - zato se ono na redovima
+   duplikata uopšte nije videlo, zadatak 4a). Ista podela rešava i 4b: broj/datum/iznos (fiksne širine) se
+   više NE pomeraju kad red ima duplikat/grešku, jer ta oznaka živi unutar OVE kolone, ne pored njih. */
+.redPregledaKlijentKolona {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.redPregledaKlijent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Telefon SAMO - "broj · datum" (frejm PhBgIm21/22), drugi red ispod imena klijenta. */
+.redPregledaBrojDatumTelefon {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.redPregledaDatum {
+  width: 100px;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.redPregledaIznos {
+  flex-shrink: 0;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+  min-width: 90px;
+}
+@media (max-width: 1023px) {
+  .redPregledaKlijent {
+    font-weight: 500;
+  }
+  .redPregledaIznos {
+    min-width: 64px;
+    font-size: 0.8125rem;
+  }
+}
+/* Fiksna širina (ne min-width) SAMO na desktopu (zadatak 4b, frejm BgIm21/22) - min-width se menjao sa
+   dužinom teksta ("1.200 EUR" naspram "96.000 din"), pa iznos (i posledično datum, koji ide ispred njega)
+   nije bio u istoj vertikalnoj liniji u svim redovima. Telefon (frejm PhBgIm21/22) nema ovaj zahtev -
+   iznos tamo ima prirodnu širinu (flex:none, bez fiksne vrednosti iz frejma). */
+@media (min-width: 1024px) {
+  .redPregledaIznos {
+    width: 110px;
+    min-width: 0;
+  }
+}
+.redPregledaDuplikatOznaka {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.redPregledaGreska {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  color: var(--color-danger);
+}
+
+.footerTrunc {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  padding-top: 12px;
+}
+
+/* #EFEDE9 je literalno iz frejma (BgIm21) - nema postojeće --color-surface-muted promenljive, zato
+   tamna varijanta ide ručno, isti obrazac kao KomeVracamKartica.module.css .adresaBox. */
+.napomenaBanner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #efede9;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+:global(.appShell[data-theme="tamni"]) .napomenaBanner {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .napomenaBanner {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+.napomenaBanner svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* ---------- 3. Rezultat "Uvezeno" (BgIm31/PhBgIm31) ---------- */
+
+.redRezultata {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  flex-shrink: 0;
+}
+.redRezultata:not(:first-child) {
+  border-top: 1px solid var(--color-border);
+}
+.redRezultataIkona {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+.redRezultataTekst {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.napomenaTekst {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.greska {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}

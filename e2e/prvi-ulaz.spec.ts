@@ -1,7 +1,9 @@
-// "Prvi ulaz" (onboarding deo 1/2, zadatak: koraci 1-3 za nove naloge, BEZ uvoza - deo 2). Koristi
-// deljenu "E2E Probna Firma" (kao e2e/porez-unos.spec.ts i drugi) - prviUlaz* polja se resetuju u
-// beforeAll i vraćaju na "završeno" u afterAll svakog describe bloka, da ostali spec fajlovi i dalje
-// vide firmu na uobičajenom (app) stanju (bez preusmeravanja na /prvi-ulaz).
+// "Prvi ulaz" (onboarding deo 1/2, zadatak: koraci 1-3 za nove naloge; uvoz podataka - deo 2 - ima
+// SOPSTVENI, detaljan spec u e2e/prvi-ulaz-uvoz.spec.ts, ovde se prolazi samo minimalno da bi se
+// proverio nastavak na Korak 2). Koristi deljenu "E2E Probna Firma" (kao e2e/porez-unos.spec.ts i
+// drugi) - prviUlaz* polja se resetuju u beforeAll i vraćaju na "završeno" u afterAll svakog describe
+// bloka, da ostali spec fajlovi i dalje vide firmu na uobičajenom (app) stanju (bez preusmeravanja na
+// /prvi-ulaz).
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +30,10 @@ function sadrzaj(page: Page) {
 // Isti princip kao e2e/pocetna.spec.ts (proveriIsnimiSveKombinacije): nema horizontalnog skrola, naslov
 // reda i dugmad se ne prelamaju (zadatak tačka 10), snima screenshot za ručno poređenje sa frejmom.
 async function proveriKombinacije(page: Page, korak: string) {
+  // Vrati viewport na ono što je bio PRE poziva (isti razlog kao e2e/prvi-ulaz-uvoz.spec.ts
+  // snimiKombinacije) - bez ovoga ostatak testa posle poslednje "telefon" iteracije ispod nastavlja na
+  // pogrešnoj (telefonskoj) širini.
+  const pocetnaVelicina = page.viewportSize();
   for (const tema of TEME) {
     for (const sirina of SIRINE) {
       await page.emulateMedia({ colorScheme: tema });
@@ -88,6 +94,7 @@ async function proveriKombinacije(page: Page, korak: string) {
       });
     }
   }
+  if (pocetnaVelicina) await page.setViewportSize(pocetnaVelicina);
 }
 
 test.describe("Prvi ulaz - vizuelno (light/dark, desktop/telefon)", () => {
@@ -127,6 +134,9 @@ test.describe("Prvi ulaz - ceo tok, izbor na svakom koraku", () => {
     e2eDb("resetuj-prvi-ulaz", { korak: 1 });
   });
   test.afterAll(() => {
+    // cisti-uvoz-podataka (ISTA komanda kao prvi-ulaz-uvoz.spec.ts) - briše fakturu/klijenta koje je
+    // minimalan prolaz kroz uvoz ovde napravio.
+    e2eDb("cisti-uvoz-podataka");
     e2eDb("zavrsi-prvi-ulaz");
   });
 
@@ -140,6 +150,25 @@ test.describe("Prvi ulaz - ceo tok, izbor na svakom koraku", () => {
 
     await sadrzaj(page).getByText("Da, uvešću ih").click();
     await sadrzaj(page).getByRole("button", { name: "Nastavi" }).click();
+
+    // "Da, uvešću ih" sada vodi na uvoz podataka (zadatak deo 2, TOK) pre Koraka 2 - ceo tok uvoza ima
+    // svoj spec (prvi-ulaz-uvoz.spec.ts, SOPSTVENI data-testid "uvoz-sadrzaj" - ne isti wrapper kao
+    // koraci 1-3), ovde samo minimalan prolaz (1 fajl) da bi se stiglo do Koraka 2.
+    await expect(page).toHaveURL(/\/prvi-ulaz\/uvoz$/);
+    const uvozSadrzaj = page.locator('[data-testid="uvoz-sadrzaj"]:visible');
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "e2e-prvi-ulaz-uvoz.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "Broj fakture,Klijent,Datum izdavanja,Iznos,Valuta\n26/900-e2e,E2E Uvoz Prvi Ulaz Klijent,01.11.2026,1000,RSD\n",
+      ),
+    });
+    await expect(uvozSadrzaj.getByText("Pročitano")).toBeVisible({ timeout: 15_000 });
+    await uvozSadrzaj.getByRole("button", { name: "Nastavi" }).click();
+    await expect(page).toHaveURL(/\/prvi-ulaz\/uvoz\/pregled$/);
+    await uvozSadrzaj.getByRole("button", { name: "Uvezi sve" }).click();
+    await expect(page).toHaveURL(/\/prvi-ulaz\/uvoz\/rezultat$/, { timeout: 15_000 });
+    await uvozSadrzaj.getByRole("button", { name: "Nastavi" }).click();
 
     await expect(page).toHaveURL(/\/prvi-ulaz\/resenje$/);
     await expect(sadrzaj(page).locator('[data-testid="prvi-ulaz-progres"]')).toHaveAttribute(

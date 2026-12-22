@@ -11,11 +11,16 @@ export function NavRow({
   loading,
   nextLabel = "Nastavi",
   loadingLabel,
+  nextDisabled,
 }: {
   onBack: () => void;
   loading?: boolean;
   nextLabel?: string;
   loadingLabel?: string;
+  // Uvoz podataka (deo 2, ekran "ubacivanje fajlova") - "Nastavi" ostaje onemogućeno dok bar jedan fajl
+  // nije pročitan (zadatak tačka 1), ali "Nazad" i dalje mora da radi - za razliku od "loading" (čuvanje
+  // u toku), koji onemogućava OBA dugmeta.
+  nextDisabled?: boolean;
 }) {
   return (
     <div className={styles.navRed}>
@@ -25,7 +30,7 @@ export function NavRow({
         </Button>
       </div>
       <div className={styles.navNastavi}>
-        <Button type="submit" varijanta="primarno" puniRed disabled={loading}>
+        <Button type="submit" varijanta="primarno" puniRed disabled={loading || nextDisabled}>
           {loading ? (
             <>
               <IkonaUcitavanje size={20} className={styles.spiner} />

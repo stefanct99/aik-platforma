@@ -24,6 +24,13 @@ export type UlazPocniOvde = {
   imaResenje: boolean;
   imaMejlBanke: boolean;
   imaFakturu: boolean;
+  // "Prvi ulaz" deo 2 (zadatak, kartica "Počni ovde"): true kad je korisnik u Prvom ulazu IZRIČITO
+  // preskočio taj korak (rešenje/mejlovi banke) - jedini način da se to razlikuje od "još nije stigao do
+  // njega" je Business.prviUlazCompletedAt (postavljen, a koraka i dalje nema - videti istraživanje u
+  // izveštaju). Preskočen korak se ne prikazuje OVDE UOPŠTE (filtrira se iz liste), ostaje samo tihi
+  // podsetnik u "Čeka tebe" (pocetna-ceka-tebe.ts).
+  resenjePreskoceno?: boolean;
+  mejloviPreskoceni?: boolean;
 };
 
 const OPIS_KORAKA: Record<KljucKoraka, { naslov: string; opis: string; cta: string; ruta: string; link?: string }> = {
@@ -61,7 +68,10 @@ export function sastaviPocniOvde(ulaz: UlazPocniOvde): KorakPocniOvde[] {
     mejlovi: ulaz.imaMejlBanke,
     faktura: ulaz.imaFakturu,
   };
-  const redosled: KljucKoraka[] = ["nalog", "firma", "resenje", "mejlovi", "faktura"];
+  const svaKoraci: KljucKoraka[] = ["nalog", "firma", "resenje", "mejlovi", "faktura"];
+  const redosled: KljucKoraka[] = svaKoraci.filter(
+    (kljuc) => !((kljuc === "resenje" && ulaz.resenjePreskoceno) || (kljuc === "mejlovi" && ulaz.mejloviPreskoceni)),
+  );
   let sledeceNadjeno = false;
 
   return redosled.map((kljuc) => {

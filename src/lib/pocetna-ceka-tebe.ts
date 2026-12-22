@@ -63,9 +63,12 @@ export function sastaviCekaTebe(ulaz: {
   mejloviZaPovezivanje: MejlZaPovezivanjeUlaz[];
   porezRok?: PorezRokUlaz;
   // "Prvi ulaz" (onboarding deo 1/2, zadatak tačka 2) - dok rešenje ne postoji, aplikacija ne računa
-  // akontacije ni rokove, pa ni "porezRok" iznad nikad nije postavljen; ovaj mali podsetnik je JEDINA
-  // izmena dozvoljena na Početnoj u ovom delu zadatka (sama kartica se ne menja, samo još jedna stavka).
+  // akontacije ni rokove, pa ni "porezRok" iznad nikad nije postavljen.
   imaResenje?: boolean;
+  // "Prvi ulaz" deo 2 (zadatak, kartica "Počni ovde"): simetričan tihi podsetnik za mejlove banke, istog
+  // oblika kao "porez-nema-resenje" iznad - rešenje je imalo ovaj podsetnik od ranije, mejlovi banke nisu
+  // (istraživanje u izveštaju), pa je dodat ovde da preskočen korak iz Prvog ulaza i dalje negde postoji.
+  imaMejlBanke?: boolean;
 }): StavkaCekaTebe[] {
   const rokovi: StavkaCekaTebe[] = ulaz.kasneFakture.map((f) => ({
     kljuc: `faktura-${f.id}`,
@@ -138,5 +141,23 @@ export function sastaviCekaTebe(ulaz: {
         ]
       : [];
 
-  return [...rokovi, ...novac, ...porez];
+  // Simetrično sa "porez-nema-resenje" iznad (Prvi ulaz deo 2) - prikazuje se samo kad mejlovi banke
+  // nikad nisu povezani, bez obzira da li je to iz neodgovorenog ili eksplicitno preskočenog koraka u
+  // Prvom ulazu (ista odluka kao za rešenje - podsetnik ne razlikuje ta dva slučaja).
+  const mejloviPodsetnik: StavkaCekaTebe[] =
+    ulaz.imaMejlBanke === false
+      ? [
+          {
+            kljuc: "mejlovi-nije-povezano",
+            vrsta: "novac" as const,
+            ton: "neutralna" as const,
+            naslov: "Poveži mejlove banke",
+            opis: "Da sama vidim uplate iz inostranstva.",
+            cta: "Poveži",
+            ruta: "/mejlovi-banke",
+          },
+        ]
+      : [];
+
+  return [...rokovi, ...novac, ...porez, ...mejloviPodsetnik];
 }

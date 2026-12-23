@@ -44,7 +44,13 @@ export function AppShell({
           mejloviBankeBrojCekaOdobrenje={mejloviBankeBrojCekaOdobrenje}
         />
         <div className={styles.sadrzaj}>
-          <TopBar inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
+          <TopBar
+            ime={ime}
+            firma={firma}
+            inicijal={inicijal}
+            obavestenja={obavestenja}
+            imaNeprocitanih={imaNeprocitanih}
+          />
           <main className={styles.glavni}>{children}</main>
         </div>
         <BottomNav

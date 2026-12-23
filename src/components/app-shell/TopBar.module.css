@@ -17,6 +17,13 @@
     background: transparent;
   }
 }
+/* Najuži telefoni (320-375px, zadatak - ispravka): 3 okidača (pretraga/zvonce/meni) + natpis ne staju u
+   podrazumevanih 16px - uža ivica samo na ovoj širini, da natpis i prva ikonica imaju min. 12px razmaka. */
+@media (max-width: 400px) {
+  .traka {
+    padding: 0 4px;
+  }
+}
 
 .mobilnoLevo {
   display: flex;
@@ -38,23 +45,36 @@
 @media (min-width: 1280px) {
   .pretraga {
     display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    width: 320px;
-    height: 40px;
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-sm);
-    background: var(--color-surface);
-    border: 1px solid var(--color-border);
-    color: var(--color-text-muted);
-    font-size: 0.875rem;
+  }
+}
+
+/* Pretraga na telefonu (zadatak): okidač GlobalnaPretraga.tsx sam nosi izgled (ista ikonica 40x40 kao
+   .avatarMobilni ispod), ovaj omot samo skriva/prikazuje po širini, isti prelaz kao ostatak trake. */
+.pretragaTelefon {
+  display: flex;
+}
+@media (min-width: 1280px) {
+  .pretragaTelefon {
+    display: none;
   }
 }
 
 .desno {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  /* Telefon: 3 okidača (pretraga, zvonce, meni korisnika) umesto ranija 2 (zadatak dodaje pretragu) -
+     uži razmak da ne izazove horizontalni skrol na uskim telefonima (365-375px, e2e "bez skrola"). */
+  gap: 6px;
+}
+@media (min-width: 1280px) {
+  .desno {
+    gap: var(--space-3);
+  }
+}
+@media (max-width: 400px) {
+  .desno {
+    gap: 0px;
+  }
 }
 
 .temaDesktop {
@@ -67,23 +87,13 @@
 }
 
 
-.avatarMobilni {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-full);
-  background: var(--color-lime-400);
-  color: var(--color-forest-900);
+/* Meni korisnika na telefonu (zadatak): okidač UserMenu.tsx sam nosi izgled (isti avatar 40x40 kao
+   ranije .avatarMobilni), ovaj omot samo skriva/prikazuje po širini. */
+.korisnikTelefon {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--font-heading);
-  font-weight: 700;
-  font-size: 0.875rem;
-  text-decoration: none;
 }
 @media (min-width: 1280px) {
-  .avatarMobilni {
+  .korisnikTelefon {
     display: none;
   }
 }

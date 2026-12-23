@@ -90,6 +90,12 @@
      mark-bg/text ove teme, ali NIJE isti token u obe teme (vidi tamni blok), zato sopstveni token. */
   --color-zvonce-link: var(--color-mark-bg);
 
+  /* Pretraga (zadatak "Zvono, meni korisnika i pretraga", frejmovi OvP/OvN): krug ikone reda rezultata i
+     pozadina reda "Pitaj AI knjigovođu" - nove, tačne vrednosti iz frejma (ne poklapaju se sa
+     --color-icon-chip-* iznad, koji je lime-obojen, dok je frejm ovde neutralno siv). */
+  --color-pretraga-ikona-bg: #efede9;
+  --color-pretraga-ai-bg: #f6f5f2;
+
   /* Korak 10e-12 (PorNov) - poređenje starih/novih iznosa: značka "veći"/bg i "manji" tekst se poklapaju
      sa postojećim tokenima (badge-warning-bg, icon-chip-bg - videti izveštaj), ova četiri su genuinski
      nova (nigde drugde ista tačna vrednost). */
@@ -217,6 +223,9 @@
   --color-podsetnik-ikona-ink: #f2c46b;
   --color-zvonce-link: var(--color-text);
 
+  --color-pretraga-ikona-bg: rgba(255, 255, 255, 0.06);
+  --color-pretraga-ai-bg: rgba(255, 255, 255, 0.04);
+
   /* Kalendar (Korak 10f-1) - tamna tema: tačne vrednosti iz druge ispravke (korisnik ih je sam dao i
      proverio, ne više moj izbor). Dot boje (Dospeva/Kasni/Ponavljajuća) su ISTI heks u obe teme (ne
      izvedene iz teksta/bg tokena), Država dot/text prate --color-lime-400/--color-text (isti recept kao
@@ -319,6 +328,9 @@
     --color-podsetnik-ikona-bg: rgba(255, 190, 70, 0.16);
     --color-podsetnik-ikona-ink: #f2c46b;
     --color-zvonce-link: var(--color-text);
+
+    --color-pretraga-ikona-bg: rgba(255, 255, 255, 0.06);
+    --color-pretraga-ai-bg: rgba(255, 255, 255, 0.04);
 
     --color-kalendar-drzava-bg: rgba(201, 214, 207, 0.14);
     --color-kalendar-drzava-text: var(--color-text);

@@ -72,7 +72,7 @@ export function OdobriTelefon(
 
   return (
     <div className={styles.telefon} data-testid="odobri-telefon">
-      <TopBar inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
+      <TopBar ime={ime} firma={firma} inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
 
       <div className={styles.sadrzaj}>
         <div className={styles.gornjaTraka}>

@@ -28,6 +28,9 @@ test("ispravna prijava vodi na Početnu, odjava vraća na Prijavu", async ({ pag
   await page.waitForURL("**/pocetna");
   await expect(page.getByText("Probni Petrović")).toBeVisible();
 
+  // "Odjavi se" (zadatak "Zvono, meni korisnika i pretraga", tačka 2) je od sada stavka MENIJA korisnika
+  // (dno levog menija na desktopu), ne više uvek-vidljivo dugme - otvara se prvo meni.
+  await page.getByRole("button", { name: "Meni korisnika" }).click();
   await page.getByRole("button", { name: "Odjavi se" }).click();
   await page.waitForURL("**/prijava");
   await expect(page.getByRole("heading", { name: "Dobro došao nazad" })).toBeVisible();

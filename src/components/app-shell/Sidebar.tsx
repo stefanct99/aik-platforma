@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Wordmark } from "@/components/ui/Wordmark";
-import { OdjaviSeDugme } from "./OdjaviSeDugme";
 import { STAVKE_MENIJA } from "./navigacija";
+import { UserMenu } from "./UserMenu";
 import styles from "./Sidebar.module.css";
 
 // "Nova faktura" NIJE u levom meniju (Korak 4b): frejmovi Poc1/Dk_Poc1 je pokazuju u gornjoj traci
@@ -50,14 +50,7 @@ export function Sidebar({
       </ul>
 
       <div className={styles.donjiDeo}>
-        <div className={styles.korisnik}>
-          <span className={styles.avatar}>{inicijal}</span>
-          <div className={styles.korisnikTekst}>
-            <span className={styles.korisnikIme}>{ime}</span>
-            <span className={styles.korisnikFirma}>{firma}</span>
-          </div>
-        </div>
-        <OdjaviSeDugme className={styles.odjava} />
+        <UserMenu ime={ime} firma={firma} inicijal={inicijal} prikaz="desktop" />
       </div>
     </nav>
   );

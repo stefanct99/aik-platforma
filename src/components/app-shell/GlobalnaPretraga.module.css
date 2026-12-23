@@ -1,0 +1,273 @@
+/* Pretraga (zadatak), frejmovi OvP/OvN/PhOvP/PhOvN. Plutajuća kartica deli iste tokene kao
+   Zvonce.module.css/UserMenu.module.css (--color-surface/--color-border/--shadow-zvonce-panel) - videti
+   izveštaj za obrazloženje ponovne upotrebe. */
+
+.omot {
+  position: relative;
+}
+
+/* --- Desktop: okidač (polje u gornjoj traci) --- */
+
+.okidacDesktop {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 320px;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.panelOmotDesktop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+}
+
+/* --- Telefon: okidač (ikonica u gornjoj traci) i puna stranica --- */
+
+.okidacTelefon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.punaStranica {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--color-bg);
+  padding: var(--space-4);
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+/* --- Zajedničko: kartica rezultata --- */
+
+.panel {
+  width: 640px;
+  max-width: calc(100vw - var(--space-6));
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-zvonce-panel);
+  overflow: hidden;
+}
+
+.punaStranica .panel {
+  width: 100%;
+  max-width: none;
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+}
+
+.poljeRed {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  font-size: 0.875rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.punaStranica .poljeRed {
+  border: 1px solid var(--color-border-input);
+  border-radius: 10px;
+  background: var(--color-surface);
+  margin-bottom: var(--space-4);
+}
+
+.poljeIkona {
+  display: flex;
+  color: var(--color-text-muted);
+  flex: none;
+}
+
+.polje {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: var(--color-text);
+}
+.polje:focus {
+  outline: none;
+}
+
+.ocistiDugme {
+  flex: none;
+  display: flex;
+  background: none;
+  border: 0;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.otkazi {
+  flex: none;
+  background: none;
+  border: 0;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.rezultatOmot {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.poruka {
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.praznoStanje {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: var(--space-5) var(--space-4);
+}
+
+.praznoNaslov {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.praznoOpis {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.grupaNaslov {
+  padding: var(--space-3) var(--space-4) 4px;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.red,
+.redAi {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  min-height: 52px;
+  box-sizing: border-box;
+  background: none;
+  border: 0;
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+
+.redAktivan {
+  background: var(--color-nav-bg-active);
+}
+
+.redIkona {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--color-pretraga-ikona-bg);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.redTekst {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.redNaslov {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.redOpis {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.redIznos {
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.redAi {
+  margin-top: 8px;
+  min-height: 56px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-pretraga-ai-bg);
+}
+.redAi.redAktivan {
+  background: var(--color-nav-bg-active);
+}
+
+.ariaLive {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panelOmotDesktop {
+    animation: pojavljivanje 0.15s ease;
+  }
+}
+
+@keyframes pojavljivanje {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

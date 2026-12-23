@@ -60,7 +60,7 @@ export function ProdajDevizePrazno({
         </div>
 
         <div className={styles.telefon} data-testid="prodaja-devize-prazno-telefon">
-          <TopBar inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
+          <TopBar ime={ime} firma={firma} inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
           <div className={styles.telefonOmot}>
             <div className={styles.karticaTelefon}>
               <div className={styles.sadrzaj}>

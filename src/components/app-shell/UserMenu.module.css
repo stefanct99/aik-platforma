@@ -1,0 +1,254 @@
+/* Meni korisnika (zadatak), frejmovi OvM1/OvM2/PhOvM1/PhOvM2. Isti recept kao Zvonce.module.css: plutajuća
+   kartica deli --color-surface/--color-border/--shadow-zvonce-panel/--shadow-zvonce-sheet sa zvoncem -
+   frejm OvM ima gotovo identične (ne bit-identične) heks vrednosti za istu vrstu elementa (plutajuća
+   kartica preko sadržaja), zato ponovo iskorišćeni postojeći tokeni umesto novih (videti izveštaj). */
+
+.omot {
+  position: relative;
+}
+
+/* --- Desktop: okidač (blok korisnika, dno levog menija) i popover iznad njega --- */
+
+.korisnikOkidac {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: var(--space-2);
+  margin: calc(var(--space-2) * -1);
+  border-radius: var(--radius-sm);
+  text-align: left;
+  font-family: var(--font-body);
+  cursor: pointer;
+}
+.korisnikOkidac:hover {
+  background: var(--color-nav-bg-active);
+}
+
+.avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.korisnikTekst {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.korisnikIme {
+  font-size: 1rem;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.korisnikFirma {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  width: 224px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-zvonce-panel);
+  overflow: hidden;
+  z-index: 40;
+}
+
+/* --- Zajedničko (popover i sheet): zaglavlje korisnika, stavke, razdelnik --- */
+
+.zaglavljeKorisnika {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+}
+
+/* Avatar UNUTAR popovera/lista (ne postojeći okidač iznad) - tačan gradijent iz frejma OvM1/OvM2, nov
+   element bez ranijeg koda koji bi trebalo da ostane nepromenjen (za razliku od .avatar iznad). */
+.avatarPopover {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(135deg, #c8f169, #5e9b6e);
+  color: #0f2a22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.zaglavljeTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ime {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.firma {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.razdelnik {
+  border-top: 1px solid var(--color-border);
+}
+
+.stavke {
+  padding: 4px 0;
+}
+
+.stavka {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 44px;
+  padding: 0 16px;
+  font-size: 0.875rem;
+  color: var(--color-text);
+  text-decoration: none;
+}
+.stavka:hover {
+  background: var(--color-nav-bg-active);
+}
+
+.odjava,
+.odjavaPopover {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: 44px;
+  padding: 0 16px;
+  background: none;
+  border: 0;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  text-align: left;
+  cursor: pointer;
+}
+.odjava:hover,
+.odjavaPopover:hover {
+  background: var(--color-nav-bg-active);
+}
+.odjavaPopover {
+  margin-bottom: 8px;
+}
+
+/* --- Telefon: okidač (avatar u gornjoj traci) i donji list --- */
+
+.avatarMobilni {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.sheetPozadina {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(15, 42, 34, 0.4);
+  border: 0;
+  padding: 0;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 51;
+  padding: 16px 16px 24px;
+  border-radius: 20px 20px 0 0;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-zvonce-sheet);
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.sheetZaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.sheetZatvori {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .popover,
+  .sheet {
+    animation: pojavljivanje 0.15s ease;
+  }
+}
+
+@keyframes pojavljivanje {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

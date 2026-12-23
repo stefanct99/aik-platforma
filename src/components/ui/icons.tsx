@@ -443,3 +443,36 @@ export function IkonaRucka(props: IkonicaProps) {
     </Ikonica>
   );
 }
+
+// "Pomoć i vodič" (meni korisnika, zadatak, frejm OvM1) - krug sa znakom pitanja, preuzeto direktno iz
+// frejma (ne postoji ranija ikonica za pomoć u ovoj datoteci).
+export function IkonaPomoc(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01" />
+    </Ikonica>
+  );
+}
+
+// "Moj nalog" (meni korisnika, zadatak, ispravka - frejm OvM1): osoba (krug iznad luka), preuzeto
+// direktno iz frejma. Ranije se tu koristila IkonaBezbednost (katanac), što nije odgovaralo frejmu.
+export function IkonaOsoba(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21a8 8 0 0 1 16 0" />
+    </Ikonica>
+  );
+}
+
+// "Pretplata i plan" (meni korisnika, zadatak, ispravka - frejm OvM1): kartica (pravougaonik sa linijom),
+// preuzeto direktno iz frejma. Ranije se tu koristila IkonaFakture (dokument), što nije odgovaralo frejmu.
+export function IkonaKartica(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <rect x="2" y="5" width="20" height="14" rx="2" />
+      <path d="M2 10h20" />
+    </Ikonica>
+  );
+}

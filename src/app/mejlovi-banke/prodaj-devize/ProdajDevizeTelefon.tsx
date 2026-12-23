@@ -62,7 +62,7 @@ export function ProdajDevizeTelefon(
   if (uspesnoPoslato) {
     return (
       <div className={styles.telefon} data-testid="prodaja-potvrda-telefon">
-        <TopBar inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
+        <TopBar ime={ime} firma={firma} inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
         <div className={styles.centarOmot}>
           <div className={styles.centarKartica}>
             <div className={styles.centarSadrzaj}>
@@ -124,7 +124,7 @@ export function ProdajDevizeTelefon(
 
   return (
     <div className={styles.telefon} data-testid="prodaja-devize-telefon">
-      <TopBar inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
+      <TopBar ime={ime} firma={firma} inicijal={inicijal} obavestenja={obavestenja} imaNeprocitanih={imaNeprocitanih} />
 
       <div className={styles.sadrzaj}>
         <div className={styles.gornjaTraka}>

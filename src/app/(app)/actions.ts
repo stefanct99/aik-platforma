@@ -5,9 +5,18 @@
 import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { oznaciSveKaoProcitano } from "@/lib/obavestenja-db";
+import { izvrsiPretragu, type RezultatPretrage } from "@/lib/pretraga";
 
 export async function oznaciSveKaoProcitanoAction(): Promise<void> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return;
   await oznaciSveKaoProcitano(session.user.id);
+}
+
+const PRAZAN_REZULTAT: RezultatPretrage = { klijenti: [], fakture: [], uplate: [], ogranicenje: false };
+
+export async function pretraziAction(upit: string): Promise<RezultatPretrage> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) return PRAZAN_REZULTAT;
+  return izvrsiPretragu(session.user.id, upit);
 }

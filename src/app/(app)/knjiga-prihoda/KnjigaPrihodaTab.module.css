@@ -38,7 +38,12 @@
   gap: var(--space-3);
 }
 
-/* Kartice zbira (Kp1/Kp2) */
+/* Gornji red (zadatak "uskladi Knjiga prihoda sa okvirima", frejmovi PnK1/PnK2): glavna kartica limita
+   levo (flex:1.2) + "Udeo klijenata u prihodu" (kružni grafikon, UdeoKlijenataKartica.tsx) desno (flex:1),
+   iste visine (align-items:stretch + oba deteta display:flex;flex-direction:column da bi unutrašnja
+   kartica (flex:1 u svom modulu) ispunila celu visinu reda). Ranije kartice "Devizni prihodi"/"Dinarski
+   prihodi" (bez frejma u PnK1/PnK2, ".sporedneKartice"/".sporednaKartica"/".labelaMuted"/".vrednostSrednja")
+   su uklonjene iz ovog reda - videti izveštaj. */
 .kartice {
   display: flex;
   gap: var(--space-4);
@@ -48,41 +53,21 @@
 
 /* "Prihod na čekanju" (zadatak, frejm PnK1): glavna kartica je sada LimitKartica.tsx (ponovo iskorišćena
    komponenta Početne - isti dark-gradient izgled, isti tekst "Prihod u poslednjih 12 meseci" kao frejm) -
-   ".glavnaKartica" ostaje SAMO omot za flex veličinu (LimitKartica nosi sopstveni izgled kartice).
-   Stare ".glavnaVrh"/".vrednostVelika"/".traka"/".trakaIspuna"/".trakaIspunaUpozorenje"/".trakaFoot"
-   (stari, svetli prikaz "Ukupan prihod u {godina}.") su uklonjene - više se ne koriste. */
+   ".glavnaKartica" ostaje SAMO omot za flex veličinu (LimitKartica nosi sopstveni izgled kartice). */
 .glavnaKartica {
-  flex: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1.2;
   min-width: 280px;
 }
 
-.labelaMuted {
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-.sporedneKartice {
+/* "Udeo klijenata u prihodu" (donut) - omot, isti obrazac kao .glavnaKartica (UdeoKlijenataKartica.tsx
+   nosi sopstveni izgled kartice i sopstveni flex:1 da ispuni ovaj omot). */
+.udeoKartica {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  width: 280px;
-  flex: none;
-}
-
-.sporednaKartica {
-  box-sizing: border-box;
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--color-border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.vrednostSrednja {
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
+  flex: 1;
+  min-width: 280px;
 }
 
 /* Podtabovi + filteri (Kp1/Kp9) */
@@ -95,52 +80,54 @@
   flex-wrap: wrap;
 }
 
+/* Segmentirana kontrola (zadatak "uskladi Knjiga prihoda sa okvirima", druga runda, tačka 3): sivo polje
+   sa belom pilulom oko aktivnog taba (frejm PnK1/PnK2/PhPnK1/PhPnK2), NE tamna/crna pilula kao ranije
+   (pogrešno pretpostavljeno u prvoj rundi - frejm zapravo ima SVETLU/belu aktivnu pilulu u obe teme, samo
+   je pozadina kartice u tamnoj temi sama tamna, pa pilula ispadne "svetlija od okoline" u oba slučaja).
+   #e7e4df/rgba(255,255,255,0.1) nemaju odgovarajući token (jedini ovakav element u aplikaciji), doslovno
+   iz frejma kao i .boja0-4 u UdeoKlijenataKartica.module.css. */
 .podtabovi {
   display: flex;
-  gap: var(--space-2);
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-card);
+  background: #e7e4df;
+  align-self: flex-start;
+}
+:global(.appShell[data-theme="tamni"]) .podtabovi {
+  background: rgba(255, 255, 255, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"]))
+    .podtabovi {
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
-/* Pilula aktivnog podtaba je NAMERNO ista (skoro crna) boja u OBE teme, ne var(--color-text)/
-   var(--color-bg) kao slični filteri drugde (npr. FaktureListTab .cipAktivan) - potvrđeno frejmom
-   (Kp1, identičan heks u svetlom i tamnom panelu).
-   Neaktivan podtab (pozadina/tekst/ivica/brojač) je već tačan iz tokena teme (--color-surface,
-   --color-nav-text, --color-text-muted se poklapaju heks u heks sa Kp1/Kp3 u obe teme) - jedino ivica u
-   tamnoj temi ispod nije važila zbog iste greške kao .traka/.otvoriLink (nedostajao :global()). */
 .podtab,
 .podtabAktivan {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   height: 40px;
-  padding: 0 14px;
-  border-radius: var(--radius-full);
+  padding: 0 16px;
+  border-radius: 9px;
   font-size: 0.875rem;
   white-space: nowrap;
   cursor: pointer;
-  border: 1px solid rgba(22, 26, 23, 0.12);
-  background: var(--color-surface);
-  color: var(--color-nav-text);
-}
-:global(.appShell[data-theme="tamni"]) .podtab {
-  border-color: rgba(255, 255, 255, 0.148);
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"]))
-    .podtab {
-    border-color: rgba(255, 255, 255, 0.148);
-  }
-}
-.podtabAktivan {
   border: 0;
-  background: #161a17;
-  color: #fff;
-}
-
-.broj {
+  background: transparent;
   color: var(--color-text-muted);
 }
+.podtabAktivan {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-card);
+}
+
+.broj,
 .brojAktivan {
-  color: #c9d6cf;
+  color: var(--color-text-muted);
 }
 
 .filteri {
@@ -349,8 +336,14 @@
 .kolonaDinariRsd {
   width: 160px;
 }
+/* Izvor (zadatak "uskladi sa okvirima" tačka 4: "sadržaj uz levu ivicu") - LEVO poravnato (bez .desno), za
+   razliku od ranije desno poravnatog bedža; frejm PnK1/PnK2 ovu kolonu nikad ne desno poravnava.
+   130px (ne 96px, druga runda tačka 4: "Izvor oznaka nikad ne sme da dodiruje ivicu") - frejm koristi
+   130px za ovu kolonu; na 96px je bedž "Mejl banke" bio širi od kolone, pa ga je .tabelaWrap
+   (overflow:hidden) sekao tačno na desnoj ivici kartice. */
 .kolonaIzvor {
-  width: 96px;
+  width: 130px;
+  text-align: left;
 }
 
 .ellip {
@@ -438,16 +431,23 @@
 @media (max-width: 767px) {
   /* Kartice zbira (limit/Devizni/Dinarski) - pune širine sadržaja, jedna ispod druge (zadatak: "sve iste
      širine kao sadržaj"). .sporedneKartice je VEĆ sopstvena kolona od 2 kartice (bez izmene), samo joj
-     se skida fiksna širina 280px. */
+     se skida fiksna širina 280px. Eksplicitno "width:100%" (ne samo align-items:stretch koje .kartice već
+     nasleđuje) - nađeno uživo na 320px (kružni grafikon, 1 klijent bez "Ostali" reda): stretch u ".kartice"
+     (column + flex-wrap:wrap) ovde NE skupi dete na širinu kontejnera kad detetov sopstveni sadržaj ima
+     veću prirodnu (min-content) širinu, nego ga razvuče na tu veću širinu i gura CELU stranicu u
+     horizontalni skrol - "width:100%" to sprečava bez obzira na unutrašnji sadržaj kartice. */
   .kartice {
     flex-direction: column;
   }
   .glavnaKartica {
     flex: none;
+    width: 100%;
     min-width: 0;
   }
-  .sporedneKartice {
+  .udeoKartica {
+    flex: none;
     width: 100%;
+    min-width: 0;
   }
 
   /* Podtabovi (2 pilule) mogu biti šire od ekrana za posebno duge brojeve - sopstveni vodoravni skrol

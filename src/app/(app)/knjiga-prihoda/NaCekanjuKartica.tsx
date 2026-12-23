@@ -33,7 +33,9 @@ export function NaCekanjuKartica({ redovi }: { redovi: PrihodRed[] }) {
               <th>Faktura</th>
               <th>Klijent</th>
               <th>Iznos</th>
-              <th />
+              {/* "Status" (zadatak "uskladi sa okvirima" tačka 6: "tačno kao u PnK1/PnK2") - frejm ima ovaj
+                  naslov iznad dugmeta "Potvrdi", ranije je ćelija bila prazna (<th />). */}
+              <th>Status</th>
             </tr>
           </thead>
           <tbody>

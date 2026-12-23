@@ -91,7 +91,10 @@ test("stanje bez upozorenja: kartica prikazuje klijente, bez banera", async ({ p
   await expect(page.getByText(IME_DOMINANTNOG).first()).toBeVisible();
   await expect(page.getByText(IME_DRUGOG).first()).toBeVisible();
   await expect(page.getByText(/Jedan klijent čini/)).not.toBeVisible();
-  await expect(page.getByText("Crta na 70% je granica jednog od 9 kriterijuma testa samostalnosti.")).toBeVisible();
+  // Kružni grafikon (zadatak "uskladi Knjiga prihoda sa okvirima") zamenio je trake - fusnota o pragu 70%
+  // je bila vezana za traku/marker koji kružni grafikon (frejm PnK1/PnK2) nema; objašnjenje o "9
+  // kriterijuma" i dalje postoji, ali SAMO u baneru (ispod, prikazuje se kad je uslov ispunjen - videti
+  // test "stanje sa klijentom preko 70%" niže).
 
   await page.screenshot({
     path: `${FOLDER}/udeo-klijenata-bez-upozorenja_light_1440.png`,
@@ -156,8 +159,9 @@ test("stanje sa klijentom preko 70%: baner, narandžast red, link 'Pitaj AI' -> 
   await expect(link).toBeVisible();
   await expect(link).toHaveAttribute("href", "/ai");
 
-  // Prvi red kartice (najveći klijent) prikazuje ISTI procenat kao baner.
-  await expect(page.getByText(`${procenatBanera}%`).first()).toBeVisible();
+  // Prvi red kartice (najveći klijent) prikazuje ISTI procenat kao baner - kružni grafikon (frejm
+  // PnK1/PnK2) ima razmak ispred "%" u legendi (za razliku od banera), zato "${procenat} %" ovde.
+  await expect(page.getByText(`${procenatBanera} %`).first()).toBeVisible();
 
   await page.screenshot({
     path: `${FOLDER}/udeo-klijenata-sa-upozorenjem_light_1440.png`,
@@ -188,11 +192,12 @@ test("telefon: kartica i baner preko punog ekrana, bez kolone iznosa u redu", as
   await expect(page.getByText(/Jedan klijent čini \d{1,3}(?:,\d)?% tvog prihoda/)).toBeVisible();
   await expect(page.getByText("Udeo klijenata u prihodu")).toBeVisible();
   await expect(page.getByText(IME_DOMINANTNOG).first()).toBeVisible();
-  // Red na telefonu nema kolonu iznosa (zadatak) - obrazac iznosa ("123.456 din") se ne pojavljuje u
-  // redovima kartice (ne tražimo golo "din" - imena klijenata bi ga lažno pogodila preko "din"
-  // supstringova u drugim rečima da smo koristili šire pretrage).
+  // Red u legendi nema kolonu iznosa (zadatak "uskladi Knjiga prihoda sa okvirima" - kružni grafikon,
+  // frejm PnK1/PnK2, prikazuje samo tačku/ime/procenat) - obrazac iznosa ("123.456 din") se ne pojavljuje
+  // (ne tražimo golo "din" - imena klijenata bi ga lažno pogodila preko "din" supstringova da smo
+  // koristili šire pretrage).
   await expect(
-    page.locator('[class*="redTelefon"]').filter({ hasText: /\d[\d.,]* din\b/ }),
+    page.locator('[class*="legendaRed"]').filter({ hasText: /\d[\d.,]* din\b/ }),
   ).toHaveCount(0);
 
   await page.screenshot({

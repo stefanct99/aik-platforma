@@ -30,7 +30,6 @@ import {
   filtrirajRedove,
   ukupanPrihodUGodini,
   brojUplataPoKlijentu,
-  uplataRec,
   redoviNaCekanju,
   redoviZaZbir,
   tekstNaCekanjuZbir,
@@ -195,13 +194,11 @@ export function KnjigaPrihodaTab({
         </div>
 
         <LimitBaner procenat={limit.procenat} preostalo={limit.preostalo} />
-        {klijentPreko && (
-          <UdeoKlijenataBaner
-            klijentIme={klijentPreko.klijentIme}
-            procenat={formatProcenatPrirodno(klijentPreko.udeo)}
-          />
-        )}
 
+        {/* Gornji red (zadatak "uskladi Knjiga prihoda sa okvirima", frejmovi PnK1/PnK2) - glavna kartica
+            limita levo + "Udeo klijenata u prihodu" (kružni grafikon) desno, iste visine. Ranije kartice
+            "Devizni prihodi"/"Dinarski prihodi" (bez frejma u PnK1/PnK2) su uklonjene iz ovog reda - zbir po
+            vrsti prihoda ostaje vidljiv u redu "Ukupno ..." na dnu tabele (videti izveštaj). */}
         <div className={styles.kartice}>
           <div className={styles.glavnaKartica}>
             <LimitKartica
@@ -213,31 +210,23 @@ export function KnjigaPrihodaTab({
               prikaziProcenatKaoTekst
             />
           </div>
-          <div className={styles.sporedneKartice}>
-            <div className={styles.sporednaKartica}>
-              <span className={styles.labelaMuted}>Devizni prihodi</span>
-              <span className={styles.vrednostSrednja}>
-                {formatNovacPuno(ukupanPrihodUGodini(devizni, []), "RSD")}
-              </span>
-              <span className={styles.labelaMuted}>
-                {devizni.length} {uplataRec(devizni.length)}
-              </span>
+          {udeoKlijenata.ukupno > 0 && (
+            <div className={styles.udeoKartica}>
+              <UdeoKlijenataKartica redovi={redoviUdela} />
             </div>
-            <div className={styles.sporednaKartica}>
-              <span className={styles.labelaMuted}>Dinarski prihodi</span>
-              <span className={styles.vrednostSrednja}>
-                {formatNovacPuno(ukupanPrihodUGodini([], dinarski), "RSD")}
-              </span>
-              <span className={styles.labelaMuted}>
-                {dinarski.length} {uplataRec(dinarski.length)}
-              </span>
-            </div>
-          </div>
+          )}
         </div>
 
-        {uplateNaCekanju.length > 0 && <NaCekanjuKartica redovi={uplateNaCekanju} />}
+        {/* UdeoKlijenataBaner (prag 70%) - zadatak: "ostavi ih ... ispod gornjeg reda" (ranije je bio IZNAD
+            .kartice reda). */}
+        {klijentPreko && (
+          <UdeoKlijenataBaner
+            klijentIme={klijentPreko.klijentIme}
+            procenat={formatProcenatPrirodno(klijentPreko.udeo)}
+          />
+        )}
 
-        {udeoKlijenata.ukupno > 0 && <UdeoKlijenataKartica redovi={redoviUdela} />}
+        {uplateNaCekanju.length > 0 && <NaCekanjuKartica redovi={uplateNaCekanju} />}
 
         {prazno ? (
           <>
@@ -427,18 +416,19 @@ export function KnjigaPrihodaTab({
                     </div>
                   )}
                 </div>
-                {mesec != null || klijentId != null ? (
-                  <a
-                    href="#"
-                    className={styles.ocistiFiltere}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      ocistiFiltere();
-                    }}
-                  >
-                    Očisti filtere
-                  </a>
-                ) : null}
+                {/* "Očisti filtere" (zadatak "uskladi sa okvirima" druga runda, tačka 6: "uvek vidljiv, kao u
+                    okviru") - ranije se prikazivalo SAMO kad je neki filter aktivan; frejm Kp1/Kp9 ga
+                    prikazuje uvek (klik kad nema aktivnih filtera je bezopasan no-op). */}
+                <a
+                  href="#"
+                  className={styles.ocistiFiltere}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    ocistiFiltere();
+                  }}
+                >
+                  Očisti filtere
+                </a>
               </div>
             </div>
 
@@ -448,8 +438,8 @@ export function KnjigaPrihodaTab({
                   <thead>
                     <tr>
                       <th className={styles.kolonaUplata}>Uplata</th>
-                      <th className={styles.kolonaKlijent}>Klijent</th>
                       <th className={styles.kolonaFaktura}>Faktura</th>
+                      <th className={styles.kolonaKlijent}>Klijent</th>
                       <th className={`${styles.kolonaIznos} ${styles.desno}`}>
                         Iznos
                       </th>
@@ -459,9 +449,7 @@ export function KnjigaPrihodaTab({
                       <th className={`${styles.kolonaDinari} ${styles.desno}`}>
                         U dinarima
                       </th>
-                      <th className={`${styles.kolonaIzvor} ${styles.desno}`}>
-                        Izvor
-                      </th>
+                      <th className={styles.kolonaIzvor}>Izvor</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -475,16 +463,16 @@ export function KnjigaPrihodaTab({
                           {formatDatumSrpski(new Date(r.datumIso))}
                         </td>
                         <td
-                          className={`${styles.kolonaKlijent} ${styles.ellip}`}
-                          title={r.klijentIme ?? "–"}
-                        >
-                          {r.klijentIme ?? "–"}
-                        </td>
-                        <td
                           className={styles.kolonaFaktura}
                           title={r.brojFakture ?? undefined}
                         >
                           {r.brojFakture ?? "–"}
+                        </td>
+                        <td
+                          className={`${styles.kolonaKlijent} ${styles.ellip}`}
+                          title={r.klijentIme ?? "–"}
+                        >
+                          {r.klijentIme ?? "–"}
                         </td>
                         <td className={`${styles.kolonaIznos} ${styles.desno}`}>
                           {formatNovacPuno(r.iznos, r.valuta)}
@@ -502,7 +490,7 @@ export function KnjigaPrihodaTab({
                         >
                           {r.iznosRsd != null ? dinBezOznake(r.iznosRsd) : "–"}
                         </td>
-                        <td className={`${styles.kolonaIzvor} ${styles.desno}`}>
+                        <td className={styles.kolonaIzvor}>
                           <span
                             className={
                               r.izvor === "rucno"
@@ -534,16 +522,14 @@ export function KnjigaPrihodaTab({
                   <thead>
                     <tr>
                       <th className={styles.kolonaUplata}>Uplata</th>
-                      <th className={styles.kolonaKlijent}>Klijent</th>
                       <th className={styles.kolonaFakturaRsd}>Faktura</th>
+                      <th className={styles.kolonaKlijent}>Klijent</th>
                       <th
                         className={`${styles.kolonaDinariRsd} ${styles.desno}`}
                       >
                         Iznos u dinarima
                       </th>
-                      <th className={`${styles.kolonaIzvor} ${styles.desno}`}>
-                        Izvor
-                      </th>
+                      <th className={styles.kolonaIzvor}>Izvor</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -557,23 +543,23 @@ export function KnjigaPrihodaTab({
                           {formatDatumSrpski(new Date(r.datumIso))}
                         </td>
                         <td
-                          className={`${styles.kolonaKlijent} ${styles.ellip}`}
-                          title={r.klijentIme ?? "–"}
-                        >
-                          {r.klijentIme ?? "–"}
-                        </td>
-                        <td
                           className={styles.kolonaFakturaRsd}
                           title={r.brojFakture ?? undefined}
                         >
                           {r.brojFakture ?? "–"}
                         </td>
                         <td
+                          className={`${styles.kolonaKlijent} ${styles.ellip}`}
+                          title={r.klijentIme ?? "–"}
+                        >
+                          {r.klijentIme ?? "–"}
+                        </td>
+                        <td
                           className={`${styles.kolonaDinariRsd} ${styles.desno}`}
                         >
                           {dinBezOznake(r.iznosRsd ?? 0)}
                         </td>
-                        <td className={`${styles.kolonaIzvor} ${styles.desno}`}>
+                        <td className={styles.kolonaIzvor}>
                           <span
                             className={
                               r.izvor === "rucno"

@@ -1,13 +1,11 @@
-/* Udeo klijenata u prihodu (Korak 9g, frejmovi Kp11/Kp12, PhKp11/PhKp12). Boje trake/procenta su literalne
-   (ne var(--color-*)) jer se pozadina trake (rgba(22,26,23,0.08) svetla / rgba(255,255,255,0.12) tamna)
-   NE poklapa tačno sa var(--color-border) (0.08/0.102) - vidljivo samo u tamnoj temi (0.12 != 0.102) -
-   zato je ovde doslovna, nezavisna od te promenljive da ne bi slučajno pratila buduću izmenu border tokena.
-   Boja ispune/procenta za NORMALAN red (#0F2A22/#C8F169) i narandžasti red preko praga (#D9961A, #8A5A00
-   tekst / #F2C46B oba u tamnoj) su isto doslovne iz frejma (isti razlog kao LimitBaner.module.css
-   ".traka"/".trakaIspuna" - frejm ne prati var(--color-mark-bg)). */
+/* Udeo klijenata u prihodu (zadatak "uskladi Knjiga prihoda sa okvirima", frejmovi PnK1/PnK2/PhPnK1/PhPnK2)
+   - kružni grafikon (donut), umesto ranijih traka. Kartica koristi iste tokene kao ostale kartice na ovoj
+   stranici (var(--color-surface)/var(--color-border)/var(--radius-card)) - isti gornji/donji padding i
+   ista "porodica" izgleda kao LimitKartica/NaCekanjuKartica (zadatak: "isti gornji i donji padding u
+   karticama"). "flex:1" (ne height:100%) da popuni .udeoKartica omot u gornjem redu (KnjigaPrihodaTab.
+   module.css .kartice, align-items:stretch) - isti obrazac kao LimitKartica.module.css ".kartica{flex:1}". */
 .kartica {
   box-sizing: border-box;
-  /* Doslovno 20px (frejm), ne var(--space-5)=24px - jednak padding gore/dole kao u frejmu (zadatak). */
   padding: 20px;
   background: var(--color-surface);
   border-radius: var(--radius-card);
@@ -15,6 +13,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  flex: 1;
+  min-width: 0;
 }
 
 .glava {
@@ -33,189 +33,152 @@
   color: var(--color-text-muted);
 }
 
-.redovi {
-  display: flex;
-  flex-direction: column;
-}
-
-/* Desktop: ime | traka | procenat | iznos, u jednom redu. */
-.redDesktop {
+.red {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  height: 52px;
-  white-space: nowrap;
-}
-.redDesktop + .redDesktop {
-  border-top: 1px solid var(--color-border);
+  gap: var(--space-5);
+  /* Bez ovoga, flex stavka u .kartica (column) ne skupi se ispod sopstvenog sadržaja (podrazumevano
+     min-width:auto) - na uskim širinama (320px) je to guralo CELU stranicu u horizontalni skrol
+     (nađeno uživo: jedan klijent 100%, bez "Ostali" reda koji bi inače skratio legendu). */
+  min-width: 0;
 }
 
-.ime {
-  width: 240px;
+.donut {
   flex: none;
-  font-size: 1rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.trakaOmot {
-  position: relative;
-  flex: 1;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: rgba(22, 26, 23, 0.08);
-}
-:global(.appShell[data-theme="tamni"]) .trakaOmot {
-  background: rgba(255, 255, 255, 0.12);
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trakaOmot {
-    background: rgba(255, 255, 255, 0.12);
-  }
-}
-
-.trakaIspuna {
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: #0f2a22;
-}
-:global(.appShell[data-theme="tamni"]) .trakaIspuna {
-  background: #c8f169;
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trakaIspuna {
-    background: #c8f169;
-  }
-}
-
-.trakaIspunaPreko {
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: #d9961a;
-}
-:global(.appShell[data-theme="tamni"]) .trakaIspunaPreko {
-  background: #f2c46b;
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .trakaIspunaPreko {
-    background: #f2c46b;
-  }
-}
-
-.markerPrag {
-  position: absolute;
-  left: 70%;
-  top: -4px;
-  width: 2px;
-  height: 16px;
-  background: var(--color-text-muted);
-}
-
-.procenat {
-  width: 56px;
-  flex: none;
-  text-align: right;
-  font-size: 1rem;
-}
-
-.procenatPreko {
-  width: 56px;
-  flex: none;
-  text-align: right;
-  font-size: 1rem;
-  color: #8a5a00;
-}
-:global(.appShell[data-theme="tamni"]) .procenatPreko {
-  color: #f2c46b;
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .procenatPreko {
-    color: #f2c46b;
-  }
-}
-
-.iznos {
-  width: 130px;
-  flex: none;
-  text-align: right;
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-/* Telefon: procenat je u redu sa imenom (space-between), bez fiksne širine/text-align desktop varijante. */
-.procenatTelefonPreko {
-  color: #8a5a00;
-}
-:global(.appShell[data-theme="tamni"]) .procenatTelefonPreko {
-  color: #f2c46b;
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .procenatTelefonPreko {
-    color: #f2c46b;
-  }
-}
-
-/* Telefon: ime+procenat u prvom redu, traka ispod, bez iznosa. */
-.redTelefon {
-  display: none;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 0;
-}
-.redTelefon + .redTelefon {
-  border-top: 1px solid var(--color-border);
-}
-
-.redTelefonVrh {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  white-space: nowrap;
-  font-size: 1rem;
-  gap: var(--space-3);
-}
-
-.imeTelefon {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  width: 120px;
+  height: 120px;
 }
 
 .legenda {
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.legendaRed {
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   font-size: 0.875rem;
-  line-height: 1.5;
+}
+
+.tacka {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+}
+
+.ime {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.procenat {
+  flex: none;
   color: var(--color-text-muted);
 }
 
-.legendaLinija {
-  flex: none;
-  width: 2px;
-  height: 16px;
-  background: var(--color-text-muted);
+/* Boje segmenata/tačaka - doslovno iz frejma (PnK1/PnK2), ne postoje kao tokeni teme. Redosled prati
+   opadajući udeo po klijentu (isti redosled kao u legendi); poslednja boja (.boja4) je uvek za zbirni red
+   "Ostali klijenti". Primenjuju se i na <circle> (stroke) i na tačku legende (<span>, background) - svojstvo
+   koje element ne koristi se jednostavno ignoriše. */
+.boja0 {
+  stroke: #0f2a22;
+  background: #0f2a22;
+}
+:global(.appShell[data-theme="tamni"]) .boja0 {
+  stroke: #c8f169;
+  background: #c8f169;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .boja0 {
+    stroke: #c8f169;
+    background: #c8f169;
+  }
 }
 
-/* .trakaOmot ima "flex:1" za desktop red (flex-direction:row, raste vodoravno) - u .redTelefon (flex-
-   direction:column) bi TO ISTO "flex:1" značilo flex-basis:0 na GLAVNOJ (uspravnoj) osi, što bi pregazilo
-   explicitni height:8px i traku učinilo nevidljivom (nađeno uživo u pregledaču dok se ovo gradilo, slika
-   bez trake). Telefon traci treba "width:100%; flex:none" - tačno kao u frejmu (PhKp11/PhKp12). */
-.redTelefon .trakaOmot {
-  flex: none;
-  width: 100%;
+.boja1 {
+  stroke: #2f7a5c;
+  background: #2f7a5c;
+}
+:global(.appShell[data-theme="tamni"]) .boja1 {
+  stroke: #7fbf8e;
+  background: #7fbf8e;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .boja1 {
+    stroke: #7fbf8e;
+    background: #7fbf8e;
+  }
+}
+
+.boja2 {
+  stroke: #c8f169;
+  background: #c8f169;
+}
+:global(.appShell[data-theme="tamni"]) .boja2 {
+  stroke: #3f8f6f;
+  background: #3f8f6f;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .boja2 {
+    stroke: #3f8f6f;
+    background: #3f8f6f;
+  }
+}
+
+.boja3 {
+  stroke: #9db5a8;
+  background: #9db5a8;
+}
+:global(.appShell[data-theme="tamni"]) .boja3 {
+  stroke: #8c948e;
+  background: #8c948e;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .boja3 {
+    stroke: #8c948e;
+    background: #8c948e;
+  }
+}
+
+.boja4 {
+  stroke: #d9d6d0;
+  background: #d9d6d0;
+}
+:global(.appShell[data-theme="tamni"]) .boja4 {
+  stroke: #444b46;
+  background: #444b46;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .boja4 {
+    stroke: #444b46;
+    background: #444b46;
+  }
 }
 
 @media (max-width: 767px) {
-  .redDesktop {
-    display: none;
+  .donut {
+    width: 104px;
+    height: 104px;
   }
-  .redTelefon {
-    display: flex;
+  /* "Uskladi Knjiga prihoda sa okvirima" (druga runda, tačka 5): na telefonu imena u legendi se NE smeju
+     skraćivati tačkicama (frejm PhPnK1/PhPnK2 bi, doslovno kopiran, skraćivao duža imena pored donuta na
+     365px - svesno odstupanje od frejma po izričitom uputstvu). Umesto donut+legenda jedno pored drugog,
+     legenda ide ISPOD donuta (donut centriran, legenda puna širina kartice) - realna imena klijenata sad
+     imaju dovoljno prostora da stanu bez skraćivanja. */
+  .red {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
   }
   .legenda {
-    align-items: flex-start;
-  }
-  .legendaLinija {
-    margin-top: 2px;
+    width: 100%;
   }
 }

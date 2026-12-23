@@ -18,21 +18,31 @@ function parsirajSrBroj(tekst: string): number {
   return Number(cisto);
 }
 
-function kartica(page: Page, naslov: string) {
-  return page.locator('[class*="sporednaKartica"]', { hasText: naslov });
+// "Devizni prihodi"/"Dinarski prihodi" kartice (".sporednaKartica") su uklonjene iz gornjeg reda (zadatak
+// "uskladi Knjiga prihoda sa okvirima" - nemaju frejm u PnK1/PnK2/Kp1/Kp2, videti .scratch-knjiga-prihoda/
+// IZVESTAJ.md). Broj uplata (".broj"/".brojAktivan") i dalje postoji - u podtab dugmetu (UVEK u DOM-u, za
+// OBE vrste prihoda, bez obzira koji je tab aktivan). Zbir (iznos) sad postoji SAMO u redu "Ukupno ..."
+// na dnu tabele - taj red je u DOM-u SAMO za AKTIVNI tab (druga tabela se uopšte ne renderuje), zato
+// procitajIznos prvo prebaci na traženi tab.
+function brojUplataLokator(page: Page, naslov: string) {
+  return page.getByRole("button", { name: new RegExp(`^${naslov}`) }).locator("span").first();
 }
 
 async function procitajUplata(page: Page, naslov: string): Promise<number> {
-  const tekst = await kartica(page, naslov)
-    .locator('[class*="labelaMuted"]')
-    .last()
-    .innerText();
+  const tekst = await brojUplataLokator(page, naslov).innerText();
   return parseInt(tekst, 10);
 }
 
 async function procitajIznos(page: Page, naslov: string): Promise<number> {
-  const tekst = await kartica(page, naslov)
-    .locator('[class*="vrednostSrednja"]')
+  // Red "Ukupno ... prihodi" postoji SAMO kad tab ima bar jednu uplatu (prazno stanje nema tabelu
+  // uopšte) - bez ove provere, čitanje PRE prve uplate (broj="0") bi večno čekalo red koji ne postoji.
+  if ((await brojUplataLokator(page, naslov).innerText()) === "0") return 0;
+  await page.getByRole("button", { name: new RegExp(`^${naslov}`) }).click();
+  const vrsta = naslov === "Devizni prihodi" ? "devizni" : "dinarski";
+  const tekst = await page
+    .locator("tr", { hasText: `Ukupno ${vrsta} prihodi` })
+    .locator("td")
+    .nth(1)
     .innerText();
   return parsirajSrBroj(tekst);
 }
@@ -46,9 +56,7 @@ async function sacekajIProcitajIznos(
   naslov: string,
   ocekivanaUplata: number,
 ): Promise<number> {
-  await expect(
-    kartica(page, naslov).locator('[class*="labelaMuted"]').last(),
-  ).toHaveText(new RegExp(`^${ocekivanaUplata}\\s`));
+  await expect(brojUplataLokator(page, naslov)).toHaveText(String(ocekivanaUplata));
   return procitajIznos(page, naslov);
 }
 

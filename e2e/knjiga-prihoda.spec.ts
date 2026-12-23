@@ -101,23 +101,31 @@ test("kartice: devizna uplata bez kursa ne ulazi u zbir (prikazuje '–'), dinar
   // frejm PnK1) - stari tekst "Ukupan prihod u {godina}." je uklonjen, ovde samo potvrda da je stranica
   // učitana pre provera kartica ispod.
   await expect(page.getByText("Prihod u poslednjih 12 meseci")).toBeVisible();
-  // Devizna (1.000,00 €) nema upisan kurs - "Devizni prihodi" karta ostaje 0,00 din, ali se I DALJE broji
-  // kao 1 uplata (red postoji u tabeli, samo ne ulazi u RSD zbir).
-  const devizniKarta = page.locator('[class*="sporednaKartica"]', {
-    hasText: "Devizni prihodi",
-  });
-  await expect(devizniKarta.getByText("0,00 din")).toBeVisible();
-  await expect(devizniKarta.getByText("1 uplata")).toBeVisible();
+  // ".sporednaKartica" kartice ("Devizni prihodi"/"Dinarski prihodi") su uklonjene (zadatak "uskladi Knjiga
+  // prihoda sa okvirima" - nemaju frejm, videti .scratch-knjiga-prihoda/IZVESTAJ.md). Broj uplata je sad u
+  // podtab dugmetu (uvek u DOM-u), zbir je u redu "Ukupno ... prihodi" na dnu tabele (SAMO za aktivni tab).
+  // Devizna (1.000,00 €) nema upisan kurs - ostaje van RSD zbira, ali se I DALJE broji kao 1 uplata (red
+  // postoji u tabeli, samo ne ulazi u zbir).
+  await expect(
+    page.getByRole("button", { name: /^Devizni prihodi/ }).locator("span"),
+  ).toHaveText("1");
+  await page.getByRole("button", { name: /^Devizni prihodi/ }).click();
+  await expect(
+    page.locator("tr", { hasText: "Ukupno devizni prihodi" }).locator("td").nth(1),
+  ).toHaveText("0,00");
 
   // Dinarska (50.000,00 din) ulazi normalno u zbir.
-  const dinarskaKarta = page.locator('[class*="sporednaKartica"]', {
-    hasText: "Dinarski prihodi",
-  });
-  await expect(dinarskaKarta.getByText("50.000,00 din")).toBeVisible();
-  await expect(dinarskaKarta.getByText("1 uplata")).toBeVisible();
-
-  // Ukupan prihod (kalendarska godina) = SAMO dinarska (devizna bez kursa je isključena).
-  await expect(page.getByText("50.000,00 din").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Dinarski prihodi/ }).locator("span"),
+  ).toHaveText("1");
+  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await expect(
+    page.locator("tr", { hasText: "Ukupno dinarski prihodi" }).locator("td").nth(1),
+  ).toHaveText("50.000,00");
+  // Ukupan prihod (kalendarska godina) = SAMO dinarska (devizna bez kursa je isključena) - već potvrđeno
+  // gore preko reda "Ukupno dinarski prihodi" (stari poziv page.getByText("50.000,00 din").first() je
+  // zavisio od ".sporednaKartica" koja je uklonjena - taj isti tekst sad postoji SAMO u sakrivenim
+  // mobilnim karticama kad je devizni tab aktivan, pa bi provera bila lažno "hidden").
 });
 
 test("tabela devizni: '–' u Kurs/U dinarima, red otvara bočni panel (ne fakturu direktno)", async ({
@@ -352,11 +360,15 @@ test("podtab dinarski, filter Mesec i Klijent, 'Očisti filtere'", async ({
   await expect(red).toBeVisible();
   await expect(page.getByText("Očisti filtere")).toBeVisible();
 
+  // "Očisti filtere" (zadatak "uskladi sa okvirima" druga runda, tačka 6: "uvek vidljiv, kao u okviru") -
+  // ostaje vidljiv i POSLE čišćenja (ranije se gasio kad nema aktivnih filtera) - provera posle klika je
+  // da su filteri stvarno resetovani (red se vraća, "Svi klijenti" se vraća), ne da link nestaje.
   await page.getByText("Očisti filtere").click();
-  await expect(page.getByText("Očisti filtere")).not.toBeVisible();
+  await expect(page.getByText("Očisti filtere")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Svi klijenti" }),
   ).toBeVisible();
+  await expect(red).toBeVisible();
 });
 
 test("prazno stanje za godinu bez uplata", async ({ page }) => {
@@ -367,7 +379,9 @@ test("prazno stanje za godinu bez uplata", async ({ page }) => {
       "Čim stigne uplata, upisujem je ovde sam. Možeš i ručno da dodaš prihod koji ja ne vidim, na primer gotovinu.",
     ),
   ).toBeVisible();
-  await expect(page.getByText("0,00 din").first()).toBeVisible();
+  // Stari "0,00 din" je bio iz ".sporednaKartica" (uklonjena - nema frejm, videti .scratch-knjiga-prihoda/
+  // IZVESTAJ.md). Glavna kartica (LimitKartica) je klizni 365-dnevni zbir, nezavisan od filtera "Godina",
+  // pa ne prikazuje "0,00" za praznu 2024. - gornje dve poruke već pokrivaju prazno stanje po frejmu.
 });
 
 test("kolona Faktura se nikad ne skraćuje, čak ni za neuobičajeno dug broj, na 1280/1440/1920/2560px", async ({
@@ -424,13 +438,11 @@ test("Korak 9b: devizna uplata SA kursom prikazuje stvarne vrednosti i ulazi u z
   await page.getByRole("combobox").first().selectOption("2027");
   await expect(page.getByRole("combobox").first()).toHaveValue("2027");
 
-  // 1.000,00 € * 117,2 = 117.200,00 din (izracunajIznosRsd) - kartica "Devizni prihodi" sabira OBE uplate
-  // (ona SA kursom ulazi, ona BEZ kursa doprinosi 0), ali broji obe kao uplate (2).
-  const devizniKarta = page.locator('[class*="sporednaKartica"]', {
-    hasText: "Devizni prihodi",
-  });
-  await expect(devizniKarta.getByText("117.200,00 din")).toBeVisible();
-  await expect(devizniKarta.getByText("2 uplate")).toBeVisible();
+  // 1.000,00 € * 117,2 = 117.200,00 din (izracunajIznosRsd) - "Ukupno devizni prihodi" sabira OBE uplate
+  // (ona SA kursom ulazi, ona BEZ kursa doprinosi 0), ali podtab broji obe kao uplate (2).
+  await expect(
+    page.getByRole("button", { name: /^Devizni prihodi/ }).locator("span"),
+  ).toHaveText("2");
 
   await expect(
     page.getByRole("button", { name: /^Devizni prihodi/ }),
@@ -503,11 +515,10 @@ test("panel 'Ispravi': prvi upis kursa - panel, tabela, kartica i limit se osve�
   await expect(red.locator("td").nth(4)).toHaveText("110,00");
   await expect(red.locator("td").nth(5)).toHaveText("55.000,00");
 
-  // Karta "Devizni prihodi": 117.200,00 (fakturaSaKursom) + 55.000,00 (upravo upisano) = 172.200,00 din.
-  const devizniKarta = page.locator('[class*="sporednaKartica"]', {
-    hasText: "Devizni prihodi",
-  });
-  await expect(devizniKarta.getByText("172.200,00 din")).toBeVisible();
+  // "Ukupno devizni prihodi": 117.200,00 (fakturaSaKursom) + 55.000,00 (upravo upisano) = 172.200,00 din.
+  await expect(
+    page.locator("tr", { hasText: "Ukupno devizni prihodi" }).locator("td").nth(1),
+  ).toHaveText("172.200,00");
 });
 
 test("filter Godina menja kartice", async ({ page }) => {
@@ -515,17 +526,20 @@ test("filter Godina menja kartice", async ({ page }) => {
   // (izvoz-prihoda.spec.ts/dodaj-prihod.spec.ts) - ovaj test ostaje samo za filter Godina.
   // "Prihod na čekanju" (zadatak): glavna kartica ("Prihod u poslednjih 12 meseci") je sad klizni
   // prozor od 365 dana, NEZAVISAN od ovog filtera (frejm PnK1 - ista logika kao Početna) - stari tekst
-  // "Ukupan prihod u {godina}." je uklonjen (nema ga ni na frejmu). Filter Godina i dalje menja kartice
-  // "Devizni prihodi"/"Dinarski prihodi" (kalendarska godina) - to ovaj test sad proverava: 2024 nema
-  // seedovanih podataka (0 uplata), 2026 ima dinarsku fakturu od 50.000,00 din (fakturaDinarska iznad).
-  const dinarskaKarta = page.locator('[class*="sporednaKartica"]', {
-    hasText: "Dinarski prihodi",
-  });
+  // "Ukupan prihod u {godina}." je uklonjen (nema ga ni na frejmu). Filter Godina i dalje menja broj
+  // uplata u podtab dugmetu (kalendarska godina) - to ovaj test sad proverava: 2024 nema seedovanih
+  // podataka (0 uplata, stranica je u praznom stanju - nema reda "Ukupno ...", 0 uplata je dovoljan dokaz
+  // da je i zbir 0), 2026 ima dinarsku fakturu od 50.000,00 din (fakturaDinarska iznad).
+  const dinarskiBroj = page
+    .getByRole("button", { name: /^Dinarski prihodi/ })
+    .locator("span");
   await page.getByRole("combobox").first().selectOption("2024");
-  await expect(dinarskaKarta.getByText("0,00 din")).toBeVisible();
-  await expect(dinarskaKarta.getByText("0 uplata")).toBeVisible();
+  await expect(dinarskiBroj).toHaveText("0");
 
   await page.getByRole("combobox").first().selectOption("2026");
-  await expect(dinarskaKarta.getByText("50.000,00 din")).toBeVisible();
-  await expect(dinarskaKarta.getByText("1 uplata")).toBeVisible();
+  await expect(dinarskiBroj).toHaveText("1");
+  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await expect(
+    page.locator("tr", { hasText: "Ukupno dinarski prihodi" }).locator("td").nth(1),
+  ).toHaveText("50.000,00");
 });

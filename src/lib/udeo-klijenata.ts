@@ -4,7 +4,9 @@
 import { pre365Dana } from "./pausalni-limit";
 
 export const PRAG_SAMOSTALNOSTI = 70;
-const BROJ_PRIKAZANIH_KLIJENATA = 3;
+// "Uskladi Knjiga prihoda sa okvirima" (druga runda, tačka 5): frejm PnK1/PnK2/PhPnK1/PhPnK2 prikazuje 4
+// pojedinačna klijenta + "Ostali" (ranije 3 - ispravljeno da se poklopi sa frejmom).
+const BROJ_PRIKAZANIH_KLIJENATA = 4;
 
 export type UdeoKlijentaRed = {
   klijentId: string;
@@ -51,7 +53,7 @@ export function izracunajUdeoKlijenata(
 }
 
 export type RedPrikazaUdela = {
-  // null SAMO za sabrani red "Ostali klijenti (N)" (nije pojedinačan klijent).
+  // null SAMO za sabrani red "Ostali" (nije pojedinačan klijent).
   klijentId: string | null;
   naziv: string;
   iznos: number;
@@ -59,8 +61,9 @@ export type RedPrikazaUdela = {
   prekoPraga: boolean;
 };
 
-// Prikaz u kartici (Kp11/Kp12, PhKp11/PhKp12): 3 najveća klijenta + "Ostali klijenti (N)" sa zbirom
-// ostalih, SAMO ako ih ima više od 3 (zadatak: "ako su ukupno 3 ili manje klijenata, nema reda Ostali").
+// Prikaz u kartici (PnK1/PnK2/PhPnK1/PhPnK2): 4 najveća klijenta + "Ostali" sa zbirom ostalih, SAMO ako ih
+// ima više od 4 (ako su ukupno 4 ili manje klijenata, nema reda "Ostali"). Naziv je frejmom doslovno
+// "Ostali" (bez broja u zagradi - ranije "Ostali klijenti (N)").
 export function redoviZaPrikazUdela(rezultat: UdeoKlijenataRezultat): RedPrikazaUdela[] {
   const { klijenti, ukupno } = rezultat;
   const najveci: RedPrikazaUdela[] = klijenti.slice(0, BROJ_PRIKAZANIH_KLIJENATA).map((k) => ({
@@ -81,7 +84,7 @@ export function redoviZaPrikazUdela(rezultat: UdeoKlijenataRezultat): RedPrikaza
     ...najveci,
     {
       klijentId: null,
-      naziv: `Ostali klijenti (${ostali.length})`,
+      naziv: "Ostali",
       iznos: ostaliIznos,
       udeo: ostaliUdeo,
       prekoPraga: false,

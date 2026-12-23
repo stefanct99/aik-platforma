@@ -89,7 +89,7 @@ describe("izracunajUdeoKlijenata", () => {
 });
 
 describe("redoviZaPrikazUdela", () => {
-  it("3 ili manje klijenata - nema reda 'Ostali'", () => {
+  it("4 ili manje klijenata - nema reda 'Ostali'", () => {
     const r = izracunajUdeoKlijenata(
       [uplata("a", 50_00), uplata("b", 30_00), uplata("c", 20_00)],
       DANAS,
@@ -99,23 +99,24 @@ describe("redoviZaPrikazUdela", () => {
     expect(prikaz.map((p) => p.klijentId)).toEqual(["a", "b", "c"]);
   });
 
-  it("više od 3 klijenta - 3 najveća + 'Ostali klijenti (N)' sa zbirom ostalih", () => {
+  it("više od 4 klijenta - 4 najveća + 'Ostali' sa zbirom ostalih", () => {
     const r = izracunajUdeoKlijenata(
       [
         uplata("a", 40_00),
-        uplata("b", 30_00),
-        uplata("c", 20_00),
-        uplata("d", 6_00),
-        uplata("e", 4_00),
+        uplata("b", 25_00),
+        uplata("c", 15_00),
+        uplata("d", 10_00),
+        uplata("e", 6_00),
+        uplata("f", 4_00),
       ],
       DANAS,
     );
     const prikaz = redoviZaPrikazUdela(r);
-    expect(prikaz).toHaveLength(4);
-    expect(prikaz.map((p) => p.klijentId)).toEqual(["a", "b", "c", null]);
-    expect(prikaz[3].naziv).toBe("Ostali klijenti (2)");
-    expect(prikaz[3].iznos).toBe(10_00);
-    expect(prikaz[3].prekoPraga).toBe(false);
+    expect(prikaz).toHaveLength(5);
+    expect(prikaz.map((p) => p.klijentId)).toEqual(["a", "b", "c", "d", null]);
+    expect(prikaz[4].naziv).toBe("Ostali");
+    expect(prikaz[4].iznos).toBe(10_00);
+    expect(prikaz[4].prekoPraga).toBe(false);
   });
 
   it("tačno 70,0% udeo ulazi u prag (prekoPraga true)", () => {

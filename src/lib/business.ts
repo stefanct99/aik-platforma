@@ -247,3 +247,22 @@ export async function setCalendarSyncEnabled(userId: string, enabled: boolean) {
     data: { calendarSyncEnabled: enabled },
   });
 }
+
+// "Prihod na čekanju" (zadatak tačka 6, frejm PnR1/PnR2) - "Kada se prihod upisuje" (Podešavanja > Računi).
+// Isti IDOR-bezbedan obrazac kao setCalendarSyncEnabled iznad (biznis se nalazi preko userId, update je
+// uvek na SOPSTVENU firmu, nikad na ID sa klijenta). Vrednost se validira ovde (server-side), ne na
+// klijentu - pogrešna/nepoznata vrednost je greška, ne tiho zanemarena.
+export const REZIMI_UPISIVANJA_PRIHODA = ["rucno", "na_cekanju", "odmah"] as const;
+export type RezimUpisivanjaPrihoda = (typeof REZIMI_UPISIVANJA_PRIHODA)[number];
+
+export async function setPrihodUpisivanjeMode(userId: string, mode: string) {
+  if (!REZIMI_UPISIVANJA_PRIHODA.includes(mode as RezimUpisivanjaPrihoda)) {
+    throw new Error("Nepoznat režim.");
+  }
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) throw new Error("Firma ne postoji.");
+  return prisma.business.update({
+    where: { id: biznis.id },
+    data: { prihodUpisivanjeMode: mode },
+  });
+}

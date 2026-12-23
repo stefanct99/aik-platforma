@@ -14,6 +14,7 @@ import { rasporediFaktureZaPovezivanje } from "@/lib/povezivanje-priliva";
 import { efektivniStatus, rokFakture, type StatusFakture } from "@/lib/invoice-status";
 import { sastaviPocniOvde, jeOnboardingChecklistGotov, nedostajeSamoResenje } from "@/lib/pocetna-pocni-ovde";
 import { sastaviCekaTebe } from "@/lib/pocetna-ceka-tebe";
+import { redoviNaCekanju, redoviZaZbir } from "@/lib/prihodi";
 import { izaberiRecenicuStanja, jeRokHitan } from "@/lib/pocetna-status";
 import { poslednjeUplate } from "@/lib/pocetna-uplate";
 import {
@@ -73,16 +74,32 @@ export default async function PocetnaPage() {
   // "Nadolazeći rokovi" (videti izveštaj, neslaganje #3).
   const prikaziPocniOvde = !svrseno && !samoResenje;
 
+  // "Prihod na čekanju" (zadatak, završna runda) - redoviZaZbir je JEDINO mesto koje isključuje
+  // "na_cekanju" (izričito po statusu, ne oslanjanje SAMO na iznosRsd!==null ispod - videti komentar u
+  // prihodi.ts) - svaki zbir/kartica/grafikon na Početnoj kreće OTUD, ne direktno iz "prihodi".
+  const prihodiZaZbir = redoviZaZbir(prihodi);
+
   // Limit paušala (src/lib/pausalni-limit.ts) - isti 365-dnevni prozor kao Knjiga prihoda.
-  const uplateZaLimit = prihodi.filter((p) => p.iznosRsd !== null).map((p) => ({ datum: new Date(p.datumIso), iznosRsd: p.iznosRsd }));
+  const uplateZaLimit = prihodiZaZbir.filter((p) => p.iznosRsd !== null).map((p) => ({ datum: new Date(p.datumIso), iznosRsd: p.iznosRsd }));
   const { ukupno, procenat, preostalo } = izracunajPausalniLimit(uplateZaLimit, danas);
-  const najstarijaUplata = prihodi.length > 0 ? new Date(prihodi[prihodi.length - 1].datumIso) : null;
+  const najstarijaUplata = prihodiZaZbir.length > 0 ? new Date(prihodiZaZbir[prihodiZaZbir.length - 1].datumIso) : null;
   const projekcija = projekcijaLimita(procenat, ukupno, mesecaIstorije(najstarijaUplata, danas));
 
   // "Čeka tebe" (src/lib/pocetna-ceka-tebe.ts).
   const kasneFakture = fakture
     .filter((f) => efektivniStatus(f.status as StatusFakture, f.issueDate, f.dueDays, danas) === "kasni")
     .map((f) => ({ id: f.id, number: f.number, clientName: f.client.name }));
+  // "Prihod na čekanju" (zadatak tačka 3): isti uslov kao zvonce (azurirajUplataPodsetnike, "rok danas
+  // ili prošao") - čista funkcija redoviNaCekanju (prihodi.ts) samo filtrira/sortira, rok-prošao se
+  // proverava ovde.
+  const uplateNaCekanju = redoviNaCekanju(prihodi)
+    .filter((r) => r.rokUplateIso !== null && new Date(r.rokUplateIso).getTime() <= danas.getTime())
+    .map((r) => ({
+      incomeId: r.id,
+      klijentIme: r.klijentIme ?? "Nije poznat",
+      iznos: r.iznos,
+      valuta: r.valuta,
+    }));
   const mejloviZaPregled = (mejlovi?.mejlovi ?? [])
     .filter((m): m is MejlRed & { amount: number; currency: string } => m.status === "ceka_odobrenje" && m.amount !== null && m.currency !== null)
     .map((m) => ({ id: m.id, senderName: m.senderName, amount: m.amount, currency: m.currency }));
@@ -118,6 +135,7 @@ export default async function PocetnaPage() {
   // null), ponovo iskorišćen ovde za mali podsetnik kad rešenje uopšte ne postoji.
   const cekaTebe = sastaviCekaTebe({
     kasneFakture,
+    uplateNaCekanju,
     mejloviZaPregled,
     mejloviZaPovezivanje,
     porezRok,
@@ -144,25 +162,30 @@ export default async function PocetnaPage() {
     danas,
   });
 
-  const uplate = poslednjeUplate(prihodi);
+  // "Prihod na čekanju" (zadatak): prihod "na_cekanju" JOŠ NIJE stvarna uplata (nema potvrđen datum/kurs) -
+  // "Poslednje uplate" ga zato ne prikazuje, isto kao Knjiga prihoda (grupisiPoGodini, prihodi.ts); frejmovi
+  // ove liste nemaju "Na čekanju" varijantu reda.
+  const uplate = poslednjeUplate(prihodiZaZbir);
   const ime = (session.user.name ?? "").trim().split(/\s+/)[0] || "";
 
-  // Traka sa 4 kartice (src/lib/pocetna-traka.ts, Korak Početna v2, frejm Po1/PhPo1).
+  // Traka sa 4 kartice (src/lib/pocetna-traka.ts, Korak Početna v2, frejm Po1/PhPo1). prihodiZaZbir (ne
+  // "prihodi") - zadatak, završna runda: bez ovoga bi "Devizni prilivi" (koja ne proverava iznosRsd uopšte,
+  // samo vrsta+datum, videti pocetna-traka.ts) i "Naplaćeno u 30 dana" brojale i NEPOTVRĐENE uplate.
   const traka = {
-    naplaceno: izracunajNaplacenoTraka(prihodi, danas),
+    naplaceno: izracunajNaplacenoTraka(prihodiZaZbir, danas),
     neplaceneFakture: izracunajNeplaceneFaktureTraka(fakture, danas),
-    devizniPrilivi: izracunajDevizniPriliviTraka(prihodi, danas),
+    devizniPrilivi: izracunajDevizniPriliviTraka(prihodiZaZbir, danas),
     rokZaPorez: izracunajRokZaPorezTraka(pregled?.sledeceUplate ?? [], danas),
   };
 
   // Veliki prikaz "Prihod i limit" - prihod godišnje (YTD) + grafikon po mesecima (src/lib/
   // pocetna-prihod-godisnje.ts, Korak Početna v2, frejm Po1).
-  const prihodGodisnje = izracunajPrihodGodisnje(prihodi, danas);
-  const grafikonGodina = izracunajGrafikonPrihoda(prihodi, danas, "godina");
-  const grafikonSestMeseci = izracunajGrafikonPrihoda(prihodi, danas, "sest-meseci");
+  const prihodGodisnje = izracunajPrihodGodisnje(prihodiZaZbir, danas);
+  const grafikonGodina = izracunajGrafikonPrihoda(prihodiZaZbir, danas, "godina");
+  const grafikonSestMeseci = izracunajGrafikonPrihoda(prihodiZaZbir, danas, "sest-meseci");
 
   // "Prihod po klijentu" (src/lib/pocetna-prihod-po-klijentu.ts, Korak Početna v2, frejm Po1).
-  const prihodPoKlijentu = izracunajPrihodPoKlijentu(prihodi, danas);
+  const prihodPoKlijentu = izracunajPrihodPoKlijentu(prihodiZaZbir, danas);
 
   return (
     <PocetnaKlijent

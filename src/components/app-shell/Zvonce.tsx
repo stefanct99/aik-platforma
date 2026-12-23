@@ -12,9 +12,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { IkonaZvonce, IkonaKalendar, IkonaX } from "@/components/ui/icons";
+import { IkonaZvonce, IkonaKalendar, IkonaSat, IkonaX } from "@/components/ui/icons";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { oznaciSveKaoProcitanoAction } from "@/app/(app)/actions";
+import { PotvrdiUplataDialog } from "@/components/prihod-na-cekanju/PotvrdiUplataDialog";
 import styles from "./Zvonce.module.css";
 
 export type ObavestenjeZaPrikaz = {
@@ -23,23 +24,32 @@ export type ObavestenjeZaPrikaz = {
   tekst: string;
   vreme: string;
   procitano: boolean;
-  akcija: { naziv: string; href: string } | null;
+  // "Prihod na čekanju" (zadatak): akcija je ILI link (href) ILI dugme koje otvara deljeni dijalog
+  // "Stigla je uplata?" (incomeId) - isti obrazac kao ObavestenjeZaPanel (obavestenja-db.ts).
+  akcija: { naziv: string; href: string } | { naziv: string; incomeId: string } | null;
 };
 
 const PODESAVANJA_OBAVESTENJA_HREF = "/podesavanja/obavestenja";
 
-function dugmePlatiKlase(): string {
-  return `${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.dugmePlati}`;
+// "Potvrdi" (incomeId, uplata) je primarno popunjeno dugme, "Plati"/ostale href akcije ostaju obrubljene
+// (ispravka "tri vizuelna odstupanja", frejm OvZ1/OvZ2 - ranije su SVE koristile sekundarno).
+function dugmeAkcijeKlase(varijanta: "primarno" | "sekundarno"): string {
+  return `${dugmeStyles.dugme} ${dugmeStyles[varijanta]} ${styles.dugmePlati}`;
 }
 
 function Prazno() {
   return <p className={styles.prazno}>Nema novih obaveštenja.</p>;
 }
 
-function IkonaStavke() {
+// "Prihod na čekanju" (zadatak): ikonica se razlikuje SAMO za "uplata" stavke (sat, isto kao OvZ1.dc.html
+// - r=9/"M12 7v5l3 2" u frejmu je praktično identično postojećoj IkonaSat, r=9/"M12 7v5l3.5 2", sitna
+// razlika navedena u izveštaju) - sve ostale vrste obaveštenja zadržavaju kalendar kao do sada. incomeId
+// (umesto href) je jedini signal da je stavka ove vrste - nema posebnog polja za "tip" u ObavestenjeZaPrikaz.
+function IkonaStavke({ akcija }: { akcija: ObavestenjeZaPrikaz["akcija"] }) {
+  const jeUplata = akcija != null && "incomeId" in akcija;
   return (
     <span className={styles.ikonaKrug}>
-      <IkonaKalendar size={18} />
+      {jeUplata ? <IkonaSat size={18} /> : <IkonaKalendar size={18} />}
     </span>
   );
 }
@@ -57,6 +67,9 @@ export function Zvonce({
   const omotRef = useRef<HTMLDivElement>(null);
   const pomakRef = useRef(0);
   const [pomakSheeta, setPomakSheeta] = useState(0);
+  // "Prihod na čekanju" (zadatak): incomeId stavke čiji je dijalog "Stigla je uplata?" trenutno otvoren -
+  // null kad nijedan (deljena komponenta, ista kao Početna/Knjiga prihoda).
+  const [uplataDijalogId, setUplataDijalogId] = useState<string | null>(null);
 
   function zatvori() {
     setOtvoreno(false);
@@ -135,14 +148,27 @@ export function Zvonce({
                 lista.map((o) => (
                   <div key={o.id} className={styles.stavka}>
                     {!o.procitano && <span className={styles.stavkaTacka} aria-hidden="true" />}
-                    <IkonaStavke />
+                    <IkonaStavke akcija={o.akcija} />
                     <div className={styles.stavkaTekst}>
                       <span className={styles.stavkaNaslov}>{o.naslov}</span>
                       <span className={styles.stavkaOpis}>{o.tekst}</span>
-                      {o.akcija && (
-                        <Link href={o.akcija.href} className={dugmePlatiKlase()} onClick={zatvori}>
+                      {o.akcija && "incomeId" in o.akcija ? (
+                        <button
+                          type="button"
+                          className={dugmeAkcijeKlase("primarno")}
+                          onClick={() => {
+                            setUplataDijalogId((o.akcija as { incomeId: string }).incomeId);
+                            zatvori();
+                          }}
+                        >
                           {o.akcija.naziv}
-                        </Link>
+                        </button>
+                      ) : (
+                        o.akcija && (
+                          <Link href={o.akcija.href} className={dugmeAkcijeKlase("sekundarno")} onClick={zatvori}>
+                            {o.akcija.naziv}
+                          </Link>
+                        )
                       )}
                     </div>
                     <span className={styles.stavkaVreme}>{o.vreme}</span>
@@ -209,10 +235,23 @@ export function Zvonce({
                         <span className={styles.stavkaVreme}>{o.vreme}</span>
                       </div>
                       <span className={styles.stavkaOpis}>{o.tekst}</span>
-                      {o.akcija && (
-                        <Link href={o.akcija.href} className={dugmePlatiKlase()} onClick={zatvori}>
+                      {o.akcija && "incomeId" in o.akcija ? (
+                        <button
+                          type="button"
+                          className={dugmeAkcijeKlase("primarno")}
+                          onClick={() => {
+                            setUplataDijalogId((o.akcija as { incomeId: string }).incomeId);
+                            zatvori();
+                          }}
+                        >
                           {o.akcija.naziv}
-                        </Link>
+                        </button>
+                      ) : (
+                        o.akcija && (
+                          <Link href={o.akcija.href} className={dugmeAkcijeKlase("sekundarno")} onClick={zatvori}>
+                            {o.akcija.naziv}
+                          </Link>
+                        )
                       )}
                     </div>
                   </div>
@@ -228,6 +267,23 @@ export function Zvonce({
             </Link>
           </div>
         </>
+      )}
+      {uplataDijalogId && (
+        <PotvrdiUplataDialog
+          incomeId={uplataDijalogId}
+          onClose={() => setUplataDijalogId(null)}
+          onConfirmed={() => {
+            // Obaveštenje OSTAJE u istoriji (isto pravilo kao jePlatiSakriveno/rok_poreza) - samo dugme
+            // nestaje, lokalno i odmah (router.refresh() u dijalogu je i onako osveži sa servera posle).
+            setLista((trenutno) =>
+              trenutno.map((o) =>
+                o.akcija && "incomeId" in o.akcija && o.akcija.incomeId === uplataDijalogId
+                  ? { ...o, akcija: null }
+                  : o,
+              ),
+            );
+          }}
+        />
       )}
     </div>
   );

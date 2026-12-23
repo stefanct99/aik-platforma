@@ -346,6 +346,17 @@ export function IkonaUpozorenje(props: IkonicaProps) {
   );
 }
 
+// "Prihod na čekanju" (zadatak, frejm PnR1/PnR2) - krug sa "i" uz upozorenje za režim "Odmah kao
+// plaćeno" - OBLIK se razlikuje od IkonaUpozorenje (trougao), zato nova ikonica, ne ponovna upotreba.
+export function IkonaInfoKrug(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5M12 8h.01" />
+    </Ikonica>
+  );
+}
+
 // Korak 10b-1 (ručni unos poreskog rešenja, frejm Rez6b) - novčić, srce, aktovka su nove ikonice
 // (prepisane tačno iz okvira); sat za PIO već postoji (IkonaSat) - zadatak traži da se ona ponovo
 // iskoristi, iako okvir crta malo drugačiji sat (r=8, kazaljka "M12 8v4l3 2") od postojeće IkonaSat

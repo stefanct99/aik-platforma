@@ -1,0 +1,184 @@
+/* "Kada se prihod upisuje" (zadatak "Prihod na čekanju", frejm PnR1/PnR2) - doslovno iz raw HTML-a oba
+   frejma (svetli/tamni), pikselski poređeno. Gradijent/senka/bela pozadina su SVESNO drugačiji od
+   AccountCard.module.css (obična kartica bez senke iznad) - frejm ovoj kartici daje "istaknut" izgled,
+   razlikuje se od ostatka stranice (zadatak: frejm pobeđuje, nije greška kopiranja).
+   Selektovan/neselektovan border+tačka radio-dugmeta SE poklapaju sa postojećim tokenima
+   (var(--btn-primary-bg) i var(--color-border-input)) - potvrđeno heks u heks u obe teme - ostatak
+   (gradijent kartice, pozadina selektovanog reda, značka "Preporučeno") NEMA tačan token, ostaje doslovno. */
+.kartica {
+  box-sizing: border-box;
+  padding: 20px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff, #fbfaf8);
+  border: 1px solid rgba(22, 26, 23, 0.08);
+  box-shadow:
+    0 1px 2px rgba(15, 42, 34, 0.04),
+    0 8px 24px rgba(15, 42, 34, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+:global(.appShell[data-theme="tamni"]) .kartica {
+  background: linear-gradient(180deg, #1a1f1b, #151915);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .kartica {
+    background: linear-gradient(180deg, #1a1f1b, #151915);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+}
+
+.glavaTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.naslov {
+  font-size: 1rem;
+  font-weight: 500;
+}
+.opis {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.opcije {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.opcija {
+  box-sizing: border-box;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(22, 26, 23, 0.08);
+  background: transparent;
+  cursor: pointer;
+}
+:global(.appShell[data-theme="tamni"]) .opcija {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .opcija {
+    border-color: rgba(255, 255, 255, 0.09);
+  }
+}
+.opcijaIzabrana {
+  border-color: var(--btn-primary-bg);
+  background: #f6f5f2;
+}
+:global(.appShell[data-theme="tamni"]) .opcijaIzabrana {
+  background: rgba(255, 255, 255, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .opcijaIzabrana {
+    background: rgba(255, 255, 255, 0.04);
+  }
+}
+
+.radioOmot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 9999px;
+  border: 1.5px solid var(--color-border-input);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.radioOmotIzabran {
+  border: 2px solid var(--btn-primary-bg);
+}
+.radioTacka {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--btn-primary-bg);
+}
+/* Skriveni pravi <input type="radio"> - vizuelni krug iznad je ".radioOmot" (ne radio ::before, zadatak
+   zahteva tačno frejm). Input ostaje za tastaturu/čitače ekrana (fokus, Enter/Razmak). */
+.unos {
+  position: absolute;
+  opacity: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  cursor: pointer;
+}
+
+.sadrzaj {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.naslovRed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.naslovOpcije {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.opisOpcije {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+.znacka {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: #efede9;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+:global(.appShell[data-theme="tamni"]) .znacka {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znacka {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.upozorenje {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.upozorenjeIkona {
+  margin-top: 2px;
+  display: flex;
+  flex: none;
+}
+
+.dno {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.uspeh {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}

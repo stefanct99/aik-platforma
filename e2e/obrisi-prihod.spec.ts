@@ -57,11 +57,10 @@ async function sacekajIProcitajIznos(
 }
 
 async function procitajProcenatLimita(page: Page): Promise<number> {
-  const glavna = page.locator('[class*="glavnaKartica"]');
-  const tekst = await glavna
-    .locator('[class*="trakaFoot"]')
-    .first()
-    .innerText();
+  // "Prihod na čekanju" (zadatak): glavna kartica je sad LimitKartica.tsx (".trakaFoot" je uklonjeno sa
+  // KnjigaPrihodaTab-a) - procenat kao tekst i dalje postoji, preko data-testid="limit-procenat-tekst"
+  // (LimitKartica.tsx, prop prikaziProcenatKaoTekst - SAMO Knjiga prihoda ga koristi).
+  const tekst = await page.getByTestId("limit-procenat-tekst").first().innerText();
   const procenat = tekst.match(/([\d,]+)%/)?.[1] ?? "0";
   return parseFloat(procenat.replace(",", "."));
 }

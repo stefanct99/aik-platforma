@@ -14,6 +14,14 @@ import { jeMesecPlacen } from "./porez-rokovi";
 import { ucitajStanjePodeseno } from "./porez-pregled-db";
 import { getNotificationSettings } from "./notification-settings";
 import { vrstaPodsetnikaZaRok, naslovPodsetnika, tekstPodsetnika, type VrstaPodsetnika } from "./porez-podsetnici";
+import { rokFakture, brojDanaKasnjenja } from "./invoice-status";
+import { formatNovacKompaktno } from "./money";
+import { naslovUplataPodsetnika, tekstUplataPodsetnika } from "./uplata-podsetnici";
+
+// "Prihod na čekanju" (zadatak tačka 3): isti ključ čuvan i u Notification.vrstaPodsetnika i u Income.id
+// (obavezaKljuc) - jedan podsetnik PO prihodu, idempotentno (isti obrazac kao rok_poreza, @@unique na
+// Notification).
+const VRSTA_PODSETNIKA_UPLATA = "potvrda_uplate";
 
 // Korak 10f-4 (panel "Podsetnici", Kalendar), ispravka: "Obaveštenje u aplikaciji" isključeno (rokoviPush)
 // - generator ne pravi NIJEDAN podsetnik za rok_poreza (master prekidač). Svaka ponuda (sedam_dana/
@@ -64,13 +72,68 @@ export async function azurirajPodsetnikeZaKorisnika(userId: string, danas: Date)
   });
 }
 
+// "Prihod na čekanju" (zadatak tačka 3) - isti NEMA-crona obrazac kao azurirajPodsetnikeZaKorisnika iznad
+// (poziva se inline iz ucitajObavestenjaZaZvonce, ne iz zakazanog posla). Za razliku od rok_poreza (tačno
+// jedan dan - sedam/tri/na_dan), ovde je uslov "rok danas ILI prošao" (zadatak: "rok danas ili prošao") -
+// zato se generiše (idempotentno, upsert) na SVAKI poziv dok god je prihod "na_cekanju" i rok je stigao,
+// ne samo tačno na dan roka - propušten dan (app nije otvorena) ovde NE gubi podsetnik, za razliku od
+// rok_poreza (prihvaćen gep samo tamo, videti taj komentar).
+export async function azurirajUplataPodsetnike(userId: string, danas: Date): Promise<void> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return;
+
+  const naCekanju = await prisma.income.findMany({
+    where: { businessId: biznis.id, status: "na_cekanju", invoiceId: { not: null } },
+    include: {
+      invoice: {
+        select: { number: true, issueDate: true, dueDays: true, client: { select: { name: true } } },
+      },
+    },
+  });
+
+  for (const prihod of naCekanju) {
+    if (!prihod.invoice) continue;
+    const rok = rokFakture(prihod.invoice.issueDate, prihod.invoice.dueDays);
+    if (danas.getTime() < rok.getTime()) continue;
+
+    const dani = brojDanaKasnjenja(prihod.invoice.issueDate, prihod.invoice.dueDays, danas);
+    await prisma.notification.upsert({
+      where: {
+        businessId_obavezaKljuc_vrstaPodsetnika: {
+          businessId: biznis.id,
+          obavezaKljuc: prihod.id,
+          vrstaPodsetnika: VRSTA_PODSETNIKA_UPLATA,
+        },
+      },
+      create: {
+        businessId: biznis.id,
+        tip: "uplata",
+        naslov: naslovUplataPodsetnika(),
+        tekst: tekstUplataPodsetnika(
+          prihod.invoice.client.name,
+          formatNovacKompaktno(prihod.amount, prihod.currency),
+          prihod.invoice.number,
+          dani,
+        ),
+        akcijaNaziv: "Potvrdi",
+        obavezaKljuc: prihod.id,
+        vrstaPodsetnika: VRSTA_PODSETNIKA_UPLATA,
+      },
+      update: {},
+    });
+  }
+}
+
 export type ObavestenjeZaPanel = {
   id: string;
   naslov: string;
   tekst: string;
   vreme: Date;
   procitano: boolean;
-  akcija: { naziv: string; href: string } | null;
+  // "Prihod na čekanju" (zadatak tačka 3): akcija je ILI link (href, kao do sada) ILI dugme koje otvara
+  // deljeni dijalog "Stigla je uplata?" (incomeId) - UserMenu/CekaTebeKartica/Zvonce sva tri biraju grananje
+  // na osnovu toga koje polje postoji, nikad oba.
+  akcija: { naziv: string; href: string } | { naziv: string; incomeId: string } | null;
 };
 
 // Da li je mesec ("YYYY-MM") plaćen - isti upit/logika kao napraviProveruPlacenosti
@@ -103,6 +166,7 @@ export async function ucitajObavestenjaZaZvonce(
   if (!biznis) return { obavestenja: [], imaNeprocitanih: false };
 
   await azurirajPodsetnikeZaKorisnika(userId, danas);
+  await azurirajUplataPodsetnike(userId, danas);
 
   const [redovi, najnovijaOdluka] = await Promise.all([
     prisma.notification.findMany({
@@ -117,11 +181,33 @@ export async function ucitajObavestenjaZaZvonce(
     }),
   ]);
 
+  // "Prihod na čekanju" (zadatak tačka 3) - isto "ne veruj upisanom polju" pravilo kao jePlatiSakriveno:
+  // dugme "Potvrdi" se dinamički sakriva kad je prihod u međuvremenu potvrđen DRUGIM putem (mejl banke,
+  // "Označi kao plaćenu", ili sam dijalog) - obaveštenje ostaje u istoriji, dugme nestaje. JEDAN upit za
+  // SVE "uplata" redove na stranici (ne po redu, kao jePlatiSakriveno radi po mesecu) - obaveze poreza i
+  // uplate su različiti tipovi, retko ih ima mnogo zajedno.
+  const uplataKljucevi = redovi.filter((r) => r.tip === "uplata").map((r) => r.obavezaKljuc);
+  const naCekanjuJos =
+    uplataKljucevi.length > 0
+      ? new Set(
+          (
+            await prisma.income.findMany({
+              where: { id: { in: uplataKljucevi }, status: "na_cekanju" },
+              select: { id: true },
+            })
+          ).map((i) => i.id),
+        )
+      : new Set<string>();
+
   const sakrivenoPoMesecu = new Map<string, boolean>();
   const obavestenja: ObavestenjeZaPanel[] = [];
   for (const red of redovi) {
     let akcija: ObavestenjeZaPanel["akcija"] = null;
-    if (red.akcijaNaziv && red.akcijaAdresa) {
+    if (red.tip === "uplata") {
+      if (red.akcijaNaziv && naCekanjuJos.has(red.obavezaKljuc)) {
+        akcija = { naziv: red.akcijaNaziv, incomeId: red.obavezaKljuc };
+      }
+    } else if (red.akcijaNaziv && red.akcijaAdresa) {
       if (!sakrivenoPoMesecu.has(red.obavezaKljuc)) {
         sakrivenoPoMesecu.set(
           red.obavezaKljuc,

@@ -5,7 +5,11 @@ import { prisma } from "./prisma";
 import { saveOnboardingStep1 } from "./business";
 import { createInvoiceWithHistory } from "./invoices";
 import { jeFakturaKasni } from "./invoice-status";
-import { dodajPrihod, ispraviPrihod, obrisiPrihod } from "./prihodi-db";
+import { dodajPrihod, ispraviPrihod, obrisiPrihod, getPrihodiZaKorisnika } from "./prihodi-db";
+import { grupisiPoGodini, ukupanPrihodUGodini, redoviZaZbir } from "./prihodi";
+import { izracunajPausalniLimit } from "./pausalni-limit";
+import { izracunajUdeoKlijenata } from "./udeo-klijenata";
+import { filtrirajZaIzvoz, zbirIznosaRsd } from "./izvoz-prihoda";
 
 // Integracioni testovi (aik_test), isti obrazac kao invoices.test.ts/clients.test.ts - svaki test pravi
 // sopstvenog korisnika/firmu sa nasumičnim podacima i briše sve na kraju.
@@ -223,6 +227,29 @@ describe("ispraviPrihod (Korak 9c, 'Ispravi')", () => {
       opis: null,
     });
     expect(rezultat).toEqual({ ok: false, razlog: "Prihod ne postoji." });
+  });
+
+  // "Prihod na čekanju" (zadatak, završna runda, tačka 1b): IZRIČITA zaštita - "Ispravi" ne sme da upiše
+  // kurs/amountRsd na prihod koji još nije potvrđen, čak i kad bi (hipotetički, npr. budući bag u UI-ju)
+  // neko pokušao da pozove akciju sa ID-om "na_cekanju" reda.
+  it("odbija izmenu prihoda sa statusom 'na_cekanju' - ne menja ni kurs ni amountRsd", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom();
+    const prihod = await napraviPrihod(biznis.id, { status: "na_cekanju" });
+
+    const rezultat = await ispraviPrihod(korisnik.id, prihod.id, {
+      kurs: 117.2,
+      opis: "Pokušaj izmene",
+    });
+    expect(rezultat).toEqual({
+      ok: false,
+      razlog: "Uplata još nije potvrđena - potvrdi je pre izmene kursa.",
+    });
+
+    const ucitan = await prisma.income.findUniqueOrThrow({ where: { id: prihod.id } });
+    expect(ucitan.status).toBe("na_cekanju");
+    expect(ucitan.rate).toBeNull();
+    expect(ucitan.amountRsd).toBeNull();
+    expect(ucitan.description).toBeNull();
   });
 });
 
@@ -525,5 +552,83 @@ describe("obrisiPrihod (Korak 9e, 'Obriši prihod')", () => {
     const { korisnik } = await napraviKorisnikaSaFirmom();
     const rezultat = await obrisiPrihod(korisnik.id, "ne-postoji-123");
     expect(rezultat).toEqual({ ok: false, razlog: "Prihod ne postoji." });
+  });
+});
+
+// "Prihod na čekanju" (zadatak, završna runda, tačka 1c): simulacija BUDUĆEG baga - pravi prihod sa
+// statusom "na_cekanju" kome je amountRsd/rate DIREKTNO upisan preko baze (zaobilazi SVE postojeće
+// zaštite - potvrdiUplatu/potvrdiIliKreirajPrihodZaFakturu/popuniKurseveKojiNedostaju/ispraviPrihod, koji
+// svi ili uslovljavaju pisanje statusom ili ga sad odbijaju). Pre ovog zadatka, svaki od ovih čitalaca je
+// proveravao SAMO iznosRsd!=null - da je neki BUDUĆI write-path (koji se ovaj test ne oslanja da postoji
+// ili ne postoji) ikad napravio ovakav red, svaki bi ga tiho uračunao (isti obrazac kao stvarni bag u
+// kursevi-db.ts, videti izveštaj). redoviZaZbir (prihodi.ts) je sad JEDINO mesto koje odlučuje po statusu,
+// ne po iznosRsd - ovaj test dokazuje da svaki pozivalac (limit, Knjiga zbirovi, udeo klijenata, izvoz)
+// i dalje isključuje red, IAKO mu je iznosRsd/amountRsd namerno popunjen.
+describe("otpornost zbirova na 'na_cekanju' sa popunjenim amountRsd (simulacija budućeg baga)", () => {
+  it("limit/Knjiga zbirovi/udeo klijenata/izvoz i dalje isključuju red, iako amountRsd/rate NISU null", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom();
+    const klijent = await prisma.client.create({
+      data: { businessId: biznis.id, name: "Test klijent Bag", address: "Test adresa 1" },
+    });
+    const danas = new Date("2026-06-20");
+
+    // Potvrđen prihod (normalan, ulazi u sve zbirove) - da se dokaže da test STVARNO razlikuje slučajeve,
+    // ne da je sve 0 zato što je upit prazan.
+    await napraviPrihod(biznis.id, {
+      clientId: klijent.id,
+      rate: 117.2,
+      amountRsd: 11_720_000,
+    });
+    // Bag-simulacija: status OSTAJE "na_cekanju" (nikad potvrđen), ali amountRsd/rate su (hipotetički,
+    // greškom nekog budućeg write-patha) direktno upisani - isti simptom kao stvarni bag ove sezone.
+    const prihodBag = await napraviPrihod(biznis.id, {
+      clientId: klijent.id,
+      status: "na_cekanju",
+      rate: 117.2,
+      amountRsd: 11_720_000,
+    });
+
+    const sviPrihodi = await getPrihodiZaKorisnika(korisnik.id, danas);
+    const bagRed = sviPrihodi.find((r) => r.id === prihodBag.id);
+    // Potvrda da je simulacija stvarno "zarazila" iznosRsd (uPrihodRed čita amountRsd direktno) - da test
+    // ne bi lažno prošao zato što je iznosRsd slučajno ostao null.
+    expect(bagRed?.status).toBe("na_cekanju");
+    expect(bagRed?.iznosRsd).toBe(11_720_000);
+
+    // redoviZaZbir - jedino mesto koje odlučuje (prihodi.ts) - isključuje bag-red po STATUSU.
+    const zaZbir = redoviZaZbir(sviPrihodi);
+    expect(zaZbir.find((r) => r.id === prihodBag.id)).toBeUndefined();
+
+    // Limit (Početna/Knjiga prihoda) - mora da vidi SAMO potvrđeni prihod (11.720.000), ne duplo.
+    const limit = izracunajPausalniLimit(
+      zaZbir.map((r) => ({ datum: new Date(r.datumIso), iznosRsd: r.iznosRsd })),
+      danas,
+    );
+    expect(limit.ukupno).toBe(11_720_000);
+
+    // Knjiga prihoda zbirovi (grupisiPoGodini/ukupanPrihodUGodini) - bag-red se ne pojavljuje u tabeli.
+    const { devizni } = grupisiPoGodini(sviPrihodi, 2026);
+    expect(devizni.find((r) => r.id === prihodBag.id)).toBeUndefined();
+    expect(ukupanPrihodUGodini(devizni, [])).toBe(11_720_000);
+
+    // Udeo klijenata - bag-red se ne sabira klijentu.
+    const udeo = izracunajUdeoKlijenata(
+      zaZbir.map((r) => ({
+        datum: new Date(r.datumIso),
+        iznosRsd: r.iznosRsd,
+        klijentId: r.klijentId,
+        klijentIme: r.klijentIme,
+      })),
+      danas,
+    );
+    expect(udeo.ukupno).toBe(11_720_000);
+    expect(udeo.klijenti).toEqual([
+      { klijentId: klijent.id, klijentIme: "Test klijent Bag", iznos: 11_720_000, udeo: 100 },
+    ]);
+
+    // Izvoz - bag-red se ne pojavljuje ni kao red ni u zbiru.
+    const zaIzvoz = filtrirajZaIzvoz(sviPrihodi, 2026, { tip: "godina" });
+    expect(zaIzvoz.find((r) => r.id === prihodBag.id)).toBeUndefined();
+    expect(zbirIznosaRsd(zaIzvoz)).toBe(11_720_000);
   });
 });

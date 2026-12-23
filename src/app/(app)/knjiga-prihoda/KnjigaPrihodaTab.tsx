@@ -21,11 +21,9 @@ import {
 import { formatDatumSrpski } from "@/lib/datum";
 import {
   formatNovacPuno,
-  formatNovacKompaktno,
-  formatProcenat,
   formatProcenatPrirodno,
 } from "@/lib/money";
-import { izracunajPausalniLimit, LIMIT_PAUSALACA } from "@/lib/pausalni-limit";
+import { izracunajPausalniLimit } from "@/lib/pausalni-limit";
 import {
   godinePrihoda,
   grupisiPoGodini,
@@ -33,6 +31,9 @@ import {
   ukupanPrihodUGodini,
   brojUplataPoKlijentu,
   uplataRec,
+  redoviNaCekanju,
+  redoviZaZbir,
+  tekstNaCekanjuZbir,
   type PrihodRed,
 } from "@/lib/prihodi";
 import {
@@ -43,6 +44,8 @@ import {
 import { DodajPrihodPanel } from "./DodajPrihodPanel";
 import { IzveziDialog } from "./IzveziDialog";
 import { LimitBaner } from "./LimitBaner";
+import { LimitKartica } from "../pocetna/LimitKartica";
+import { NaCekanjuKartica } from "./NaCekanjuKartica";
 import { PrihodPanel } from "./PrihodPanel";
 import { UdeoKlijenataBaner } from "./UdeoKlijenataBaner";
 import { UdeoKlijenataKartica } from "./UdeoKlijenataKartica";
@@ -94,25 +97,24 @@ export function KnjigaPrihodaTab({
     () => grupisiPoGodini(redovi, godina),
     [redovi, godina],
   );
-  const ukupnoGodina = useMemo(
-    () => ukupanPrihodUGodini(devizni, dinarski),
-    [devizni, dinarski],
-  );
+  // "Prihod na čekanju" (zadatak, završna runda) - redoviZaZbir isključuje "na_cekanju" IZRIČITO (ne
+  // oslanjanje SAMO na iznosRsd!=null ispod, videti komentar u prihodi.ts) pre bilo kog zbira/limita.
+  const redoviZaLimitIUdeo = useMemo(() => redoviZaZbir(redovi), [redovi]);
   const limit = useMemo(
     () =>
       izracunajPausalniLimit(
-        redovi.map((r) => ({
+        redoviZaLimitIUdeo.map((r) => ({
           datum: new Date(r.datumIso),
           iznosRsd: r.iznosRsd,
         })),
         danas,
       ),
-    [redovi, danas],
+    [redoviZaLimitIUdeo, danas],
   );
   const udeoKlijenata = useMemo(
     () =>
       izracunajUdeoKlijenata(
-        redovi.map((r) => ({
+        redoviZaLimitIUdeo.map((r) => ({
           datum: new Date(r.datumIso),
           iznosRsd: r.iznosRsd,
           klijentId: r.klijentId,
@@ -120,7 +122,7 @@ export function KnjigaPrihodaTab({
         })),
         danas,
       ),
-    [redovi, danas],
+    [redoviZaLimitIUdeo, danas],
   );
   const redoviUdela = useMemo(
     () => redoviZaPrikazUdela(udeoKlijenata),
@@ -130,6 +132,11 @@ export function KnjigaPrihodaTab({
     () => klijentPrekoPraga(udeoKlijenata),
     [udeoKlijenata],
   );
+  // "Prihod na čekanju" (zadatak tačka 5) - NEZAVISNO od filtera godine/taba (frejm PnK1), isti redovi
+  // kao Početna (src/lib/pocetna-ceka-tebe.ts), bez filtriranja po roku ovde (Knjiga prihoda prikazuje
+  // SVE na čekanju, ne samo one čiji je rok već stigao - razlika od Početne "Šta čeka tebe"/zvona).
+  const uplateNaCekanju = useMemo(() => redoviNaCekanju(redovi), [redovi]);
+  const naCekanjuZbir = useMemo(() => tekstNaCekanjuZbir(uplateNaCekanju), [uplateNaCekanju]);
 
   const redoviTaba = tab === "devizni" ? devizni : dinarski;
   const redoviZaBrojace = useMemo(
@@ -197,31 +204,14 @@ export function KnjigaPrihodaTab({
 
         <div className={styles.kartice}>
           <div className={styles.glavnaKartica}>
-            <div className={styles.glavnaVrh}>
-              <span className={styles.labelaMuted}>
-                Ukupan prihod u {godina}.
-              </span>
-              <span className={styles.vrednostVelika}>
-                {formatNovacPuno(ukupnoGodina, "RSD")}
-              </span>
-            </div>
-            <div className={styles.traka}>
-              <div
-                className={
-                  limit.procenat >= 80
-                    ? styles.trakaIspunaUpozorenje
-                    : styles.trakaIspuna
-                }
-                style={{ width: `${Math.min(100, limit.procenat)}%` }}
-              />
-            </div>
-            <div className={styles.trakaFoot}>
-              <span>
-                {formatProcenat(limit.procenat)}% limita od{" "}
-                {formatNovacKompaktno(LIMIT_PAUSALACA, "RSD")}
-              </span>
-              <span>Ostalo {formatNovacPuno(limit.preostalo, "RSD")}</span>
-            </div>
+            <LimitKartica
+              ukupno={limit.ukupno}
+              procenat={limit.procenat}
+              preostalo={limit.preostalo}
+              projekcija={null}
+              naCekanjuLinija={naCekanjuZbir}
+              prikaziProcenatKaoTekst
+            />
           </div>
           <div className={styles.sporedneKartice}>
             <div className={styles.sporednaKartica}>
@@ -244,6 +234,8 @@ export function KnjigaPrihodaTab({
             </div>
           </div>
         </div>
+
+        {uplateNaCekanju.length > 0 && <NaCekanjuKartica redovi={uplateNaCekanju} />}
 
         {udeoKlijenata.ukupno > 0 && <UdeoKlijenataKartica redovi={redoviUdela} />}
 

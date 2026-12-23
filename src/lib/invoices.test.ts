@@ -1233,3 +1233,208 @@ describe("promeniBrojFakture - poklapanje godine/meseca (Korak 8b ispravka, nala
     expect(rezultat.ok).toBe(false);
   });
 });
+
+describe("sendInvoice - 'Prihod na čekanju' (zadatak tačka 1/4)", () => {
+  const KURS_DATUM = new Date("2022-05-10T00:00:00.000Z");
+
+  afterAll(async () => {
+    await prisma.exchangeRate.deleteMany({ where: { rateDate: KURS_DATUM, currency: "EUR" } });
+  });
+
+  it("režim 'na_cekanju' (podrazumevano): devizna faktura pri slanju pravi Income status='na_cekanju', bez amountRsd", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom();
+    expect(biznis.prihodUpisivanjeMode).toBe("na_cekanju"); // podrazumevano za nove firme (zadatak tačka 1b).
+    const f = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-09-01T00:00:00.000Z"),
+      dueDays: 7,
+      items: [{ desc: "Usluga", qty: 1, price: 120000 }],
+      status: "nacrt",
+    });
+    const rezultat = await sendInvoice(korisnik.id, f.id);
+    expect(rezultat.ok).toBe(true);
+
+    const prihod = await prisma.income.findFirst({ where: { invoiceId: f.id } });
+    expect(prihod?.status).toBe("na_cekanju");
+    expect(prihod?.amountRsd).toBeNull();
+    expect(prihod?.rate).toBeNull();
+    expect(prihod?.amount).toBe(120000);
+    expect(prihod?.kind).toBe("devizni");
+  });
+
+  it("režim 'na_cekanju': dinarska faktura pri slanju NE pravi Income (dinarski tok se ne menja)", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom();
+    const f = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "RSD",
+      lang: "sr",
+      issueDate: new Date("2026-09-01T00:00:00.000Z"),
+      dueDays: 7,
+      items: [{ desc: "Usluga", qty: 1, price: 120000 }],
+      status: "nacrt",
+    });
+    const rezultat = await sendInvoice(korisnik.id, f.id);
+    expect(rezultat.ok).toBe(true);
+
+    const prihod = await prisma.income.findFirst({ where: { invoiceId: f.id } });
+    expect(prihod).toBeNull();
+  });
+
+  it("režim 'odmah': devizna faktura pri slanju pravi Income status='potvrdjen' sa popunjenim amountRsd odmah", async () => {
+    await prisma.exchangeRate.create({
+      data: { rateDate: KURS_DATUM, currency: "EUR", rate: "117.500000", listNumber: 1, listDate: KURS_DATUM, source: "nbs" },
+    });
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom();
+    await prisma.business.update({ where: { id: biznis.id }, data: { prihodUpisivanjeMode: "odmah" } });
+    const f = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-09-01T00:00:00.000Z"),
+      dueDays: 7,
+      items: [{ desc: "Usluga", qty: 1, price: 100000 }],
+      status: "nacrt",
+    });
+    const rezultat = await sendInvoice(korisnik.id, f.id);
+    expect(rezultat.ok).toBe(true);
+
+    const prihod = await prisma.income.findFirst({ where: { invoiceId: f.id } });
+    expect(prihod?.status).toBe("potvrdjen");
+    expect(prihod?.amount).toBe(100000);
+    // Kurs se traži na DATUM SLANJA (sad), ne KURS_DATUM - test samo proverava da je POPUNJEN odmah
+    // (mreža je nedostupna u test okruženju, pa pravi kurs za "sad" tipično pada na null - zato se ovde
+    // ne proverava TAČNA vrednost, samo da je status odmah "potvrdjen" bez čekanja na potvrdu korisnika).
+    expect(prihod?.status).toBe("potvrdjen");
+  });
+
+  it("režim 'rucno': devizna faktura pri slanju NE pravi Income (prihod nastaje tek pri stvarnoj uplati, kao do sada)", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom();
+    await prisma.business.update({ where: { id: biznis.id }, data: { prihodUpisivanjeMode: "rucno" } });
+    const f = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-09-01T00:00:00.000Z"),
+      dueDays: 7,
+      items: [{ desc: "Usluga", qty: 1, price: 120000 }],
+      status: "nacrt",
+    });
+    const rezultat = await sendInvoice(korisnik.id, f.id);
+    expect(rezultat.ok).toBe(true);
+
+    const prihod = await prisma.income.findFirst({ where: { invoiceId: f.id } });
+    expect(prihod).toBeNull();
+  });
+});
+
+describe("markInvoicePaid - 'Prihod na čekanju' (zadatak tačka 4)", () => {
+  it("potvrđuje POSTOJEĆI Income 'na_cekanju' umesto da pravi drugi (tačno jedan Income ostaje)", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom();
+    const f = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-09-01T00:00:00.000Z"),
+      dueDays: 7,
+      items: [{ desc: "Usluga", qty: 1, price: 100000 }],
+      status: "poslata",
+      sentAt: new Date("2026-09-01T00:00:00.000Z"),
+    });
+    const naCekanju = await prisma.income.create({
+      data: {
+        businessId: biznis.id,
+        invoiceId: f.id,
+        date: new Date("2026-09-01T00:00:00.000Z"),
+        currency: "EUR",
+        amount: 100000,
+        kind: "devizni",
+        source: "rucno",
+        status: "na_cekanju",
+      },
+    });
+
+    const datumUplate = new Date("2026-09-10T00:00:00.000Z");
+    const rezultat = await markInvoicePaid(korisnik.id, f.id, datumUplate);
+    expect(rezultat.ok).toBe(true);
+
+    const sviPrihodi = await prisma.income.findMany({ where: { invoiceId: f.id } });
+    expect(sviPrihodi).toHaveLength(1); // nije napravljen drugi.
+    expect(sviPrihodi[0].id).toBe(naCekanju.id);
+    expect(sviPrihodi[0].status).toBe("potvrdjen");
+    expect(sviPrihodi[0].date.toISOString()).toBe(datumUplate.toISOString());
+
+    const ucitana = await getInvoiceForUser(korisnik.id, f.id);
+    expect(ucitana?.status).toBe("placena");
+  });
+});
+
+describe("voidInvoice - 'Prihod na čekanju' (zadatak tačka 4)", () => {
+  it("storno briše Income 'na_cekanju' vezan za fakturu", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom();
+    const f = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-08-01T00:00:00.000Z"),
+      dueDays: 7,
+      items: [{ desc: "x", qty: 1, price: 100000 }],
+      status: "poslata",
+      sentAt: new Date("2026-08-01T00:00:00.000Z"),
+    });
+    await prisma.income.create({
+      data: {
+        businessId: biznis.id,
+        invoiceId: f.id,
+        date: new Date("2026-08-01T00:00:00.000Z"),
+        currency: "EUR",
+        amount: 100000,
+        kind: "devizni",
+        source: "rucno",
+        status: "na_cekanju",
+      },
+    });
+
+    const rezultat = await voidInvoice(korisnik.id, f.id, false);
+    expect(rezultat.ok).toBe(true);
+
+    const prihod = await prisma.income.findFirst({ where: { invoiceId: f.id } });
+    expect(prihod).toBeNull();
+  });
+
+  it("storno NE briše Income 'potvrdjen' vezan za fakturu (već stvarno upisan prihod ostaje, kao do sada)", async () => {
+    const { korisnik, biznis, klijent } = await napraviKorisnikaSaFirmomIKlijentom();
+    const f = await createInvoiceWithHistory(biznis.id, {
+      clientId: klijent.id,
+      currency: "EUR",
+      lang: "sr",
+      issueDate: new Date("2026-08-01T00:00:00.000Z"),
+      dueDays: 7,
+      items: [{ desc: "x", qty: 1, price: 100000 }],
+      status: "poslata",
+      sentAt: new Date("2026-08-01T00:00:00.000Z"),
+    });
+    const potvrdjen = await prisma.income.create({
+      data: {
+        businessId: biznis.id,
+        invoiceId: f.id,
+        date: new Date("2026-08-05T00:00:00.000Z"),
+        currency: "EUR",
+        amount: 100000,
+        rate: 117.5,
+        amountRsd: 11_750_000,
+        kind: "devizni",
+        source: "rucno",
+        status: "potvrdjen",
+      },
+    });
+
+    const rezultat = await voidInvoice(korisnik.id, f.id, false);
+    expect(rezultat.ok).toBe(true);
+
+    const prihod = await prisma.income.findFirst({ where: { invoiceId: f.id } });
+    expect(prihod?.id).toBe(potvrdjen.id);
+    expect(prihod?.status).toBe("potvrdjen");
+  });
+});

@@ -1784,6 +1784,101 @@ async function main() {
       console.log(JSON.stringify({ ok: true }));
       break;
     }
+    case "set-prihod-upisivanje-mode": {
+      // "Prihod na čekanju" (zadatak, e2e/prihod-na-cekanju.spec.ts) - direktan upis Business.
+      // prihodUpisivanjeMode ("rucno"|"na_cekanju"|"odmah"), bez prolaska kroz Podešavanja > Računi
+      // (taj ekran ima sopstvenu proveru u istom spec fajlu preko stvarne forme).
+      const a = argumenti as { mode: string; businessId?: string };
+      const biznis = a.businessId
+        ? { id: a.businessId }
+        : await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.business.update({ where: { id: biznis.id }, data: { prihodUpisivanjeMode: a.mode } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
+    case "create-income-na-cekanju": {
+      // "Prihod na čekanju" (zadatak, e2e/prihod-na-cekanju.spec.ts) - pravi STVARNU poslatu fakturu
+      // (createInvoiceWithHistory, isti razlog kao create-invoice-poslata) I prihod "na_cekanju" vezan za
+      // nju preko invoiceId, sa punom kontrolom nad issueDate/dueDays - deterministički rok (za razliku
+      // od slanja kroz pravi UI tok, gde bi rok zavisio od "danas" u trenutku pokretanja testa).
+      const { createInvoiceWithHistory } = await import("../src/lib/invoices");
+      const a = argumenti as {
+        klijent: string;
+        valuta: string;
+        cenaPara: number;
+        issueDateIso: string;
+        dueDays: number;
+      };
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const klijent = await prisma.client.findFirstOrThrow({
+        where: { businessId: biznis.id, name: { contains: a.klijent } },
+      });
+      const faktura = await createInvoiceWithHistory(biznis.id, {
+        clientId: klijent.id,
+        currency: a.valuta,
+        lang: "sr",
+        issueDate: new Date(a.issueDateIso),
+        dueDays: a.dueDays,
+        items: [{ desc: "E2E Na čekanju", qty: 1, price: a.cenaPara }],
+        status: "poslata",
+        sentAt: new Date(a.issueDateIso),
+      });
+      const prihod = await prisma.income.create({
+        data: {
+          businessId: biznis.id,
+          invoiceId: faktura.id,
+          clientId: klijent.id,
+          date: new Date(a.issueDateIso),
+          currency: a.valuta,
+          amount: a.cenaPara,
+          kind: "devizni",
+          source: "rucno",
+          status: "na_cekanju",
+        },
+      });
+      console.log(JSON.stringify({ fakturaId: faktura.id, broj: faktura.number, incomeId: prihod.id }));
+      break;
+    }
+    case "get-income": {
+      const prihod = await prisma.income.findUniqueOrThrow({ where: { id: argumenti.id as string } });
+      console.log(JSON.stringify(prihod));
+      break;
+    }
+    case "get-income-po-opisu-stavke": {
+      // "Prihod na čekanju" (zadatak, e2e/prihod-na-cekanju.spec.ts) - nalazi prihod preko JEDINSTVENOG
+      // markera u opisu stavke fakture (ne preko agregatnih brojeva na stranici, koji su osetljivi na
+      // deljeno stanje probne firme pri punom paketu - videti komentar u delete-prihod-na-cekanju-podaci).
+      const a = argumenti as { opisStavke: string };
+      const faktura = await prisma.invoice.findFirstOrThrow({
+        where: { items: { some: { desc: a.opisStavke } } },
+        include: { items: true },
+        orderBy: { createdAt: "desc" },
+      });
+      const prihod = await prisma.income.findFirstOrThrow({ where: { invoiceId: faktura.id } });
+      console.log(JSON.stringify(prihod));
+      break;
+    }
+    case "delete-prihod-na-cekanju-podaci": {
+      // Čisti sve što ovaj spec fajl pravi preko E2E Probne Firme (fakture+prihodi+obaveštenja vezani za
+      // njih) - isti razlog/obrazac kao cisti-uvoz-podataka (ponovljeno pokretanje / drugi spec fajlovi
+      // koji gledaju iste zbire ne smeju da vide ostatke). Prepoznaju se po markeru u opisu stavke
+      // fakture ("E2E Na čekanju") koji ovaj spec fajl uvek koristi.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      const fakture = await prisma.invoice.findMany({
+        where: { businessId: biznis.id, items: { some: { desc: { startsWith: "E2E Na čekanju" } } } },
+        select: { id: true },
+      });
+      const idFaktura = fakture.map((f) => f.id);
+      await prisma.notification.deleteMany({
+        where: { businessId: biznis.id, obavezaKljuc: { in: (await prisma.income.findMany({ where: { invoiceId: { in: idFaktura } }, select: { id: true } })).map((i) => i.id) } },
+      });
+      await prisma.income.deleteMany({ where: { invoiceId: { in: idFaktura } } });
+      await prisma.invoiceEvent.deleteMany({ where: { invoiceId: { in: idFaktura } } });
+      await prisma.invoiceItem.deleteMany({ where: { invoiceId: { in: idFaktura } } });
+      await prisma.invoice.deleteMany({ where: { id: { in: idFaktura } } });
+      console.log(JSON.stringify({ ok: true, obrisano: idFaktura.length }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

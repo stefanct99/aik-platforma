@@ -11,6 +11,7 @@ import {
   saveUvozPodatakaIzbor,
   setCalendarSyncEnabled,
   setOnboardingStep,
+  setPrihodUpisivanjeMode,
   setPrviUlazKorak,
   updateBusinessProfile,
 } from "./business";
@@ -452,5 +453,71 @@ describe("kalendar token (Korak 7, Povezivanje)", () => {
 
     const azurirana = await setCalendarSyncEnabled(korisnik.id, false);
     expect(azurirana.calendarSyncEnabled).toBe(false);
+  });
+});
+
+describe("setPrihodUpisivanjeMode ('Prihod na čekanju' zadatak tačka 6)", () => {
+  it.each(["rucno", "na_cekanju", "odmah"] as const)("prihvata i upisuje validnu vrednost '%s'", async (mode) => {
+    const korisnik = await napraviKorisnika();
+    await saveOnboardingStep1(korisnik.id, {
+      ownerName: "Test",
+      name: `Firma Prihod ${mode}`,
+      pib: nasumicniPib(),
+      mb: "19191919",
+      delatnostCode: "6201",
+      delatnostName: "Računarsko programiranje",
+      regDate: new Date("2024-01-01"),
+    });
+
+    const azurirana = await setPrihodUpisivanjeMode(korisnik.id, mode);
+    expect(azurirana.prihodUpisivanjeMode).toBe(mode);
+  });
+
+  it("odbija nepoznatu vrednost (baca grešku, ne upisuje)", async () => {
+    const korisnik = await napraviKorisnika();
+    await saveOnboardingStep1(korisnik.id, {
+      ownerName: "Test",
+      name: "Firma Prihod Nevalidno",
+      pib: nasumicniPib(),
+      mb: "20202020",
+      delatnostCode: "6201",
+      delatnostName: "Računarsko programiranje",
+      regDate: new Date("2024-01-01"),
+    });
+
+    await expect(setPrihodUpisivanjeMode(korisnik.id, "nesto_drugo")).rejects.toThrow();
+
+    const biznis = await getBusinessForUser(korisnik.id);
+    expect(biznis?.prihodUpisivanjeMode).toBe("na_cekanju"); // nepromenjeno (podrazumevano za nove firme).
+  });
+
+  it("IDOR: menja SAMO firmu pozivaoca, ne i firmu drugog korisnika", async () => {
+    const korisnikA = await napraviKorisnika();
+    const korisnikB = await napraviKorisnika();
+    await saveOnboardingStep1(korisnikA.id, {
+      ownerName: "Test",
+      name: "Firma Prihod A",
+      pib: nasumicniPib(),
+      mb: "21212121",
+      delatnostCode: "6201",
+      delatnostName: "Računarsko programiranje",
+      regDate: new Date("2024-01-01"),
+    });
+    await saveOnboardingStep1(korisnikB.id, {
+      ownerName: "Test",
+      name: "Firma Prihod B",
+      pib: nasumicniPib(),
+      mb: "22222222",
+      delatnostCode: "6201",
+      delatnostName: "Računarsko programiranje",
+      regDate: new Date("2024-01-01"),
+    });
+
+    await setPrihodUpisivanjeMode(korisnikA.id, "odmah");
+
+    const biznisA = await getBusinessForUser(korisnikA.id);
+    const biznisB = await getBusinessForUser(korisnikB.id);
+    expect(biznisA?.prihodUpisivanjeMode).toBe("odmah");
+    expect(biznisB?.prihodUpisivanjeMode).toBe("na_cekanju"); // nedirano.
   });
 });

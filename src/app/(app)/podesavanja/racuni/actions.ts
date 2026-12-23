@@ -10,6 +10,7 @@ import {
   validirajRacunPodatke,
   type NoviRacunPodaci,
 } from "@/lib/bank-accounts";
+import { setPrihodUpisivanjeMode } from "@/lib/business";
 
 async function trenutniKorisnik() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -73,4 +74,21 @@ export async function izmeniRacunAction(
 export async function ukloniRacunAction(racunId: string) {
   const korisnik = await trenutniKorisnik();
   return removeAccount(korisnik.id, racunId);
+}
+
+// "Prihod na čekanju" (zadatak tačka 6) - kartica "Kada se prihod upisuje".
+export type PrihodUpisivanjeStanje = { greska?: string; sacuvano: boolean };
+
+export async function sacuvajPrihodUpisivanjeAction(
+  _prethodnoStanje: PrihodUpisivanjeStanje,
+  formData: FormData,
+): Promise<PrihodUpisivanjeStanje> {
+  const korisnik = await trenutniKorisnik();
+  const mode = String(formData.get("prihodUpisivanjeMode") || "");
+  try {
+    await setPrihodUpisivanjeMode(korisnik.id, mode);
+  } catch {
+    return { greska: "Nepoznat režim.", sacuvano: false };
+  }
+  return { sacuvano: true };
 }

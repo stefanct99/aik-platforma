@@ -46,73 +46,17 @@
   flex-wrap: wrap;
 }
 
+/* "Prihod na čekanju" (zadatak, frejm PnK1): glavna kartica je sada LimitKartica.tsx (ponovo iskorišćena
+   komponenta Početne - isti dark-gradient izgled, isti tekst "Prihod u poslednjih 12 meseci" kao frejm) -
+   ".glavnaKartica" ostaje SAMO omot za flex veličinu (LimitKartica nosi sopstveni izgled kartice).
+   Stare ".glavnaVrh"/".vrednostVelika"/".traka"/".trakaIspuna"/".trakaIspunaUpozorenje"/".trakaFoot"
+   (stari, svetli prikaz "Ukupan prihod u {godina}.") su uklonjene - više se ne koriste. */
 .glavnaKartica {
   flex: 1;
   min-width: 280px;
-  box-sizing: border-box;
-  padding: var(--space-5);
-  background: var(--color-surface);
-  border-radius: var(--radius-card);
-  border: 1px solid var(--color-border);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.glavnaVrh {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
 }
 
 .labelaMuted {
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-.vrednostVelika {
-  font-size: 2rem;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-}
-
-/* Traka i boja "blizu limita" (#D98E04) nisu iz tokena teme - frejm (Kp1/Kp7) pokazuje ISTE heks
-   vrednosti u obe teme (nema tamne varijante), zato su ovde doslovne, ne var(--color-*).
-   Popravka (nađeno u Koraku 9f/9g): ".appShell[data-theme=...]" BEZ :global() ne radi - CSS moduli
-   skaliraju i samu "appShell" klasu u lokalno ime ovog fajla, pa se nikad ne poklopi sa pravom,
-   globalnom "appShell" klasom iz AppShell komponente - tamna boja ispod tiho nikad nije važila. */
-.traka {
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: #edeae6;
-  overflow: hidden;
-}
-:global(.appShell[data-theme="tamni"]) .traka {
-  background: #262c28;
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"]))
-    .traka {
-    background: #262c28;
-  }
-}
-
-.trakaIspuna {
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--color-mark-bg);
-}
-
-.trakaIspunaUpozorenje {
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: #d98e04;
-}
-
-.trakaFoot {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-3);
   font-size: 0.875rem;
   color: var(--color-text-muted);
 }

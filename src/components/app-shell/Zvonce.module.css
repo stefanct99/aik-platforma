@@ -111,13 +111,17 @@
   background: var(--color-notifikacija-tacka);
 }
 
+/* Neutralni sivi čip (ispravka "tri vizuelna odstupanja", frejm OvZ1/OvZ2) - ikonica stavke NIJE žuta/
+   amber (ta paleta je rezervisana za bedž "Potvrdi"/"Plati" stanje negde drugde, ne za ikonicu) - isti
+   recept kao GlobalnaPretraga.module.css .redIkona (ista dva tokena, ista 10px zaobljenost, oba tačno
+   pogađaju frejm u obe teme: #EFEDE9/rgba(255,255,255,0.06) i #161A17/#F1F3EF). */
 .ikonaKrug {
   flex: none;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-full);
-  background: var(--color-podsetnik-ikona-bg);
-  color: var(--color-podsetnik-ikona-ink);
+  border-radius: 10px;
+  background: var(--color-pretraga-ikona-bg);
+  color: var(--color-text);
   display: flex;
   align-items: center;
   justify-content: center;

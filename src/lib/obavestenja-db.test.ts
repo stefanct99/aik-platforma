@@ -9,7 +9,12 @@ import { sacuvajRucniUnosPoreza } from "./porez-resenje-db";
 import { oznaciStavkuPlacenom, oznaciMesecPlacenim } from "./porez-placanje-db";
 import { rokPoreza } from "./porez-rokovi";
 import { setNotification } from "./notification-settings";
-import { azurirajPodsetnikeZaKorisnika, oznaciSveKaoProcitano, ucitajObavestenjaZaZvonce } from "./obavestenja-db";
+import {
+  azurirajPodsetnikeZaKorisnika,
+  azurirajUplataPodsetnike,
+  oznaciSveKaoProcitano,
+  ucitajObavestenjaZaZvonce,
+} from "./obavestenja-db";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -47,6 +52,11 @@ afterAll(async () => {
   await prisma.notification.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
   await prisma.taxPayment.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
   await prisma.taxDecision.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  // "Prihod na čekanju" (zadatak tačka 3, testovi za azurirajUplataPodsetnike ispod) - Income/Invoice/
+  // Client koje ti testovi prave.
+  await prisma.income.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.invoice.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
+  await prisma.client.deleteMany({ where: { business: { ownerId: { in: napravljeniKorisnici } } } });
   await prisma.business.deleteMany({ where: { ownerId: { in: napravljeniKorisnici } } });
   await prisma.user.deleteMany({ where: { id: { in: napravljeniKorisnici } } });
 });
@@ -358,5 +368,91 @@ describe("izolacija po firmi", () => {
     expect(zaA.imaNeprocitanih).toBe(false);
     expect(zaB.obavestenja[0].procitano).toBe(false);
     expect(zaB.imaNeprocitanih).toBe(true);
+  });
+});
+
+describe("azurirajUplataPodsetnike (zadatak 'Prihod na čekanju', tačka 3)", () => {
+  async function napraviFakturuSaPrihodomNaCekanju(biznisId: string, dueDays: number, issueDate: Date) {
+    const klijent = await prisma.client.create({
+      data: { businessId: biznisId, name: "Bluebird GmbH", address: "" },
+    });
+    const faktura = await prisma.invoice.create({
+      data: {
+        businessId: biznisId,
+        clientId: klijent.id,
+        number: "25/26-15",
+        currency: "EUR",
+        issueDate,
+        dueDays,
+        status: "poslata",
+        sentAt: issueDate,
+      },
+    });
+    const prihod = await prisma.income.create({
+      data: {
+        businessId: biznisId,
+        invoiceId: faktura.id,
+        date: issueDate,
+        currency: "EUR",
+        amount: 240_000,
+        kind: "devizni",
+        source: "rucno",
+        status: "na_cekanju",
+      },
+    });
+    return { klijent, faktura, prihod };
+  }
+
+  it("rok stigao (danas) - pravi tačno jedno obaveštenje tip='uplata'", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Na čekanju Zvonce 1");
+    const danas = new Date("2026-06-15T00:00:00.000Z");
+    await napraviFakturuSaPrihodomNaCekanju(biznis.id, 7, new Date("2026-06-08T00:00:00.000Z"));
+
+    await azurirajUplataPodsetnike(korisnik.id, danas);
+
+    const notifikacije = await prisma.notification.findMany({ where: { businessId: biznis.id, tip: "uplata" } });
+    expect(notifikacije).toHaveLength(1);
+    expect(notifikacije[0].naslov).toBe("Da li je stigla uplata?");
+    expect(notifikacije[0].akcijaNaziv).toBe("Potvrdi");
+  });
+
+  it("rok nije stigao - ne pravi obaveštenje", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Na čekanju Zvonce 2");
+    const danas = new Date("2026-06-01T00:00:00.000Z");
+    await napraviFakturuSaPrihodomNaCekanju(biznis.id, 30, new Date("2026-06-01T00:00:00.000Z"));
+
+    await azurirajUplataPodsetnike(korisnik.id, danas);
+
+    const notifikacije = await prisma.notification.findMany({ where: { businessId: biznis.id, tip: "uplata" } });
+    expect(notifikacije).toHaveLength(0);
+  });
+
+  it("poziv dva puta je idempotentan - ne pravi duplikat (unique businessId+obavezaKljuc+vrstaPodsetnika)", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Na čekanju Zvonce 3");
+    const danas = new Date("2026-06-15T00:00:00.000Z");
+    await napraviFakturuSaPrihodomNaCekanju(biznis.id, 7, new Date("2026-06-08T00:00:00.000Z"));
+
+    await azurirajUplataPodsetnike(korisnik.id, danas);
+    await azurirajUplataPodsetnike(korisnik.id, danas);
+
+    const notifikacije = await prisma.notification.findMany({ where: { businessId: biznis.id, tip: "uplata" } });
+    expect(notifikacije).toHaveLength(1);
+  });
+
+  it("ucitajObavestenjaZaZvonce: kad se prihod potvrdi (status->potvrdjen), akcija nestaje ali obaveštenje ostaje u istoriji", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Na čekanju Zvonce 4");
+    const danas = new Date("2026-06-15T00:00:00.000Z");
+    const { prihod } = await napraviFakturuSaPrihodomNaCekanju(biznis.id, 7, new Date("2026-06-08T00:00:00.000Z"));
+
+    const pre = await ucitajObavestenjaZaZvonce(korisnik.id, danas);
+    const redPre = pre.obavestenja.find((o) => o.naslov === "Da li je stigla uplata?");
+    expect(redPre?.akcija).toEqual({ naziv: "Potvrdi", incomeId: prihod.id });
+
+    await prisma.income.update({ where: { id: prihod.id }, data: { status: "potvrdjen", date: danas } });
+
+    const posle = await ucitajObavestenjaZaZvonce(korisnik.id, danas);
+    const redPosle = posle.obavestenja.find((o) => o.naslov === "Da li je stigla uplata?");
+    expect(redPosle).toBeDefined(); // obaveštenje samo ostaje u istoriji.
+    expect(redPosle?.akcija).toBeNull(); // ali dugme nestaje.
   });
 });

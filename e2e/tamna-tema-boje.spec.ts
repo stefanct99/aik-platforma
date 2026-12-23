@@ -37,13 +37,14 @@ for (const tema of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: tema });
     await page.goto("/knjiga-prihoda");
 
+    // "Prihod na čekanju" (zadatak): glavna kartica je sad LimitKartica.tsx (frejm PnK1/PnK2, ista
+    // komponenta kao Početna) - uvek TAMNA kartica, nezavisno od teme sajta (i PnK1 i PnK2 crtaju istu
+    // tamnu karticu), pa je traka UVEK providna bela (rgba), ne menja se sa temom kao stara (uklonjena)
+    // ".traka" iz KnjigaPrihodaTab.module.css.
     const traka = page
       .locator('[class*="glavnaKartica"]')
       .locator('[class*="traka"]:not([class*="trakaFoot"]):not([class*="trakaIspuna"])');
-    await expect(traka).toHaveCSS(
-      "background-color",
-      tema === "dark" ? "rgb(38, 44, 40)" : "rgb(237, 234, 230)",
-    );
+    await expect(traka).toHaveCSS("background-color", "rgba(255, 255, 255, 0.16)");
 
     // Podtab "Devizni prihodi" je aktivan po podrazumevanom stanju - NAMERNO ista (skoro crna) boja u
     // obe teme (potvrđeno frejmom Kp1). "Dinarski prihodi" je neaktivan - pozadina/tekst su već iz tokena

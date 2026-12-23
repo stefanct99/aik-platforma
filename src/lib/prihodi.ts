@@ -2,6 +2,8 @@
 // lako se testiraju odvojeno od servera/Reacta. Baza (upit + mapiranje u PrihodRed) je u prihodi-db.ts -
 // NAMERNO odvojeno (isti razlog kao invoice-templates.ts/invoice-templates-db.ts): ovaj fajl uvozi i
 // klijentska komponenta (KnjigaPrihodaTab.tsx), uvoz Prisma klijenta ovde bi slomio build.
+import { formatNovacKompaktno } from "./money";
+
 export type PrihodRed = {
   id: string;
   datumIso: string;
@@ -23,6 +25,14 @@ export type PrihodRed = {
   // ili faktura nije "Plaćena" (npr. "Stornirana" - ne diramo je). Izvedeno pri mapiranju iz baze preko
   // POSTOJEĆE jeFakturaKasni logike (invoice-status.ts), ne nova.
   fakturaPrelazak: "poslata" | "kasni" | null;
+  // "Prihod na čekanju" (zadatak): "na_cekanju" dok uplata nije potvrđena - ovakvi redovi NISU u nijednom
+  // zbiru/limitu ovog fajla (grupisiPoGodini/ukupanPrihodUGodini namerno ih isključuju, videti dole), tu
+  // su samo radi prikaza u posebnoj kartici "Na čekanju" (KnjigaPrihodaTab.tsx).
+  status: "potvrdjen" | "na_cekanju";
+  // Rok fakture (issueDate + dueDays) - SAMO za status="na_cekanju" (null za "potvrdjen", gde nije
+  // potreban). Kartica "Na čekanju" prikazuje OVO kao "Rok", ne datumIso (koji je za ove redove samo
+  // privremena vrednost do potvrde, videti prihodi-db.ts/invoices.ts).
+  rokUplateIso: string | null;
 };
 
 // Izbor godine (Kp3/27. krug u prototipu): mora da uključi i NAREDNU godinu (da prazno stanje naredne
@@ -41,6 +51,20 @@ export function pripadaMesecu(red: PrihodRed, mesec: number): boolean {
   return new Date(red.datumIso).getUTCMonth() + 1 === mesec;
 }
 
+// Zajednička zaštita (zadatak "Prihod na čekanju", završna runda) - JEDINO mesto koje odlučuje da li red
+// sme u BILO KOJI zbir/limit/izvoz/karticu. Svi pozivaoci koji agregiraju RSD iznose ili broje/prikazuju
+// "stvarne" uplate (limit, udeo klijenata, Početna kartice/grafikon/traka, izvoz) filtriraju OVIM PRE
+// prosleđivanja u čiste funkcije (izracunajPausalniLimit, izracunajUdeoKlijenata, izracunajPrihodGodisnje,
+// izracunajGrafikonPrihoda, izracunajPrihodPoKlijentu, izracunajNaplacenoTraka,
+// izracunajDevizniPriliviTraka, filtrirajZaIzvoz...) - namerno NE oslanjanje SAMO na iznosRsd!=null/
+// amountRsd!=null (taj uslov je bio JEDINA zaštita pre ovog zadatka - videti izveštaj, bag u
+// kursevi-db.ts: da je neko polje ikad pogrešno upisano na "na_cekanju" red, svaka takva provera bi ga
+// tiho uračunala). Redovi "na_cekanju" imaju svoju posebnu karticu (redoviNaCekanju dole), nikad glavne
+// zbirove/kartice/izvoz (nemaju još kurs/U dinarima, zadatak tačka 5).
+export function redoviZaZbir(redovi: PrihodRed[]): PrihodRed[] {
+  return redovi.filter((r) => r.status !== "na_cekanju");
+}
+
 // Redovi za IZABRANU godinu, razdvojeni po vrsti, sortirani po datumu uplate (najnoviji prvo) - isto
 // razdvajanje kao podtabovi "Devizni prihodi"/"Dinarski prihodi" u okvirima (Kp1/Kp2). Ovo je i osnova za
 // brojeve na pilulama podtabova (NE menja se filterom meseca/klijenta - zadatak tačka 2).
@@ -48,13 +72,51 @@ export function grupisiPoGodini(
   redovi: PrihodRed[],
   godina: number,
 ): { devizni: PrihodRed[]; dinarski: PrihodRed[] } {
-  const zaGodinu = redovi.filter((r) => pripadaGodini(r, godina));
+  const zaGodinu = redoviZaZbir(redovi).filter((r) => pripadaGodini(r, godina));
   const noviPre = (a: PrihodRed, b: PrihodRed) =>
     new Date(b.datumIso).getTime() - new Date(a.datumIso).getTime();
   return {
     devizni: zaGodinu.filter((r) => r.vrsta === "devizni").sort(noviPre),
     dinarski: zaGodinu.filter((r) => r.vrsta === "dinarski").sort(noviPre),
   };
+}
+
+// Zbir "Na čekanju X €, nije uračunato u limit" (zadatak tačka 5, frejm PnK1) - dark kartica limita.
+// Frejm ima samo JEDAN primer, uvek jedna valuta - kad ima VIŠE valuta među stavkama na čekanju (mogućnost
+// koju frejm ne pokriva), sabira SVAKU posebno i spaja znakom "+" (razumna pretpostavka, navedena u
+// izveštaju) - nikad ih ne sabira zajedno (različite valute se ne mogu sabrati bez kursa, koji ove stavke
+// upravo nemaju).
+function zbirPoValutiTekst(redoviNaCekanju: PrihodRed[]): string {
+  const poValuti = new Map<string, number>();
+  for (const r of redoviNaCekanju) {
+    poValuti.set(r.valuta, (poValuti.get(r.valuta) ?? 0) + r.iznos);
+  }
+  return Array.from(poValuti.entries())
+    .map(([valuta, iznos]) => formatNovacKompaktno(iznos, valuta))
+    .join(" + ");
+}
+
+export function tekstNaCekanjuZbir(redoviNaCekanju: PrihodRed[]): string | null {
+  if (redoviNaCekanju.length === 0) return null;
+  return `Na čekanju ${zbirPoValutiTekst(redoviNaCekanju)}, nije uračunato u limit`;
+}
+
+// Značka kartice "Na čekanju" (zadatak tačka 5, frejm PnK1: "2 uplate · 3.600 €").
+export function znackaNaCekanju(redoviNaCekanju: PrihodRed[]): string {
+  return `${redoviNaCekanju.length} ${uplataRec(redoviNaCekanju.length)} · ${zbirPoValutiTekst(redoviNaCekanju)}`;
+}
+
+// Kartica "Na čekanju" (zadatak tačka 5) - NEZAVISNO od filtera godine (frejm PnK1 je ne prikazuje kao
+// deo tabele po godini, nego kao svoju celinu), sortirano po roku (najraniji/najkasniji prvo - isti
+// prioritet kao "Šta čeka tebe" na Početnoj: najhitnije prvo).
+export function redoviNaCekanju(redovi: PrihodRed[]): PrihodRed[] {
+  return redovi
+    .filter((r) => r.status === "na_cekanju")
+    .sort((a, b) => {
+      const rokA = a.rokUplateIso ? new Date(a.rokUplateIso).getTime() : 0;
+      const rokB = b.rokUplateIso ? new Date(b.rokUplateIso).getTime() : 0;
+      return rokA - rokB;
+    });
 }
 
 // Dodatni filteri za PRIKAZ U TABELI (Mesec, Klijent) - kartice zbira (grupisiPoGodini/ukupanPrihod) se

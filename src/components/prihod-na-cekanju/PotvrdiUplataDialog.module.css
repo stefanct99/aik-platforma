@@ -1,0 +1,58 @@
+.opis {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.kartica {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.red {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 0.875rem;
+}
+
+.redLabela {
+  color: var(--color-text-muted);
+}
+
+.redVrednost {
+  white-space: nowrap;
+}
+
+.preostalo {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* Redosled u markupu je "Još nije stigla" pa "Potvrdi uplatu" (frejm PnD1/PnD2) - na telefonu frejm
+   (PhPnD1/PhPnD2) prikazuje "Potvrdi uplatu" VIZUELNO gore (column-reverse, puna širina), markup se ne
+   menja. Na desktopu (frejm PnD1/PnD2, ispravka "tri vizuelna odstupanja") dugmad su u JEDNOM redu, desno
+   poravnata. */
+.dugmad {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--space-3);
+}
+@media (min-width: 641px) {
+  .dugmad {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
+
+.greska {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--color-danger);
+}

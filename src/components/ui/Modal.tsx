@@ -33,8 +33,10 @@ export function Modal({
   sirina?: number;
   /** Zaobljenje u px (podrazumevano 16, iz CSS-a) - npr. Korak 10f-3b, dijalog "Označi kao plaćeno" (20px). */
   radijus?: number;
-  /** Unutrašnja margina u px (podrazumevano 28, iz CSS-a) - isti slučaj kao radijus iznad. */
-  padding?: number;
+  /** Unutrašnja margina u px (podrazumevano 28, iz CSS-a) - isti slučaj kao radijus iznad. String za
+      asimetričnu marginu (npr. "32px 32px 28px", Korak "Prihod na čekanju" - frejm PnD1/PnD2 ima drugačiji
+      razmak gore/dole od strana). */
+  padding?: number | string;
 }) {
   const naslovId = useId();
   const karticaRef = useRef<HTMLDivElement>(null);

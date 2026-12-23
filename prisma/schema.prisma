@@ -169,6 +169,11 @@ model Business {
   fxMode        String @default("proknjizi") // "proknjizi" | "prodaj_deo" | "prodaj_sve"
   fxSellPercent Int?
 
+  // "Prihod na čekanju" (zadatak): režim upisa prihoda za fakture U DEVIZAMA, firma-wide, isti obrazac kao
+  // autoSendMode/fxMode iznad. "na_cekanju" je podrazumevano za NOVE firme (zadatak, tačka 1b) - ovde je
+  // podrazumevano i za POSTOJEĆE (nema pravih korisnika, aik_dev je lokalni, videti izveštaj).
+  prihodUpisivanjeMode String @default("na_cekanju") // "rucno" | "na_cekanju" | "odmah"
+
   // Mejlovi banke, Korak 8f ("Obrasci za banku", Mb16/PhMb16) - šifra osnova koju korisnik upisuje na
   // obaveštenje o prilivu banci. Tačno 3 cifre (validacija u mejl-banke-podesavanja.ts), čuva se istim
   // dugmetom "Sačuvaj" kao ostatak Mb8 ekrana - zato obično polje ovde, ne poseban model/ruta kao potpis.
@@ -712,6 +717,14 @@ model Income {
   source      String  @default("rucno") // "mejl_banke" | "rucno" (u 8a je uvek "rucno")
   kind        String // "devizni" | "dinarski"
   description String?
+
+  // "Prihod na čekanju" (zadatak): "na_cekanju" dok uplata nije potvrđena (ne ulazi ni u jedan zbir, ni u
+  // limit - svi pozivaoci izracunajPausalniLimit ga isključuju). Dok je "na_cekanju", date je privremeno
+  // datum slanja fakture (nikad prikazan - "Rok" u kartici "Na čekanju" se računa iz Invoice, ne odavde) a
+  // rate/amountRsd ostaju null (ista posledica kao "kurs još nije upisan" iznad, ali DRUGI razlog - zato
+  // poseban status, ne preklapanje sa postojećim rate==null slučajem). Potvrda (potvrdiUplatuAction) upisuje
+  // status="potvrdjen" + stvarni date/rate/amountRsd atomski (updateMany uslovljen status="na_cekanju").
+  status String @default("potvrdjen") // "potvrdjen" | "na_cekanju"
 
   // "Prvi ulaz" deo 2 (uvoz podataka): oznaka uvoza - null za uplate nastale normalnim putem.
   importBatchId String?

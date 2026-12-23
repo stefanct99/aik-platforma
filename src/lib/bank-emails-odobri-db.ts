@@ -7,6 +7,7 @@ import type { IstorijaStavka } from "./mejl-banke-odobri";
 import { getSrednjiKurs } from "./kursevi";
 import { izracunajIznosRsd } from "./prihodi";
 import { domenAdrese } from "./mejl-banke-auto-slanje";
+import { potvrdiIliKreirajPrihodZaFakturu } from "./invoices";
 
 export type RezultatOdobrenja =
   | { ishod: "poslato" }
@@ -153,25 +154,47 @@ async function izvrsiOznacavanjePoslatim(businessId: string, id: string, ulaz: U
     }
 
     if (mejl.amount != null && mejl.currency) {
-      await tx.income.create({
-        data: {
+      // Isto ponašanje kao pre (kursPriliva je uvek null za RSD - videti proveru iznad): rate/amountRsd
+      // ostaju null osim kad je kurs stvarno dobijen (devizni, NBS odgovorio) - dinarski NIKAD ovde ne
+      // dobija amountRsd (uPrihodRed ga i onako ignoriše za "dinarski", čita direktno amount).
+      const rate = kursPriliva?.rate ?? null;
+      const amountRsd = kursPriliva != null ? izracunajIznosRsd(mejl.amount, kursPriliva.rate) : null;
+      const kind = mejl.currency === "RSD" ? "dinarski" : "devizni";
+      if (mejl.invoiceId) {
+        // "Prihod na čekanju" (zadatak tačka 4): mejl banke koji odgovara fakturi sa prihodom "na čekanju"
+        // POTVRĐUJE taj isti prihod (sendInvoice ga je napravio pri slanju, režim "na_cekanju"/"odmah") -
+        // ne pravi drugi. Kad faktura nema nikakav prihod (režim "rucno"), ponaša se kao do sada.
+        await potvrdiIliKreirajPrihodZaFakturu(tx, {
           businessId,
           invoiceId: mejl.invoiceId,
-          clientId: mejl.clientId,
-          date: mejl.receivedAt,
           currency: mejl.currency,
           amount: mejl.amount,
-          kind: mejl.currency === "RSD" ? "dinarski" : "devizni",
-          partijaKnjizenja: ulaz.partijaKnjizenja,
+          kind,
           source: "mejl_banke",
-          // Korak 9h (zadatak tačka 3): kurs je već dobijen PRE transakcije (iznad) - ako nije uspeo,
-          // ostaje kao do sada (rate/amountRsd null, bez greške korisniku; popuniKurseveKojiNedostaju
-          // kasnije pokušava ponovo).
-          ...(kursPriliva != null
-            ? { rate: kursPriliva.rate, amountRsd: izracunajIznosRsd(mejl.amount, kursPriliva.rate) }
-            : {}),
-        },
-      });
+          datumUplate: mejl.receivedAt,
+          rate,
+          amountRsd,
+          clientId: mejl.clientId,
+          partijaKnjizenja: ulaz.partijaKnjizenja,
+        });
+      } else {
+        // Nepovezana uplata (bez fakture) - kao do sada, uvek nov prihod (nema fakture na koju bi "na
+        // čekanju" prihod uopšte mogao biti vezan).
+        await tx.income.create({
+          data: {
+            businessId,
+            clientId: mejl.clientId,
+            date: mejl.receivedAt,
+            currency: mejl.currency,
+            amount: mejl.amount,
+            rate,
+            amountRsd,
+            kind,
+            partijaKnjizenja: ulaz.partijaKnjizenja,
+            source: "mejl_banke",
+          },
+        });
+      }
     }
 
     return "poslato" as const;

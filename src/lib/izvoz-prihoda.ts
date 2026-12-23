@@ -2,7 +2,7 @@
 // period/godinu, filtriranje, numerisanje i oblikovanje tabela za izvoz. Isti razlog odvajanja kao
 // prihodi.ts/prihodi-db.ts: ovo lako testira vitest, bez baze. PDF (Korak 9g-2) će PONOVO koristiti ove
 // iste funkcije (zadatak) - ništa ovde nije specifično za Excel.
-import type { PrihodRed } from "./prihodi";
+import { redoviZaZbir, type PrihodRed } from "./prihodi";
 
 export type PeriodIzvoza =
   | { tip: "godina" }
@@ -75,12 +75,18 @@ function noviPre(a: PrihodRed, b: PrihodRed): number {
   return new Date(b.datumIso).getTime() - new Date(a.datumIso).getTime();
 }
 
+// "Prihod na čekanju" (zadatak, završna runda) - izvoz NIKAD ne sme da sadrži "na_cekanju" redove (nisu
+// potvrđena uplata, isto pravilo kao glavna tabela - grupisiPoGodini). redoviZaZbir je JEDINO mesto koje
+// to odlučuje (videti prihodi.ts) - ovde je bitno i za same redove (ne samo zbir ispod), inače bi se u
+// izvoz upisao red sa praznim kursom/U dinarima za uplatu koja možda nikad neće ni stići.
 export function filtrirajZaIzvoz(
   redovi: PrihodRed[],
   godina: number,
   period: PeriodIzvoza,
 ): PrihodRed[] {
-  return redovi.filter((r) => pripadaPeriodu(r, godina, period)).sort(noviPre);
+  return redoviZaZbir(redovi)
+    .filter((r) => pripadaPeriodu(r, godina, period))
+    .sort(noviPre);
 }
 
 export type IzvozRed = PrihodRed & { redniBroj: number };

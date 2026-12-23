@@ -97,7 +97,10 @@ test.beforeEach(async ({ page }) => {
 test("kartice: devizna uplata bez kursa ne ulazi u zbir (prikazuje '–'), dinarska ulazi", async ({
   page,
 }) => {
-  await expect(page.getByText("Ukupan prihod u 2026.")).toBeVisible();
+  // "Prihod na čekanju" (zadatak): glavna kartica je sad "Prihod u poslednjih 12 meseci" (LimitKartica,
+  // frejm PnK1) - stari tekst "Ukupan prihod u {godina}." je uklonjen, ovde samo potvrda da je stranica
+  // učitana pre provera kartica ispod.
+  await expect(page.getByText("Prihod u poslednjih 12 meseci")).toBeVisible();
   // Devizna (1.000,00 €) nema upisan kurs - "Devizni prihodi" karta ostaje 0,00 din, ali se I DALJE broji
   // kao 1 uplata (red postoji u tabeli, samo ne ulazi u RSD zbir).
   const devizniKarta = page.locator('[class*="sporednaKartica"]', {
@@ -419,7 +422,7 @@ test("Korak 9b: devizna uplata SA kursom prikazuje stvarne vrednosti i ulazi u z
   page,
 }) => {
   await page.getByRole("combobox").first().selectOption("2027");
-  await expect(page.getByText("Ukupan prihod u 2027.")).toBeVisible();
+  await expect(page.getByRole("combobox").first()).toHaveValue("2027");
 
   // 1.000,00 € * 117,2 = 117.200,00 din (izracunajIznosRsd) - kartica "Devizni prihodi" sabira OBE uplate
   // (ona SA kursom ulazi, ona BEZ kursa doprinosi 0), ali broji obe kao uplate (2).
@@ -428,9 +431,6 @@ test("Korak 9b: devizna uplata SA kursom prikazuje stvarne vrednosti i ulazi u z
   });
   await expect(devizniKarta.getByText("117.200,00 din")).toBeVisible();
   await expect(devizniKarta.getByText("2 uplate")).toBeVisible();
-
-  // "Ukupan prihod u 2027." (kalendarska godina) = ista vrednost (nema dinarskih uplata u ovoj godini).
-  await expect(page.getByText("117.200,00 din").first()).toBeVisible();
 
   await expect(
     page.getByRole("button", { name: /^Devizni prihodi/ }),
@@ -508,15 +508,24 @@ test("panel 'Ispravi': prvi upis kursa - panel, tabela, kartica i limit se osve�
     hasText: "Devizni prihodi",
   });
   await expect(devizniKarta.getByText("172.200,00 din")).toBeVisible();
-  await expect(page.getByText("Ukupan prihod u 2027.")).toBeVisible();
-  await expect(page.getByText("172.200,00 din").first()).toBeVisible();
 });
 
 test("filter Godina menja kartice", async ({ page }) => {
   // Dugmad "Izvezi"/"Dodaj prihod" (zaglavlje) imaju sopstvene, posebne spec datoteke
   // (izvoz-prihoda.spec.ts/dodaj-prihod.spec.ts) - ovaj test ostaje samo za filter Godina.
+  // "Prihod na čekanju" (zadatak): glavna kartica ("Prihod u poslednjih 12 meseci") je sad klizni
+  // prozor od 365 dana, NEZAVISAN od ovog filtera (frejm PnK1 - ista logika kao Početna) - stari tekst
+  // "Ukupan prihod u {godina}." je uklonjen (nema ga ni na frejmu). Filter Godina i dalje menja kartice
+  // "Devizni prihodi"/"Dinarski prihodi" (kalendarska godina) - to ovaj test sad proverava: 2024 nema
+  // seedovanih podataka (0 uplata), 2026 ima dinarsku fakturu od 50.000,00 din (fakturaDinarska iznad).
+  const dinarskaKarta = page.locator('[class*="sporednaKartica"]', {
+    hasText: "Dinarski prihodi",
+  });
   await page.getByRole("combobox").first().selectOption("2024");
-  await expect(page.getByText("Ukupan prihod u 2024.")).toBeVisible();
+  await expect(dinarskaKarta.getByText("0,00 din")).toBeVisible();
+  await expect(dinarskaKarta.getByText("0 uplata")).toBeVisible();
+
   await page.getByRole("combobox").first().selectOption("2026");
-  await expect(page.getByText("Ukupan prihod u 2026.")).toBeVisible();
+  await expect(dinarskaKarta.getByText("50.000,00 din")).toBeVisible();
+  await expect(dinarskaKarta.getByText("1 uplata")).toBeVisible();
 });

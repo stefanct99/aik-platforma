@@ -105,9 +105,16 @@ export async function getSrednjiKurs(valuta: string, datum: Date): Promise<Rezul
 // prihod koji je korisnik ručno ispravio preko "Ispravi", niti red kome je kurs već upisan pri
 // odobravanju - oba slučaja već imaju rate != null). Idempotentno (sledeći poziv prosto više ne nalazi te
 // redove), greške po redu se gutaju i ne prekidaju ostale.
+//
+// "Prihod na čekanju" (zadatak, bug nađen punim e2e paketom): status="na_cekanju" TAKOĐE ima rate==null
+// (namerno, dok uplata nije potvrđena - videti komentar na Income.status u schema.prisma), ali to NIJE
+// "kurs nedostaje" slučaj - ovde ne sme da se upisuje (inače amountRsd postane != null dok je status i
+// dalje "na_cekanju", pa izracunajPausalniLimit (koji filtrira SAMO po iznosRsd != null, ne po statusu)
+// tiho uračuna neprihvaćenu uplatu u limit). Potvrda (potvrdiUplatuAction/pripremiKursZaPotvrdu) upisuje
+// rate/amountRsd SAMO zajedno sa status="potvrdjen", nikad odvojeno - zato isključivanje ovde.
 export async function popuniKurseveKojiNedostaju(businessId: string): Promise<void> {
   const prihodi = await prisma.income.findMany({
-    where: { businessId, kind: "devizni", rate: null },
+    where: { businessId, kind: "devizni", rate: null, status: { not: "na_cekanju" } },
     take: NAJVISE_PO_POZIVU,
     orderBy: { date: "asc" },
   });

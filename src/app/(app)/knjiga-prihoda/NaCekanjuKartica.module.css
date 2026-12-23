@@ -1,0 +1,136 @@
+/* "Na čekanju" (zadatak "Prihod na čekanju", frejm PnK1/PnK2) - isti obrazac kao UdeoKlijenataKartica.css
+   (kartica se prikazuje/sakriva u KnjigaPrihodaTab.tsx, ne ovde). Badge "#EFEDE9/#6B706C" je doslovan (ne
+   var(--color-*)) - ista odluka/razlog kao UdeoKlijenataKartica.module.css (frejm ne prati taj token
+   tačno), potvrđeno u obe teme istim heksom. */
+.kartica {
+  box-sizing: border-box;
+  padding: 20px;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.glava {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.glavaTekst {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.naslov {
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.podnaslov {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+.znacka {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-full);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  background: #efede9;
+  color: #6b706c;
+}
+:global(.appShell[data-theme="tamni"]) .znacka {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text-muted);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znacka {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--color-text-muted);
+  }
+}
+
+.tabelaWrap {
+  overflow-x: auto;
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabela th {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  padding: 0 var(--space-3) var(--space-2) 0;
+  white-space: nowrap;
+}
+
+.tabela td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.ellip {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dugmePotvrdi {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 var(--space-4);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+/* Kartice (telefon) - isti redovi kao tabela iznad, sakrivena preko CSS (isti obrazac kao
+   KnjigaPrihodaTab.module.css .karticeListaMobilna). */
+.karticeListaMobilna {
+  display: none;
+}
+@media (max-width: 767px) {
+  .tabelaWrap {
+    display: none;
+  }
+  .karticeListaMobilna {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+}
+
+.kartaReda {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+
+.kartaRedGore {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+}
+
+.kartaRedSitno {
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}

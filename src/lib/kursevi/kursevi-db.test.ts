@@ -261,6 +261,43 @@ describe("popuniKurseveKojiNedostaju", () => {
     expect(osveziDinarski.rate).toBeNull();
   });
 
+  // "Prihod na čekanju" (zadatak, bug nađen punim e2e paketom) - status="na_cekanju" takođe ima
+  // rate==null (namerno, dok uplata nije potvrđena), ali OVO NIJE "kurs nedostaje" slučaj. Bez ovog
+  // isključivanja, otvaranje Knjige prihoda (Korak 9h, after() iznad) bi tiho upisalo amountRsd na
+  // neprihvaćenu uplatu, pa bi izracunajPausalniLimit (filtrira SAMO po iznosRsd != null) pogrešno
+  // uračunao prihod koji korisnik još NIJE potvrdio da je stigao.
+  it("NE dira prihod sa statusom 'na_cekanju' (nije 'kurs nedostaje', nego neprihvaćena uplata)", async () => {
+    const biznis = await napraviKorisnikaSaFirmom();
+    const dan = new Date("2021-03-16T00:00:00.000Z");
+    zapamtiKurs(dan, "EUR");
+
+    const naCekanju = await prisma.income.create({
+      data: {
+        businessId: biznis.id,
+        date: dan,
+        currency: "EUR",
+        amount: 100_000,
+        kind: "devizni",
+        source: "rucno",
+        status: "na_cekanju",
+      },
+    });
+
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("IndexByDate")) return odgovor(NBS_SEARCH_HTML);
+      if (url.includes("Download")) return odgovor(NBS_XML);
+      throw new Error(`neočekivan URL u testu: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await popuniKurseveKojiNedostaju(biznis.id);
+
+    const osvezi = await prisma.income.findUniqueOrThrow({ where: { id: naCekanju.id } });
+    expect(osvezi.status).toBe("na_cekanju");
+    expect(osvezi.rate).toBeNull();
+    expect(osvezi.amountRsd).toBeNull();
+  });
+
   it("izvor padne: red ostaje bez kursa, greška se guta (ne baca)", async () => {
     const biznis = await napraviKorisnikaSaFirmom();
     const dan = new Date("2021-03-17T00:00:00.000Z");

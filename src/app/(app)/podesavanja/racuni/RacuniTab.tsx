@@ -5,11 +5,19 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { IkonaPlus } from "@/components/ui/icons";
 import type { BankAccount } from "../../../../../generated/prisma/client";
+import type { RezimUpisivanjaPrihoda } from "@/lib/business";
 import { AccountCard } from "./AccountCard";
 import { AccountPanel } from "./AccountPanel";
+import { KadaSePrihodUpisujeKartica } from "./KadaSePrihodUpisujeKartica";
 import styles from "./RacuniTab.module.css";
 
-export function RacuniTab({ racuni }: { racuni: BankAccount[] }) {
+export function RacuniTab({
+  racuni,
+  prihodUpisivanjeMode,
+}: {
+  racuni: BankAccount[];
+  prihodUpisivanjeMode: RezimUpisivanjaPrihoda;
+}) {
   const [dodajOtvoreno, setDodajOtvoreno] = useState(false);
   const router = useRouter();
 
@@ -34,6 +42,8 @@ export function RacuniTab({ racuni }: { racuni: BankAccount[] }) {
           <IkonaPlus size={18} /> Dodaj račun
         </Button>
       </div>
+
+      <KadaSePrihodUpisujeKartica pocetniRezim={prihodUpisivanjeMode} />
 
       {dodajOtvoreno && (
         <AccountPanel

@@ -362,3 +362,114 @@ describe("oznaciMejlPoslatim - nacrt faktura pri odobravanju (korisnikova isprav
     expect(biznisPosle.confirmedBankDomains).toEqual(["erstebank.rs"]);
   });
 });
+
+describe("oznaciMejlPoslatim - 'Prihod na čekanju' (zadatak tačka 4)", () => {
+  it("mejl banke povezan sa fakturom koja već ima Income 'na_cekanju' POTVRĐUJE taj isti prihod (ne pravi drugi)", async () => {
+    const { korisnik, biznis } = await napraviFirmu("Odobri DB Firma NaCekanju 1");
+    const klijent = await createClient(korisnik.id, klijentPodaci("Na čekanju Klijent"));
+    const faktura = await prisma.invoice.create({
+      data: {
+        businessId: biznis.id,
+        clientId: klijent.id,
+        number: "OD-NC-1",
+        currency: "EUR",
+        lang: "sr",
+        issueDate: new Date("2026-11-01T00:00:00.000Z"),
+        dueDays: 7,
+        status: "poslata",
+        sentAt: new Date("2026-11-01T00:00:00.000Z"),
+        items: { create: [{ desc: "Usluga", qty: 1, price: 60_000 }] },
+      },
+    });
+    const naCekanju = await prisma.income.create({
+      data: {
+        businessId: biznis.id,
+        invoiceId: faktura.id,
+        date: faktura.issueDate,
+        currency: "EUR",
+        amount: 60_000,
+        kind: "devizni",
+        source: "rucno",
+        status: "na_cekanju",
+      },
+    });
+
+    const primljeno = new Date("2026-11-10T09:00:00.000Z");
+    const mejl = await prisma.bankEmail.create({
+      data: {
+        businessId: biznis.id,
+        senderName: "Erste Bank",
+        senderEmail: "obavestenja@erstebank.rs",
+        subject: "Priliv 600,00 EUR",
+        body: "",
+        receivedAt: primljeno,
+        kind: "priliv",
+        amount: 60_000,
+        currency: "EUR",
+        status: "ceka_odobrenje",
+        replyTo: "obavestenja@erstebank.rs",
+        staSamUradio: [],
+        clientId: klijent.id,
+        invoiceId: faktura.id,
+      },
+    });
+
+    const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
+      adresa: "obavestenja@erstebank.rs",
+      fxProdatoAmount: null,
+      partijaKnjizenja: null,
+      istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
+      staSamUradio: [],
+      sada: new Date("2026-11-10T12:00:00.000Z"),
+    });
+    expect(rezultat.ishod).toBe("poslato");
+
+    const sviPrihodi = await prisma.income.findMany({ where: { invoiceId: faktura.id } });
+    expect(sviPrihodi).toHaveLength(1); // nije napravljen drugi.
+    expect(sviPrihodi[0].id).toBe(naCekanju.id);
+    expect(sviPrihodi[0].status).toBe("potvrdjen");
+    expect(sviPrihodi[0].date.toISOString()).toBe(primljeno.toISOString());
+
+    const fakturaPosle = await prisma.invoice.findUniqueOrThrow({ where: { id: faktura.id } });
+    expect(fakturaPosle.status).toBe("placena");
+  });
+
+  it("neporovezana uplata (bez fakture): i dalje pravi običan Income direktno, bez merge logike (regresija)", async () => {
+    const { korisnik, biznis } = await napraviFirmu("Odobri DB Firma NaCekanju 2");
+    const klijent = await createClient(korisnik.id, klijentPodaci("Bez fakture Klijent"));
+    const primljeno = new Date("2026-11-15T09:00:00.000Z");
+    const mejl = await prisma.bankEmail.create({
+      data: {
+        businessId: biznis.id,
+        senderName: "Erste Bank",
+        senderEmail: "obavestenja@erstebank.rs",
+        subject: "Priliv 200,00 EUR",
+        body: "",
+        receivedAt: primljeno,
+        kind: "priliv",
+        amount: 20_000,
+        currency: "EUR",
+        status: "ceka_odobrenje",
+        replyTo: "obavestenja@erstebank.rs",
+        staSamUradio: [],
+        clientId: klijent.id,
+        invoiceId: null,
+      },
+    });
+
+    const rezultat = await oznaciMejlPoslatim(korisnik.id, mejl.id, {
+      adresa: "obavestenja@erstebank.rs",
+      fxProdatoAmount: null,
+      partijaKnjizenja: null,
+      istorija: [{ label: "Ti si odobrio slanje", at: new Date().toISOString() }],
+      staSamUradio: [],
+      sada: new Date("2026-11-15T12:00:00.000Z"),
+    });
+    expect(rezultat.ishod).toBe("poslato");
+
+    const uplata = await prisma.income.findFirstOrThrow({ where: { businessId: biznis.id, invoiceId: null } });
+    expect(uplata.amount).toBe(20_000);
+    expect(uplata.source).toBe("mejl_banke");
+    expect(uplata.status).toBe("potvrdjen"); // podrazumevano (nema pojma "na čekanju" bez fakture).
+  });
+});

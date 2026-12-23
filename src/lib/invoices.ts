@@ -2,6 +2,7 @@
 // getBusinessForUser(userId), nikad preko id-a iz forme/URL-a, da korisnik A ne može da vidi ni menja
 // fakture korisnika B.
 
+import type { Prisma } from "../../generated/prisma/client";
 import { prisma } from "./prisma";
 import { getBusinessForUser } from "./business";
 import { formatBrojFakture, parseBrojFakture } from "./invoice-numbering";
@@ -9,6 +10,8 @@ import { izracunajUkupno, rokFakture } from "./invoice-status";
 import { pocetakDanaUtc } from "./datum";
 import { posaljiRazvojniMejl } from "./mail";
 import { ucitajSablonZaFakturu } from "./invoice-templates-db";
+import { izracunajIznosRsd } from "./prihodi";
+import { getSrednjiKurs } from "./kursevi/kursevi-db";
 
 export type StavkaUnos = { desc: string; qty: number; price: number };
 
@@ -236,8 +239,82 @@ async function nadjiFakturuKorisnika(userId: string, invoiceId: string) {
 
 export type OznaciPlacenomRezultat = { ok: true } | { ok: false; razlog: string };
 
+// Kurs NBS na dan uplate (zadatak tačka 2, ista logika kao dijalog "Stigla je uplata?") - mrežni poziv,
+// zato se zove PRE prisma.$transaction (isti obrazac kao izvrsiOznacavanjePoslatim: network call ne sme
+// da drži transakciju otvorenu). null za dinarski (nema kurs - RSD protivvrednost je sam iznos) i kad NBS
+// kurs nije dostupan (nikad ne baca, ista odluka kao predloziKursAction).
+export async function pripremiKursZaPotvrdu(
+  currency: string,
+  kind: "devizni" | "dinarski",
+  amount: number,
+  datumUplate: Date,
+): Promise<{ rate: number | null; amountRsd: number | null }> {
+  if (kind !== "devizni") return { rate: null, amountRsd: amount };
+  const kurs = await getSrednjiKurs(currency, datumUplate).catch(() => null);
+  if (!kurs) return { rate: null, amountRsd: null };
+  return { rate: kurs.rate, amountRsd: izracunajIznosRsd(amount, kurs.rate) };
+}
+
+// "Prihod na čekanju" (zadatak tačka 4) - deljeno između markInvoicePaid (ispod) i bank-emails-odobri-db.ts
+// (mejl banke koji odgovara fakturi): AKO faktura već ima prihod "na_cekanju" (nastao pri slanju, režim
+// "na_cekanju" ili "odmah"), OVAJ put ga potvrđuje umesto da pravi drugi (nema duplog prihoda, zadatak).
+// AKO je prihod već "potvrdjen" (upisan odmah pri slanju, režim "odmah"), ništa se ne pravi - faktura se
+// samo zatvara. Jedino kad prihoda UOPŠTE nema (režim "rucno", ili dinarska faktura) se pravi nov, kao do
+// sada. Poziva se UNUTAR iste transakcije kao i promena statusa fakture (tx, ne prisma direktno) - isti
+// razlog kao rezervisiSledeciBroj (sve ili ništa) - zato rate/amountRsd dolaze VEĆ izračunati
+// (pripremiKursZaPotvrdu iznad, pozvano PRE $transaction), ova funkcija ne radi mrežne pozive.
+export async function potvrdiIliKreirajPrihodZaFakturu(
+  tx: Prisma.TransactionClient,
+  params: {
+    businessId: string;
+    invoiceId: string;
+    currency: string;
+    amount: number;
+    kind: "devizni" | "dinarski";
+    source: "rucno" | "mejl_banke";
+    datumUplate: Date;
+    rate: number | null;
+    amountRsd: number | null;
+    // Samo za granu "pravi nov" ispod (mejl banke bez postojećeg prihoda na čekanju) - izostavljeno (null)
+    // se ignoriše na potvrdi postojećeg (ta dva polja se tamo ne diraju, videti schema.prisma Income).
+    clientId?: string | null;
+    partijaKnjizenja?: string | null;
+  },
+): Promise<void> {
+  const postojeci = await tx.income.findFirst({ where: { invoiceId: params.invoiceId } });
+  if (postojeci?.status === "potvrdjen") return;
+
+  if (postojeci?.status === "na_cekanju") {
+    // updateMany uslovljen status="na_cekanju" (isti obrazac kao potvrdiUvoz) - race (dupli klik/dva taba)
+    // ovde ionako ne može da napravi DRUGI prihod, count=0 samo znači da je neko drugi stigao prvi.
+    await tx.income.updateMany({
+      where: { id: postojeci.id, status: "na_cekanju" },
+      data: { status: "potvrdjen", date: params.datumUplate, rate: params.rate, amountRsd: params.amountRsd },
+    });
+    return;
+  }
+
+  await tx.income.create({
+    data: {
+      businessId: params.businessId,
+      invoiceId: params.invoiceId,
+      clientId: params.clientId ?? null,
+      date: params.datumUplate,
+      currency: params.currency,
+      amount: params.amount,
+      rate: params.rate,
+      amountRsd: params.amountRsd,
+      kind: params.kind,
+      source: params.source,
+      partijaKnjizenja: params.partijaKnjizenja ?? null,
+      status: "potvrdjen",
+    },
+  });
+}
+
 // Ručno "Označi kao plaćenu" (spec 6.7, tačka 4): dozvoljeno kad uplata nije stigla preko mejla banke.
-// Pravi Income zapis sa izvorom "rucno".
+// Potvrđuje prihod "na čekanju" ako postoji (zadatak "Prihod na čekanju"), inače pravi nov sa izvorom
+// "rucno" (kao do sada).
 export async function markInvoicePaid(
   userId: string,
   invoiceId: string,
@@ -250,27 +327,37 @@ export async function markInvoicePaid(
 
   const stavke = await prisma.invoiceItem.findMany({ where: { invoiceId: faktura.id } });
   const ukupno = stavke.reduce((z, st) => z + st.qty * st.price, 0);
+  const kind = faktura.currency === "RSD" ? "dinarski" : "devizni";
 
-  await prisma.$transaction([
+  // Kurs se traži SAMO kad stvarno postoji prihod "na čekanju" da se potvrdi (zadatak tačka 2/4) - obična
+  // nova ("rucno") kreacija zadržava postojeće ponašanje (rate/amountRsd null za devizni, videti komentar
+  // na Income.rate u schema.prisma) - ovaj task ne menja TO ponašanje, samo dodaje potvrdu postojećeg.
+  const postojeciPrihod = await prisma.income.findFirst({ where: { invoiceId: faktura.id } });
+  const { rate, amountRsd } =
+    postojeciPrihod?.status === "na_cekanju"
+      ? await pripremiKursZaPotvrdu(faktura.currency, kind, ukupno, datumUplate)
+      : { rate: null, amountRsd: null };
+
+  await prisma.$transaction(async (tx) => {
     // dirano (Poništavanje uvoza, uvoz-podataka/uvoz-ponisti.ts): "placena" ručno POSLE uvoza - različito
     // od uvoza koji fakturu upisuje direktno kao "placena" (tad se ovaj kod uopšte ne poziva).
-    prisma.invoice.update({
+    await tx.invoice.update({
       where: { id: faktura.id },
       data: { status: "placena", paidDate: datumUplate, dirano: "placena" },
-    }),
-    prisma.invoiceEvent.create({ data: { invoiceId: faktura.id, tip: "placena", datum: datumUplate } }),
-    prisma.income.create({
-      data: {
-        businessId: faktura.businessId,
-        invoiceId: faktura.id,
-        date: datumUplate,
-        currency: faktura.currency,
-        amount: ukupno,
-        kind: faktura.currency === "RSD" ? "dinarski" : "devizni",
-        source: "rucno",
-      },
-    }),
-  ]);
+    });
+    await tx.invoiceEvent.create({ data: { invoiceId: faktura.id, tip: "placena", datum: datumUplate } });
+    await potvrdiIliKreirajPrihodZaFakturu(tx, {
+      businessId: faktura.businessId,
+      invoiceId: faktura.id,
+      currency: faktura.currency,
+      amount: ukupno,
+      kind,
+      source: "rucno",
+      datumUplate,
+      rate,
+      amountRsd,
+    });
+  });
 
   return { ok: true };
 }
@@ -302,6 +389,12 @@ export async function voidInvoice(
       data: { status: "stornirana", voidedAt: sad, voidNotifyClient: obavestiMejlom, dirano: "stornirana" },
     }),
     prisma.invoiceEvent.create({ data: { invoiceId: faktura.id, tip: "stornirana", datum: sad } }),
+    // "Prihod na čekanju" (zadatak tačka 4): briše prihod koji je JOŠ na čekanju (nikad nije ušao u
+    // limit/zbir, zato brisanje ne menja ništa drugo). Prihod "potvrdjen" (npr. režim "odmah", upisan pri
+    // slanju PRE nego što je faktura ikad "placena" - storno iznad je dozvoljen jer je status i dalje
+    // "poslata") se NE dira, kao do sada (deleteMany bez uslova na status bi obrisao i njega - zato
+    // isključivo "na_cekanju" u where-u).
+    prisma.income.deleteMany({ where: { invoiceId: faktura.id, status: "na_cekanju" } }),
   ]);
 
   if (obavestiMejlom) {
@@ -467,6 +560,7 @@ export async function sendInvoice(
   }
 
   const sad = new Date();
+  let prvoSlanjeUspelo = false;
   if (faktura.status === "nacrt") {
     // Zamrzavanje izgleda (Korak 8d-2, odluka 1; biranje po pravilu dodele dodato u 8d-7b): pri PRVOM
     // slanju se u fakturu upiše kopija šablona koji TADA važi za ovog klijenta/valutu/jezik (isto što i
@@ -483,7 +577,8 @@ export async function sendInvoice(
       where: { id: invoiceId, status: "nacrt" },
       data: { status: "poslata", sentAt: sad, templateSnapshot: sablon },
     });
-    if (rezultat.count === 1) {
+    prvoSlanjeUspelo = rezultat.count === 1;
+    if (prvoSlanjeUspelo) {
       await prisma.invoiceEvent.create({ data: { invoiceId, tip: "poslata", datum: sad } });
     }
   }
@@ -500,6 +595,51 @@ export async function sendInvoice(
       `Invoice ${puna.number} from ${imeFirme}`,
       `Faktura ${puna.number} je poslata. PDF: /api/fakture/${puna.id}/pdf (razvojni režim: prilog se ne šalje stvarno).`,
     );
+  }
+
+  // "Prihod na čekanju" (zadatak tačka 1/4): SAMO devizne fakture, SAMO pri PRVOM slanju koje je OVAJ
+  // poziv stvarno izvršio (prvoSlanjeUspelo - na race/dupli klik se ne ponavlja, isti uslov kao
+  // invoiceEvent iznad). Dinarski tok i režim "rucno" se NE diraju (zadatak tačka 4) - prihod i dalje
+  // nastaje tek kad uplata stvarno stigne (markInvoicePaid/mejl banke), kao do sada. Ponavljajuće fakture
+  // (generisiPonavljajuceFakture) zovu OVU istu funkciju da pošalju fakturu, pa automatski prate isto
+  // podešavanje bez posebne kuke (zadatak tačka 4, "ponavljajuće fakture... prate isto podešavanje").
+  if (prvoSlanjeUspelo && puna.currency !== "RSD") {
+    const ukupnoPrihoda = izracunajUkupno(puna.items);
+    if (puna.business.prihodUpisivanjeMode === "na_cekanju") {
+      await prisma.income.create({
+        data: {
+          businessId: puna.businessId,
+          invoiceId: puna.id,
+          date: puna.issueDate,
+          currency: puna.currency,
+          amount: ukupnoPrihoda,
+          kind: "devizni",
+          source: "rucno",
+          status: "na_cekanju",
+        },
+      });
+    } else if (puna.business.prihodUpisivanjeMode === "odmah") {
+      const { rate, amountRsd } = await pripremiKursZaPotvrdu(puna.currency, "devizni", ukupnoPrihoda, sad);
+      // Bug nađen e2e testom (Korak "Prihod na čekanju"): date MORA biti ponoć UTC (pocetakDanaUtc), ne
+      // sad sa vremenom dana - izracunajPausalniLimit/"poslednjih 12 meseci" poredi sa danas=pocetakDanaUtc()
+      // (knjiga-prihoda/page.tsx), pa bi prihod upisan POSLE ponoći istog dana ispao van limita za ceo taj
+      // dan (datum > danas). potvrdiUplatu/markInvoicePaid već dobijaju datum bez vremena dana (iz forme) -
+      // ovde je isto potrebno izvesti eksplicitno jer "sad" dolazi iz new Date() na vrhu sendInvoice.
+      await prisma.income.create({
+        data: {
+          businessId: puna.businessId,
+          invoiceId: puna.id,
+          date: pocetakDanaUtc(sad),
+          currency: puna.currency,
+          amount: ukupnoPrihoda,
+          rate,
+          amountRsd,
+          kind: "devizni",
+          source: "rucno",
+          status: "potvrdjen",
+        },
+      });
+    }
   }
 
   return {

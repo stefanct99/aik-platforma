@@ -33,6 +33,8 @@ function red(delimicno: Partial<PrihodRed>): PrihodRed {
     klijentIme: "Acme Inc.",
     opis: null,
     fakturaPrelazak: null,
+    status: "potvrdjen",
+    rokUplateIso: null,
     ...delimicno,
   };
 }

@@ -22,6 +22,8 @@ function red(delimicno: Partial<PrihodRed> = {}): PrihodRed {
     klijentIme: "Acme Inc.",
     opis: "Usluge dizajna",
     fakturaPrelazak: null,
+    status: "potvrdjen",
+    rokUplateIso: null,
     ...delimicno,
   };
 }

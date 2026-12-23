@@ -8,7 +8,7 @@
 // zaključimo da je pravilo OBRNUTO (novac pre roka), pa je zadržano postojeće, namerno (hitnost pre svega:
 // kasna faktura je objektivno hitnija od čekanja na odobrenje mejla) - neslaganje prijavljeno u izveštaju.
 import { formatDatumSrpski } from "./datum";
-import { formatNovacPuno, formatNovacPunoKod } from "./money";
+import { formatNovacPuno, formatNovacPunoKod, formatNovacKompaktno } from "./money";
 
 // "Erste Bank" -> "Erste" (frejm Po1: "Erste · 1.250,00 EUR", ne pun pravni naziv banke) - skida samo
 // završnu reč "bank"/"banka" (bez obzira na veličinu slova), ostatak naziva ostaje nepromenjen.
@@ -33,6 +33,10 @@ export type StavkaCekaTebe = {
   opis: string;
   cta: string;
   ruta: string;
+  // "Prihod na čekanju" (zadatak) - SAMO za stavke "Da li je stigla uplata?": ceo red u CekaTebeKartica.tsx
+  // tad NIJE Link ka ruti (ruta ovde je samo bezopasan placeholder, nikad prikazan), nego dugme koje
+  // otvara deljeni dijalog "Stigla je uplata?" (isti obrazac kao Zvonce.tsx/ObavestenjeZaPanel).
+  incomeId?: string;
 };
 
 export type KasnaFakturaUlaz = { id: string; number: string; clientName: string };
@@ -52,6 +56,12 @@ export type MejlZaPovezivanjeUlaz = {
   predlogBroja: string | null;
 };
 
+// "Prihod na čekanju" (zadatak, frejm PnP1): prihod "na čekanju" čijoj fakturi je rok stigao (danas ili
+// prošao) - isti skup redova kao zvonce (azurirajUplataPodsetnike, obavestenja-db.ts), ovde bez
+// podsetnika/baze (čista funkcija). klijentIme "Nije poznat" nikad ne nastupa ovde (pending prihod UVEK
+// ima fakturu, zato uvek i klijenta preko nje - za razliku od ručnih prihoda bez fakture).
+export type UplataNaCekanjuUlaz = { incomeId: string; klijentIme: string; iznos: number; valuta: string };
+
 // Rok za porez i doprinose (Korak Početna v2, frejm Po1) - DODATO u v2 (v1 ga je namerno isključivao,
 // videti komentar iznad). Prosleđuje se SAMO kad je hitan (isti uslov "jeRokHitan" kao rečenica stanja,
 // pocetna-status.ts) - page.tsx računa danaDoRoka istom logikom kao NadolazeciRokoviKartica.
@@ -59,6 +69,7 @@ export type PorezRokUlaz = { rok: Date; danaDoRoka: number } | null;
 
 export function sastaviCekaTebe(ulaz: {
   kasneFakture: KasnaFakturaUlaz[];
+  uplateNaCekanju?: UplataNaCekanjuUlaz[];
   mejloviZaPregled: MejlZaPregledUlaz[];
   mejloviZaPovezivanje: MejlZaPovezivanjeUlaz[];
   porezRok?: PorezRokUlaz;
@@ -81,6 +92,18 @@ export function sastaviCekaTebe(ulaz: {
   }));
 
   const novac: StavkaCekaTebe[] = [
+    // "Prihod na čekanju" (zadatak, frejm PnP1): PRVO u "novac" - jedini dostupan primer frejma pokazuje
+    // je ispred "Odobri mejl banke" (pretpostavka zasnovana na JEDNOM primeru, navedeno u izveštaju).
+    ...(ulaz.uplateNaCekanju ?? []).map((u) => ({
+      kljuc: `uplata-${u.incomeId}`,
+      vrsta: "novac" as const,
+      ton: "cilibar" as const,
+      naslov: "Da li je stigla uplata?",
+      opis: `${u.klijentIme} · ${formatNovacKompaktno(u.iznos, u.valuta)}`,
+      cta: "Potvrdi",
+      ruta: "#",
+      incomeId: u.incomeId,
+    })),
     ...ulaz.mejloviZaPregled.map((m) => ({
       kljuc: `pregled-${m.id}`,
       vrsta: "novac" as const,

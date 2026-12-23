@@ -69,9 +69,17 @@
   align-items: center;
   gap: 12px;
   padding: 14px 0;
+  border: none;
   border-bottom: 1px solid var(--color-border);
   text-decoration: none;
   color: inherit;
+  /* "Prihod na čekanju" (zadatak): isti red se nekad renderuje kao <button> (otvara dijalog) umesto <a>
+     (navigira) - reset dugmeta da izgleda IDENTIČNO linku (frejm ne pravi vizuelnu razliku između njih). */
+  width: 100%;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .red:last-child {
   border-bottom: 0;

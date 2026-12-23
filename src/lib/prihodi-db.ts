@@ -4,7 +4,7 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { prisma } from "./prisma";
 import { getBusinessForUser } from "./business";
-import { jeFakturaKasni } from "./invoice-status";
+import { jeFakturaKasni, rokFakture } from "./invoice-status";
 import { izracunajIznosRsd, type PrihodRed } from "./prihodi";
 
 // Devizni: Income.amountRsd/rate su null dok kurs nije upisan (ručno, Korak 9b - nema još NBS
@@ -28,6 +28,7 @@ function uPrihodRed(
     source: string;
     kind: string;
     description: string | null;
+    status: string;
     invoiceId: string | null;
     invoice: {
       number: string;
@@ -71,6 +72,11 @@ function uPrihodRed(
     klijentIme: red.invoice?.client.name ?? red.client?.name ?? "Nije poznat",
     opis: red.description,
     fakturaPrelazak,
+    status: red.status === "na_cekanju" ? "na_cekanju" : "potvrdjen",
+    rokUplateIso:
+      red.status === "na_cekanju" && red.invoice
+        ? rokFakture(red.invoice.issueDate, red.invoice.dueDays).toISOString()
+        : null,
   };
 }
 
@@ -120,6 +126,14 @@ export async function ispraviPrihod(
     where: { id: incomeId, businessId: biznis.id },
   });
   if (!red) return { ok: false, razlog: "Prihod ne postoji." };
+  // "Prihod na čekanju" (zadatak, završna runda) - IZRIČITA zaštita (ne samo "UI ga ne prikazuje za
+  // na_cekanju redove", videti grupisiPoGodini): "Ispravi" sme da piše kurs/amountRsd SAMO na već
+  // potvrđen prihod. Potvrda ide isključivo preko potvrdiUplatu/potvrdiIliKreirajPrihodZaFakturu (koji
+  // atomski upisuju status+amountRsd ZAJEDNO) - ovde bi pisanje amountRsd na "na_cekanju" red tiho uvuklo
+  // neprihvaćenu uplatu u limit (isti bag kao popuniKurseveKojiNedostaju, videti izveštaj).
+  if (red.status === "na_cekanju") {
+    return { ok: false, razlog: "Uplata još nije potvrđena - potvrdi je pre izmene kursa." };
+  }
 
   if (red.kind === "devizni") {
     let amountRsd: number;

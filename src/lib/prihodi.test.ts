@@ -8,6 +8,9 @@ import {
   brojUplataPoKlijentu,
   uplataRec,
   izracunajIznosRsd,
+  redoviNaCekanju,
+  tekstNaCekanjuZbir,
+  znackaNaCekanju,
   type PrihodRed,
 } from "./prihodi";
 
@@ -27,6 +30,8 @@ function red(delimicno: Partial<PrihodRed>): PrihodRed {
     klijentIme: "Acme Inc.",
     opis: null,
     fakturaPrelazak: null,
+    status: "potvrdjen",
+    rokUplateIso: null,
     ...delimicno,
   };
 }
@@ -154,5 +159,82 @@ describe("uplataRec", () => {
     expect(uplataRec(12)).toBe("uplata");
     expect(uplataRec(14)).toBe("uplata");
     expect(uplataRec(111)).toBe("uplata");
+  });
+});
+
+describe("grupisiPoGodini - 'Prihod na čekanju'", () => {
+  it("isključuje redove sa status='na_cekanju' iz devizni/dinarski", () => {
+    const redovi = [
+      red({ id: "a", datumIso: "2026-01-01", vrsta: "devizni", status: "potvrdjen" }),
+      red({ id: "b", datumIso: "2026-02-01", vrsta: "devizni", status: "na_cekanju", rokUplateIso: "2026-03-01" }),
+      red({ id: "c", datumIso: "2026-03-01", vrsta: "dinarski", status: "na_cekanju", rokUplateIso: "2026-04-01" }),
+    ];
+    const g = grupisiPoGodini(redovi, 2026);
+    expect(g.devizni.map((r) => r.id)).toEqual(["a"]);
+    expect(g.dinarski.map((r) => r.id)).toEqual([]);
+  });
+});
+
+describe("redoviNaCekanju", () => {
+  it("vraća samo status='na_cekanju', sortirano po rokUplateIso rastuće", () => {
+    const redovi = [
+      red({ id: "potvrdjen", status: "potvrdjen", rokUplateIso: null }),
+      red({ id: "kasniji-rok", status: "na_cekanju", rokUplateIso: "2026-06-01" }),
+      red({ id: "raniji-rok", status: "na_cekanju", rokUplateIso: "2026-01-01" }),
+    ];
+    expect(redoviNaCekanju(redovi).map((r) => r.id)).toEqual(["raniji-rok", "kasniji-rok"]);
+  });
+
+  it("redovi bez rokUplateIso (null) idu na početak (tretirani kao najhitniji)", () => {
+    const redovi = [
+      red({ id: "sa-rokom", status: "na_cekanju", rokUplateIso: "2026-06-01" }),
+      red({ id: "bez-roka", status: "na_cekanju", rokUplateIso: null }),
+    ];
+    expect(redoviNaCekanju(redovi).map((r) => r.id)).toEqual(["bez-roka", "sa-rokom"]);
+  });
+});
+
+describe("tekstNaCekanjuZbir", () => {
+  it("vraća null za prazan niz", () => {
+    expect(tekstNaCekanjuZbir([])).toBeNull();
+  });
+
+  it("jedna valuta: sabira iznose te valute", () => {
+    const redovi = [
+      red({ id: "a", status: "na_cekanju", valuta: "EUR", iznos: 120000 }),
+      red({ id: "b", status: "na_cekanju", valuta: "EUR", iznos: 240000 }),
+    ];
+    expect(tekstNaCekanjuZbir(redovi)).toBe("Na čekanju 3.600 €, nije uračunato u limit");
+  });
+
+  it("više valuta: sabira svaku posebno, spaja sa '+'", () => {
+    const redovi = [
+      red({ id: "a", status: "na_cekanju", valuta: "EUR", iznos: 120000 }),
+      red({ id: "b", status: "na_cekanju", valuta: "USD", iznos: 50000 }),
+    ];
+    expect(tekstNaCekanjuZbir(redovi)).toBe("Na čekanju 1.200 € + 500 $, nije uračunato u limit");
+  });
+});
+
+describe("znackaNaCekanju", () => {
+  it("jednina: '1 uplata · X €'", () => {
+    const redovi = [red({ id: "a", status: "na_cekanju", valuta: "EUR", iznos: 120000 })];
+    expect(znackaNaCekanju(redovi)).toBe("1 uplata · 1.200 €");
+  });
+
+  it("množina: 'N uplate · X €'", () => {
+    const redovi = [
+      red({ id: "a", status: "na_cekanju", valuta: "EUR", iznos: 120000 }),
+      red({ id: "b", status: "na_cekanju", valuta: "EUR", iznos: 240000 }),
+    ];
+    expect(znackaNaCekanju(redovi)).toBe("2 uplate · 3.600 €");
+  });
+
+  it("više valuta u znački", () => {
+    const redovi = [
+      red({ id: "a", status: "na_cekanju", valuta: "EUR", iznos: 120000 }),
+      red({ id: "b", status: "na_cekanju", valuta: "USD", iznos: 50000 }),
+    ];
+    expect(znackaNaCekanju(redovi)).toBe("2 uplate · 1.200 € + 500 $");
   });
 });

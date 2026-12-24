@@ -1,8 +1,8 @@
-// Kalendar (Korak 10f-1, ispravka izgleda) - ulazna tačka: desktop i telefon su DVA POTPUNO ODVOJENA
-// rasporeda (ne samo CSS reflow jedne mreže - zadatak eksplicitno traži različitu strukturu: desktop ima
-// obeleženu mrežu sa tekstom događaja, telefon samo brojeve i tačke; desktop Lista je JEDNA kartica sa
-// čipovima/dugmadima, telefon su ODVOJENE kartice bez čipova/dugmadi) - isti princip kao
-// Zvonce.tsx (panel/sheet), samo ovde cela stranica ima dva bloka, ne samo jedan panel.
+// Kalendar (Korak 10f-1, ispravka izgleda; uskladi sa okvirima, Lista/Godina runda) - ulazna tačka:
+// desktop i telefon su DVA POTPUNO ODVOJENA rasporeda (ne samo CSS reflow jedne mreže - zadatak
+// eksplicitno traži različitu strukturu: desktop ima obeleženu mrežu sa tekstom događaja, telefon samo
+// brojeve i tačke) - isti princip kao Zvonce.tsx (panel/sheet), samo ovde cela stranica ima dva bloka,
+// ne samo jedan panel. Lista je sad JEDNA kartica sa čipovima/dugmadima na OBA uređaja (Li1/PhLi1).
 import type { PodaciMeseca, PodaciGodine, DetaljDrzave, DetaljFakture, DetaljMog } from "@/lib/kalendar-db";
 import type { KalendarDogadjaj, ListaFilter } from "@/lib/kalendar";
 import { KalendarDesktop } from "./KalendarDesktop";
@@ -70,6 +70,7 @@ export function KalendarEkran({
         godina={godina}
         danas={danas}
         pogled={pogled}
+        listaFilter={listaFilter}
         listaDogadjaji={listaDogadjaji}
         izabraniDan={izabraniDan}
         detaljDrzave={detaljDrzave}

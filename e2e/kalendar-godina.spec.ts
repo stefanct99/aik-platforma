@@ -150,23 +150,49 @@ test.describe("sadržaj kartica", () => {
   });
 });
 
+// Uskladi Kalendar sa okvirima (Lista/Godina runda, PhGo1/PhGo2) - telefon sad ima ISTU strukturu kartice
+// meseca kao desktop (2 kolone, puni nazivi, broj događaja i značka "sad") - ranije namerno nije imao
+// broj/"sad" niti pune nazive (zadatak iz ranije runde) - okvir je jasno promenio ovo za obe veličine.
 test.describe("telefon", () => {
+  test.beforeEach(() => ociscenaBaza());
   test.afterEach(() => ociscenaBaza());
 
-  test("3 kolone, nazivi skraćeni, bez broja događaja/'sad', klik otvara Mesec", async ({ page }) => {
+  test("2 kolone, puni nazivi, 'sad' SAMO na tekućem mesecu, klik otvara Mesec", async ({ page }) => {
     await page.setViewportSize({ width: 365, height: 1200 });
     await page.goto(`/kalendar?godina=${GODINA}&pogled=godina`);
     const telefon = page.getByTestId("kalendar-telefon");
-    // Mreža meseci (BEZ legende ispod - "mrezaGodine", Korak 10f-6: legenda od tog koraka sadrži
-    // sopstvenu stavku "Moj događaj", pa bi provera na celom "telefon" kontejneru lažno pukla na nju).
     const mreza = telefon.locator('[class*="mrezaGodine"]');
-    await expect(telefon.getByRole("link", { name: "Jan" })).toBeVisible();
-    await expect(telefon.getByRole("link", { name: "Dec" })).toBeVisible();
-    await expect(mreza.getByText("sad")).toHaveCount(0);
-    await expect(mreza.getByText(/događaj/)).toHaveCount(0);
+    await expect(telefon.getByRole("link", { name: "Januar" })).toBeVisible();
+    await expect(telefon.getByRole("link", { name: "Decembar" })).toBeVisible();
+    // Tekuća godina -> tačno jedan mesec ima "sad" (tekući mesec), isto pravilo kao desktop.
+    await expect(mreza.getByText("sad")).toHaveCount(1);
+    // Baza je čista (beforeEach) - svih 12 kartica prikazuje "Nema događaja" (ranije ovaj tekst uopšte
+    // nije postojao na telefonu).
+    await expect(mreza.getByText("Nema događaja")).toHaveCount(12);
 
     await telefon.getByRole("link", { name: "Maj" }).click();
     await expect(page).toHaveURL(new RegExp(`mesec=${GODINA}-05`));
+  });
+
+  test("mesec sa jednom fakturom - broj događaja i tačkica tipa 'dospeva' (isto kao desktop)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 365, height: 1200 });
+    const issueDospeva = isoDanasPlus(0);
+    const dueDays = 10;
+    e2eDb("create-invoice-poslata", {
+      klijent: "Acme",
+      valuta: "RSD",
+      issueDateIso: issueDospeva,
+      dueDays,
+      cenaPara: 100_000,
+    });
+    const rok = rokFakture(new Date(issueDospeva), dueDays);
+
+    await page.goto(`/kalendar?godina=${rok.getFullYear()}&pogled=godina`);
+    const telefon = page.getByTestId("kalendar-telefon");
+    const kartica = telefon.getByRole("link", { name: new RegExp(`^${nazivMesecaVelikoPocetno(rok.getMonth())}`) });
+    await expect(kartica.getByText("1 događaj")).toBeVisible();
   });
 
   test("telefon zaglavlje: strelice + naslov godine, bez 'Danas'", async ({ page }) => {

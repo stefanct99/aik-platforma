@@ -73,7 +73,7 @@ describe("ucitajPodatkeMeseca", () => {
     const nijePlaceno = await ucitajPodatkeMeseca(korisnik.id, TEST_GODINA, 10, danas);
     const drzavaDogadjaj = nijePlaceno!.dogadjajiMeseca.find((d) => d.tip === "drzava");
     expect(drzavaDogadjaj).toBeTruthy();
-    expect(drzavaDogadjaj!.tipLabela).toBe("Plaćanje državi");
+    expect(drzavaDogadjaj!.tipLabela).toBe("Država, za oktobar");
     expect(drzavaDogadjaj!.iznosPara).toBe(2_292_960);
     // Korak 10f-3: "manual" (podrazumevano) -> automatskoPlacanje:false, dugme "Označi kao plaćeno" se
     // prikazuje (videti KalendarDesktop.tsx/KalendarTelefon.tsx).
@@ -135,7 +135,7 @@ describe("ucitajPodatkeMeseca", () => {
     const kasni = podaci!.dogadjajiMeseca.find((d) => d.tip === "kasni");
     const dospeva = podaci!.dogadjajiMeseca.find((d) => d.tip === "dospeva");
     expect(kasni).toBeTruthy();
-    expect(kasni!.tipLabela).toBe("Dospelo 11.11., kasni 4 dana");
+    expect(kasni!.tipLabela).toBe("Kasni 4 dana");
     expect(dospeva).toBeTruthy();
     expect(dospeva!.celijaTekst).toMatch(/dospeva$/);
   });

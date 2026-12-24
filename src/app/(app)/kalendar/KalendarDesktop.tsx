@@ -2,7 +2,7 @@
 // dao direktno u zadatku) - videti izveštaj za tačke koje NISU bile navedene (frejmovi Kl1/Kl3/Kl9 sami
 // nisu dostupni u ovom repozitorijumu) i odluke koje su morale biti donete same.
 import Link from "next/link";
-import { IkonaStrelicaDesno, IkonaX } from "@/components/ui/icons";
+import { IkonaChevronDesno, IkonaStrelicaDesno, IkonaX } from "@/components/ui/icons";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { Button } from "@/components/ui/Button";
 import { formatNovacPuno } from "@/lib/money";
@@ -182,13 +182,15 @@ function NavigacijaGodine({ godina, danas }: { godina: number; danas: Date }) {
   return (
     <div className={styles.navigacijaMeseca}>
       <Link href={hrefGodina(godina - 1)} className={styles.krugDugmeVeliki} aria-label="Prethodna godina">
-        <IkonaStrelicaDesno size={18} className={styles.strelicaLeva} />
+        <IkonaChevronDesno size={18} className={styles.strelicaLeva} />
       </Link>
       <span className={styles.nazivMeseca}>{godina}</span>
       <Link href={hrefGodina(godina + 1)} className={styles.krugDugmeVeliki} aria-label="Sledeća godina">
-        <IkonaStrelicaDesno size={18} />
+        <IkonaChevronDesno size={18} />
       </Link>
-      <Link href={hrefGodina(danas.getFullYear())} className={styles.dugmeDanas}>
+      {/* dugmeDanasGodina (uskladi sa okvirima, Lista/Godina runda, Go1/Go2) - 40px/radius 10, VEĆE od
+          deljenog .dugmeDanas (36px, Mesec/Lista) - sopstvena klasa da Mesec/Lista ostanu nepromenjeni. */}
+      <Link href={hrefGodina(danas.getFullYear())} className={styles.dugmeDanasGodina}>
         Danas
       </Link>
     </div>
@@ -216,17 +218,17 @@ function KarticaMeseca({
       href={hrefMesec(godina, mesecIndeks, "mesec")}
       className={`${styles.karticaMeseca} ${tekuci ? styles.karticaMesecaTekuca : ""}`}
     >
-      <div className={styles.karticaMesecaZaglavljeRed}>
-        <span className={styles.karticaMesecaNaziv}>{nazivMesecaVelikoPocetno(mesecIndeks)}</span>
-        {tekuci && <span className={styles.karticaMesecaSad}>sad</span>}
-      </div>
-      {tipovi.length > 0 && (
-        <div className={styles.karticaMesecaTacke}>
+      <span className={styles.karticaMesecaNaziv}>{nazivMesecaVelikoPocetno(mesecIndeks)}</span>
+      {/* "sad" je u ISTOM redu kao tačkice (uskladi sa okvirima, Lista/Godina runda, Go1/Go2 - desno od
+          tačkica, ne pored naziva meseca kao ranije), kao značka (pilula), ne običan tekst. */}
+      <div className={styles.karticaMesecaTacke}>
+        <span className={styles.karticaMesecaTackeGrupa}>
           {tipovi.map((tip) => (
             <span key={tip} className={`${styles.tackaMeseca} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
           ))}
-        </div>
-      )}
+        </span>
+        {tekuci && <span className={styles.karticaMesecaSad}>sad</span>}
+      </div>
       <span className={styles.karticaMesecaBroj}>
         {dogadjaji.length === 0 ? "Nema događaja" : tekstBrojDogadjaja(dogadjaji.length)}
       </span>
@@ -414,11 +416,14 @@ function ListaKartica({ stavke, danas }: { stavke: KalendarDogadjaj[]; danas: Da
             const Ikona = IKONA_TIPA[d.tip];
             return (
               <div key={d.kljuc} className={styles.listaRed}>
-                <span className={`${styles.listaIkonaKrug} ${tipStyles[`bg${kapitalizuj(d.tip)}`]}`}>
-                  <Ikona size={18} className={tipStyles[`text${kapitalizuj(d.tip)}`]} />
+                {/* Ikonice reda Liste su neutralne sive (zadatak - uskladi Kalendar sa okvirima, Lista/
+                    Godina runda), BEZ obojenog kruga po tipu (za razliku od redDana/KarticaKasneFakture,
+                    koji ostaju nepromenjeni). */}
+                <span className={styles.listaIkonaKrug}>
+                  <Ikona size={20} />
                 </span>
                 <span className={styles.listaTekst}>
-                  <span className={styles.listaRedNaslov}>{d.brojFakture ? `${d.brojFakture}, ${d.naslov}` : d.naslov}</span>
+                  <span className={styles.listaRedNaslov}>{d.brojFakture ? `Faktura ${d.brojFakture}, ${d.naslov}` : d.naslov}</span>
                   <span className={styles.listaRedPodnaslov}>{d.tipLabela}</span>
                 </span>
                 <span className={styles.listaIznos}>{d.iznosPara == null ? "—" : formatNovacPuno(d.iznosPara, d.valuta)}</span>
@@ -610,10 +615,37 @@ export function KalendarDesktop({
 
       {/* Uskladi Kalendar sa okvirima, druga runda - Segment je premešten u Zaglavlje (red sa naslovom).
           Navigacija meseca (strelice + naziv) je premeštena UNUTAR kartice kalendara (Mreza ispod, tačka
-          1) - za pogled "mesec" ovaj red više ne postoji (okvir nema ništa između zaglavlja i kartice).
-          Lista/Godina OSTAJU nepromenjeni (zadatak: "ne diraju se"). */}
+          1) - za pogled "mesec" ovaj red više ne postoji (okvir nema ništa između zaglavlja i kartice). */}
       {pogled === "lista" ? (
-        <div className={styles.kontrole}>
+        // Uskladi Kalendar sa okvirima, Lista/Godina runda (Li1/Li2) - Lista je sad JEDNA kartica (naslov
+        // meseca + Danas/strelice, pa čipovi, pa grupe), ne čipovi-van-kartice + odvojena bela kutija kao
+        // ranije. Strelice/Danas menjaju SAMO prikazani naziv meseca (Lista je nezavisna od "mesec" za
+        // podatke - uvek kasni + narednih 60 dana, zadatak) - vizuelno dosledne Mesecu, bez nove logike.
+        <div className={styles.kartica}>
+          <div className={styles.navigacijaKartice}>
+            {/* Tačka na kraju naziva meseca (zadatak, runda 2) - SAMO Lista (Li1/PhLi1 "Decembar 2026." -
+                Mesec zadržava bez tačke, nazivIGodinaMeseca je deljena funkcija, ne menja se globalno). */}
+            <span className={styles.nazivMesecaKartica}>{nazivIGodinaMeseca(godina, mesecIndeks)}.</span>
+            <div className={styles.navigacijaKarticeDugmad}>
+              <Link href={hrefMesec(danas.getFullYear(), danas.getMonth(), "lista")} className={styles.dugmeDanas}>
+                Danas
+              </Link>
+              <Link
+                href={hrefMesec(susedniMesec(godina, mesecIndeks, -1).godina, susedniMesec(godina, mesecIndeks, -1).mesecIndeks, "lista")}
+                className={styles.krugDugmeKartica}
+                aria-label="Prethodni mesec"
+              >
+                <IkonaChevronDesno size={18} className={styles.strelicaLeva} />
+              </Link>
+              <Link
+                href={hrefMesec(susedniMesec(godina, mesecIndeks, 1).godina, susedniMesec(godina, mesecIndeks, 1).mesecIndeks, "lista")}
+                className={styles.krugDugmeKartica}
+                aria-label="Sledeći mesec"
+              >
+                <IkonaChevronDesno size={18} />
+              </Link>
+            </div>
+          </div>
           <div className={styles.cipoviLista}>
             <Link href={hrefListaFilter("svi")} className={`${styles.cip} ${listaFilter === "svi" ? styles.cipAktivan : ""}`}>
               Svi
@@ -628,19 +660,19 @@ export function KalendarDesktop({
               Kasne
             </Link>
           </div>
+          <ListaKartica stavke={stavkeListe} danas={danas} />
         </div>
       ) : pogled === "godina" ? (
-        <div className={styles.kontrole}>
-          <NavigacijaGodine godina={godinaPrikaza} danas={danas} />
-        </div>
-      ) : null}
-
-      {pogled === "lista" ? (
-        <ListaKartica stavke={stavkeListe} danas={danas} />
-      ) : pogled === "godina" ? (
+        // Isto obrazloženje - Godina je sad JEDNA kartica (navigacija godine + mreža meseci), ne
+        // navigacija-van-kartice + mreža bez ikakvog omota kao ranije. Legenda (bojene tačke + nazivi)
+        // OSTAJE ispod kartice iako je okvir ne prikazuje - okvir ne objašnjava tačkice ni na koji drugi
+        // način, uklanjanje bi oduzelo objašnjenje bez zamene (videti izveštaj, pitanje).
         podaciGodine && (
           <>
-            <MrezaGodine podaciGodine={podaciGodine} danas={danas} />
+            <div className={`${styles.kartica} ${styles.karticaGodina}`}>
+              <NavigacijaGodine godina={godinaPrikaza} danas={danas} />
+              <MrezaGodine podaciGodine={podaciGodine} danas={danas} />
+            </div>
             <Legenda />
           </>
         )

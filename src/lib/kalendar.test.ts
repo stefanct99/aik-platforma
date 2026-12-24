@@ -115,9 +115,9 @@ describe("sastaviDogadjajeMeseca", () => {
       celijaTekst: "Porez i doprinosi",
       naslov: "Porez i doprinosi za oktobar",
       brojFakture: null,
-      tipLabela: "Plaćanje državi",
+      tipLabela: "Država, za oktobar",
       mobilniNaslov: "Porez i doprinosi",
-      mobilniPodnaslov: "Za oktobar",
+      mobilniPodnaslov: "Država, za oktobar",
       iznosPara: 2_292_960,
       billingEmail: null,
       jezik: null,
@@ -166,12 +166,12 @@ describe("sastaviDogadjajeMeseca", () => {
       naslov: "Northwind Ltd.",
       brojFakture: "25/26-13",
       tipLabela: "Dospeva",
-      mobilniNaslov: "25/26-13, Northwind",
-      mobilniPodnaslov: "Dospeva",
+      mobilniNaslov: "Faktura 25/26-13",
+      mobilniPodnaslov: "Northwind Ltd. · Dospeva",
     });
   });
 
-  it("faktura kasni -> tip 'kasni', tekst '{broj} dospela', labela 'Dospelo D.M., kasni N dana'", () => {
+  it("faktura kasni -> tip 'kasni', tekst '{broj} dospela', labela 'Kasni N dana'", () => {
     const dogadjaji = sastaviDogadjajeMeseca({
       drzava: null,
       fakture: [
@@ -193,9 +193,9 @@ describe("sastaviDogadjajeMeseca", () => {
     expect(dogadjaji[0]).toMatchObject({
       tip: "kasni",
       celijaTekst: "25/26-11 dospela",
-      tipLabela: "Dospelo 04.11., kasni 12 dana",
-      mobilniNaslov: "25/26-11, Joam",
-      mobilniPodnaslov: "Kasni 12 dana",
+      tipLabela: "Kasni 12 dana",
+      mobilniNaslov: "Faktura 25/26-11",
+      mobilniPodnaslov: "Joam Technologies LLC · Kasni 12 dana",
       billingEmail: "joam@primer.com",
       jezik: "en",
     });
@@ -215,8 +215,8 @@ describe("sastaviDogadjajeMeseca", () => {
       naslov: "Acme Inc.",
       brojFakture: null,
       tipLabela: "Ponavljajuća faktura se šalje",
-      mobilniNaslov: "Acme", // bez broja fakture (zadatak tačka 5)
-      mobilniPodnaslov: "Se šalje",
+      mobilniNaslov: "Ponavljajuća faktura", // bez broja fakture (zadatak tačka 5)
+      mobilniPodnaslov: "Acme Inc. · Se šalje",
       billingEmail: null,
       jezik: null,
     });
@@ -302,11 +302,11 @@ describe("tekstBrojFakturaKasni", () => {
 
 describe("naslovDana", () => {
   const danas = dan(2026, 11, 15);
-  it("Danas/Sutra UVEK sa kratkim datumom, inače samo datum", () => {
-    expect(naslovDana(dan(2026, 11, 15), danas)).toBe("Danas, 15.11.");
-    expect(naslovDana(dan(2026, 11, 16), danas)).toBe("Sutra, 16.11.");
-    expect(naslovDana(dan(2026, 11, 20), danas)).toBe("20.11.");
-    expect(naslovDana(dan(2026, 11, 3), danas)).toBe("03.11.");
+  it("Danas/Sutra imaju prednost, inače pun naziv dana (runda 2: Li1/PhLi1 format)", () => {
+    expect(naslovDana(dan(2026, 11, 15), danas)).toBe("Danas, 15. novembar");
+    expect(naslovDana(dan(2026, 11, 16), danas)).toBe("Sutra, 16. novembar");
+    expect(naslovDana(dan(2026, 11, 20), danas)).toBe("Petak, 20. novembar");
+    expect(naslovDana(dan(2026, 11, 3), danas)).toBe("Utorak, 3. novembar");
   });
 });
 
@@ -322,14 +322,14 @@ describe("razvrstajZaListu", () => {
     const grupe = razvrstajZaListu(dogadjaji, danas);
     expect(grupe[0].naslov).toBe("Kasni");
     expect(grupe[0].stavke.map((d) => d.kljuc)).toEqual(["kasni-4"]);
-    expect(grupe[1].naslov).toBe("Sutra, 16.11.");
-    expect(grupe[2].naslov).toBe("20.11.");
+    expect(grupe[1].naslov).toBe("Sutra, 16. novembar");
+    expect(grupe[2].naslov).toBe("Petak, 20. novembar");
   });
 
   it("bez kasnih - nema 'Kasni' grupe", () => {
     const dogadjaji: KalendarDogadjaj[] = [osnovniDogadjaj({ tip: "drzava", datum: dan(2026, 11, 15), kljuc: "drzava" })];
     const grupe = razvrstajZaListu(dogadjaji, danas);
-    expect(grupe.map((g) => g.naslov)).toEqual(["Danas, 15.11."]);
+    expect(grupe.map((g) => g.naslov)).toEqual(["Danas, 15. novembar"]);
   });
 
   it("više stavki istog dana se grupišu zajedno", () => {

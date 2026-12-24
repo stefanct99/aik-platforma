@@ -141,6 +141,14 @@ export function IkonaStrelicaDesno(props: IkonicaProps) {
   );
 }
 
+export function IkonaChevronDesno(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="m9 6 6 6-6 6" />
+    </Ikonica>
+  );
+}
+
 export function IkonaTacke(props: IkonicaProps) {
   return (
     <Ikonica {...props}>

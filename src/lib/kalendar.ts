@@ -23,11 +23,11 @@ export type KalendarDogadjaj = {
   celijaTekst: string;
   naslov: string; // pun naziv (klijent, ili "Porez i doprinosi za {mesec}") - bez broja fakture
   brojFakture: string | null; // "25/26-11" - samo za fakture (dospeva/kasni), Lista red ga dodaje ispred naziva
-  tipLabela: string; // podnaslov reda u Listi NA DESKTOPU ("Plaćanje državi", "Dospeva", "Dospelo D.M., kasni N dana"...)
-  // Telefon Lista (druga ispravka 10f-1): tekst se NIKAD ne skraćuje tačkicama, zato poseban (kraći) par
-  // naslov/podnaslov - desktop zadržava dugi tekst (naslov/tipLabela iznad), telefon koristi OVO.
-  mobilniNaslov: string; // "<broj>, <prva reč klijenta>" (fakture), "<prva reč klijenta>" (ponavljajuća, bez broja), "Porez i doprinosi" (država)
-  mobilniPodnaslov: string; // "Kasni N dana" / "Dospeva" / "Se šalje" / "Za <mesec>"
+  tipLabela: string; // podnaslov reda u Listi NA DESKTOPU ("Država, za <mesec>", "Dospeva", "Kasni N dana"...)
+  // Telefon Lista (uskladi sa okvirima, Lista/Godina runda): naslov/podnaslov SU drugačiji raspored od
+  // desktopa (iznos ide uz naslov, puno ime klijenta ide uz podnaslov), zato poseban par ispod.
+  mobilniNaslov: string; // "Faktura <broj>" (fakture, iznos ide pored u istom redu), "Porez i doprinosi" (država), "Ponavljajuća faktura"
+  mobilniPodnaslov: string; // "<klijent> · Kasni N dana"/"Dospeva"/"Se šalje" (puno ime), "Država, za <mesec>", "Moj događaj"
   iznosPara: number | null;
   valuta: string;
   // Za dugme "Pošalji podsetnik" u redu izabranog dana (ispravka 10f-2, Kl2/PhKl2) - null za drzava/
@@ -39,10 +39,6 @@ export type KalendarDogadjaj = {
   // ponavljajuca (dugme tamo zavisi od FAKTURE, ne od ovog polja, videti DetaljFakture.tsx).
   automatskoPlacanje: boolean | null;
 };
-
-function prvaRecKlijenta(naziv: string): string {
-  return naziv.trim().split(/\s+/)[0] ?? naziv;
-}
 
 export function nazivMesecaVelikoPocetno(mesecIndeks: number): string {
   const naziv = MESECI_SR[mesecIndeks];
@@ -193,16 +189,15 @@ export function datumPun(datum: Date): string {
   return `${kratakDatum(datum)}${datum.getFullYear()}.`;
 }
 
-// naslovDana (Lista/"Sledeći rokovi", ispravka 10f-1: "Sutra, 16.11." ili "20.11." - UVEK sa kratkim
-// datumom, "Danas"/"Sutra" mu prethode kad se poklapaju - zadatak je ovo izmerio iz frejma, menja
-// prethodnu verziju koja je vraćala SAMO "Danas"/"Sutra" bez datuma).
+// naslovDana (Lista, runda 2: pun naziv dana/meseca kao u Li1/PhLi1 - "Ponedeljak, 29. decembar" - a ne
+// kratak "DD.MM." kao ranije. "Danas"/"Sutra" i dalje imaju prednost nad nazivom dana kad se poklapaju.
 export function naslovDana(datum: Date, danas: Date): string {
-  const kratak = kratakDatum(datum);
-  if (isteDatumi(datum, danas)) return `Danas, ${kratak}`;
+  const puniDatum = `${datum.getDate()}. ${MESECI_SR[datum.getMonth()]}`;
+  if (isteDatumi(datum, danas)) return `Danas, ${puniDatum}`;
   const sutra = new Date(danas);
   sutra.setDate(sutra.getDate() + 1);
-  if (isteDatumi(datum, sutra)) return `Sutra, ${kratak}`;
-  return kratak;
+  if (isteDatumi(datum, sutra)) return `Sutra, ${puniDatum}`;
+  return `${DANI_SR_PUNO[datum.getDay()]}, ${puniDatum}`;
 }
 
 // Ključ izabranog dana u URL-u (ispravka 10f-2, Kl2/PhKl2) - "YYYY-MM-DD", lokalni kalendarski dan
@@ -382,6 +377,10 @@ export function sastaviDogadjajeMeseca(ulaz: {
 
   if (ulaz.drzava && !ulaz.drzava.placeno) {
     const d = ulaz.drzava;
+    // "Država, za {mesec}" (uskladi Kalendar sa okvirima, Lista/Godina runda, Li1/Li2) - podnaslov reda
+    // Liste izmeren direktno iz okvira, zamenjuje raniju "Plaćanje državi"/"Za {mesec}" (dva različita
+    // teksta za desktop/telefon) - sad su ISTA vrednost na oba uređaja.
+    const labelaDrzava = `Država, za ${d.mesecUslugeNaziv}`;
     dogadjaji.push({
       tip: "drzava",
       datum: d.rok,
@@ -389,9 +388,9 @@ export function sastaviDogadjajeMeseca(ulaz: {
       celijaTekst: "Porez i doprinosi",
       naslov: `Porez i doprinosi za ${d.mesecUslugeNaziv}`,
       brojFakture: null,
-      tipLabela: "Plaćanje državi",
+      tipLabela: labelaDrzava,
       mobilniNaslov: "Porez i doprinosi",
-      mobilniPodnaslov: `Za ${d.mesecUslugeNaziv}`,
+      mobilniPodnaslov: labelaDrzava,
       iznosPara: d.ukupnoPara,
       valuta: "RSD",
       billingEmail: null,
@@ -401,11 +400,10 @@ export function sastaviDogadjajeMeseca(ulaz: {
   }
 
   for (const f of ulaz.fakture) {
-    // "Dospelo D.M., kasni N dana" (ispravka 10f-1, izmereno iz Kl3) - prikazuje i ORIGINALAN datum
-    // roka, ne samo broj dana kasnjenja (prethodna verzija je davala samo "Kasni N dana").
-    const tipLabela = f.kasni
-      ? `Dospelo ${kratakDatum(f.rokDatum)}, kasni ${f.brojDanaKasnjenja} ${recDan(f.brojDanaKasnjenja)}`
-      : "Dospeva";
+    // "Kasni N dana"/"Dospeva" (uskladi Kalendar sa okvirima, Lista/Godina runda, Li1/Li2) - podnaslov
+    // reda Liste izmeren direktno iz okvira (kraći oblik, BEZ originalnog datuma roka - zamenjuje raniju
+    // "Dospelo D.M., kasni N dana").
+    const tipLabela = f.kasni ? `Kasni ${f.brojDanaKasnjenja} ${recDan(f.brojDanaKasnjenja)}` : "Dospeva";
     dogadjaji.push({
       tip: f.kasni ? "kasni" : "dospeva",
       datum: f.rokDatum,
@@ -414,8 +412,11 @@ export function sastaviDogadjajeMeseca(ulaz: {
       naslov: f.klijentNaziv,
       brojFakture: f.broj,
       tipLabela,
-      mobilniNaslov: `${f.broj}, ${prvaRecKlijenta(f.klijentNaziv)}`,
-      mobilniPodnaslov: f.kasni ? `Kasni ${f.brojDanaKasnjenja} ${recDan(f.brojDanaKasnjenja)}` : "Dospeva",
+      // Telefon Lista (ista runda, PhLi1/PhLi2) - naslov SAMO "Faktura {broj}" (iznos ide pored, u istom
+      // redu), puno ime klijenta se seli u podnaslov zajedno sa statusom (" · ", okvir) - zamenjuje raniju
+      // "<broj>, <prva reč klijenta>"/"Kasni N dana" (bez punog imena).
+      mobilniNaslov: `Faktura ${f.broj}`,
+      mobilniPodnaslov: `${f.klijentNaziv} · ${tipLabela}`,
       iznosPara: f.ukupnoPara,
       valuta: f.valuta,
       billingEmail: f.billingEmail,
@@ -433,8 +434,10 @@ export function sastaviDogadjajeMeseca(ulaz: {
       naslov: p.klijentNaziv,
       brojFakture: null,
       tipLabela: "Ponavljajuća faktura se šalje",
-      mobilniNaslov: prvaRecKlijenta(p.klijentNaziv),
-      mobilniPodnaslov: "Se šalje",
+      // Okvir ne prikazuje primer ovog tipa na telefonu - isti obrazac kao faktura iznad (puno ime, bez
+      // skraćivanja na prvu reč), radi doslednosti sa ostalim tipovima (videti izveštaj).
+      mobilniNaslov: "Ponavljajuća faktura",
+      mobilniPodnaslov: `${p.klijentNaziv} · Se šalje`,
       iznosPara: p.iznosPara,
       valuta: p.valuta,
       billingEmail: null,

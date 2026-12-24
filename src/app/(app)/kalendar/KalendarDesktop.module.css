@@ -39,27 +39,56 @@
   color: var(--color-text-muted);
 }
 
-.kontrole {
+/* Kartica Liste/Godine (uskladi sa okvirima, Lista/Godina runda, Li1/Go1) - isti gradijent+senka recept
+   kao PorezPregled.module.css .kartica (ista ekipa frejmova - Mesec ima SOPSTVENU, jednostavniju .mreza,
+   ne dira se ovde). */
+.kartica {
+  box-sizing: border-box;
+  padding: 20px;
+  background: linear-gradient(180deg, #ffffff, #fbfaf8);
+  border: 1px solid rgba(22, 26, 23, 0.08);
+  border-radius: 16px;
+  box-shadow:
+    0 1px 2px rgba(15, 42, 34, 0.04),
+    0 8px 24px rgba(15, 42, 34, 0.05);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  flex-direction: column;
+  gap: 16px;
+}
+:global(.appShell[data-theme="tamni"]) .kartica {
+  background: linear-gradient(180deg, #1a1f1b, #151915);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .kartica {
+    background: linear-gradient(180deg, #1a1f1b, #151915);
+    border-color: rgba(255, 255, 255, 0.09);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+}
+/* Padding gore/dole Lista i Godina mora biti JEDNAK (zadatak, runda 2 - eksplicitna ispravka ranijeg
+   merenja Go1/Go2 koje je davalo 24px, različito od Lista-inih 20px) - samo gap ostaje specifičan za
+   Godina (razmak između navigacije i mreže mora da prati veći razmak unutar mreže same, 20px gap 12px). */
+.karticaGodina {
+  gap: 20px;
 }
 
 .navigacijaMeseca {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 16px;
 }
 
 /* Strelice pogleda Godina (Kl8, Korak 10f-5) - "krug 48" (zadatak). Mesec sad ima SOPSTVENE strelice
    unutar kartice kalendara (.krugDugmeKartica ispod, druga runda) - .krugDugme (38px, van kartice) je
-   uklonjeno, ničim se više ne koristi. */
+   uklonjeno, ničim se više ne koristi. Radius 10px (uskladi sa okvirima, Lista/Godina runda, Go1/Go2) -
+   NIJE pun krug, ispravka ranije pretpostavke var(--radius-full). */
 .krugDugmeVeliki {
   flex: none;
   width: 48px;
   height: 48px;
-  border-radius: var(--radius-full);
+  border-radius: 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-border-input);
   color: var(--color-text);
@@ -73,8 +102,6 @@
 }
 
 .nazivMeseca {
-  min-width: 160px;
-  text-align: center;
   font-size: 1.5rem;
   color: var(--color-text);
   white-space: nowrap;
@@ -94,17 +121,18 @@
   white-space: nowrap;
 }
 
-.cipoviLista {
-  display: flex;
-  gap: var(--space-2);
-}
-
-.cip {
+/* "Danas" pogleda Godina (uskladi sa okvirima, Lista/Godina runda, Go1/Go2) - 40px/radius 10, sopstvena
+   klasa (ne deljeno .dugmeDanas, koji ostaje 36px/radius 6 za Mesec/Lista - ne dira se). */
+.dugmeDanasGodina {
+  flex: none;
   height: 40px;
   display: inline-flex;
   align-items: center;
-  padding: 0 20px;
-  border-radius: var(--radius-full);
+  /* margin-left (zadatak, runda 2) - "Danas" dobija DODATNIH 8px razmaka preko .navigacijaMeseca-inog
+     sopstvenog gap-a od 16px (16 + 8 = 24 između strelice napred i Danas). */
+  margin-left: 8px;
+  padding: 0 16px;
+  border-radius: 10px;
   background: var(--color-surface);
   border: 1px solid var(--color-border-input);
   color: var(--color-text);
@@ -112,10 +140,44 @@
   text-decoration: none;
   white-space: nowrap;
 }
+
+/* Filter-segment Liste (uskladi sa okvirima, Lista/Godina runda, Li1/Li2) - ISTI recept kao .segment
+   (traka + pilule), ne pojedinačna dugmad sa okvirom kao ranije. */
+.cipoviLista {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--color-kalendar-segment-bg);
+  align-self: flex-start;
+}
+
+.cip {
+  flex: none;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 9px;
+  color: var(--color-nav-text);
+  font-size: 0.875rem;
+  text-decoration: none;
+  white-space: nowrap;
+}
 .cipAktivan {
-  background: var(--color-mark-bg);
-  border-color: var(--color-mark-bg);
-  color: #fff;
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow:
+    0 1px 2px rgba(15, 42, 34, 0.04),
+    0 8px 24px rgba(15, 42, 34, 0.05);
+}
+:global(.appShell[data-theme="tamni"]) .cipAktivan {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .cipAktivan {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
 }
 
 .segment {
@@ -317,33 +379,37 @@
   gap: var(--space-4);
 }
 
+/* Lista je sad UNUTAR .kartica (uskladi sa okvirima, Lista/Godina runda) - prazno stanje više nema
+   sopstveni okvir/pozadinu (bila bi kartica-u-kartici), samo tekst. */
 .listaPrazno {
   margin: 0;
-  padding: var(--space-6) var(--space-4);
+  padding: var(--space-4) 4px;
   font-size: 1rem;
   color: var(--color-text-muted);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
 }
 
+/* Lista (uskladi sa okvirima, Lista/Godina runda, Li1/Li2) - bez sopstvenog okvira/pozadine (kartica
+   roditelja - .kartica iznad - je sad jedini omot), grupe odvojene margin-top 8 (ne border-bottom na
+   naslovu grupe kao ranije), red ima border-top (deli ga od naslova grupe I prethodnog reda) + hover. */
 .listaKartica {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .listaGrupa {
   display: flex;
   flex-direction: column;
+  gap: 4px;
+}
+.listaGrupa + .listaGrupa {
+  margin-top: 8px;
 }
 
 .listaNaslovGrupe {
-  padding: var(--space-3) var(--space-4) var(--space-2);
+  padding: 0 4px;
   font-size: 0.875rem;
   color: var(--color-text-muted);
-  border-bottom: 1px solid var(--color-border);
   white-space: nowrap;
 }
 .listaNaslovGrupeKasni {
@@ -353,16 +419,40 @@
 .listaRed {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
+  gap: 16px;
+  padding: 12px 8px;
+  border-radius: 12px;
+  border-top: 1px solid var(--color-border);
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.15s ease;
+}
+.listaRed:hover {
+  background: rgba(15, 42, 34, 0.04);
+}
+:global(.appShell[data-theme="tamni"]) .listaRed:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .listaRed:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .listaRed {
+    transition: none;
+  }
 }
 
+/* Ikonica reda Liste je neutralna siva (zadatak), isti recept kao .pretragaIkona (postojeći
+   --color-pretraga-ikona-bg) - BEZ obojenog kruga po tipu (bgDrzava/bgDospeva/... se ovde ne koriste). */
 .listaIkonaKrug {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
+  background: var(--color-pretraga-ikona-bg);
+  color: var(--color-text);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -377,7 +467,8 @@
 }
 
 .listaRedNaslov {
-  font-size: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-text);
   white-space: nowrap;
   overflow: hidden;
@@ -394,18 +485,55 @@
 
 .listaIznos {
   flex: none;
-  font-size: 1rem;
+  width: 140px;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-text);
   white-space: nowrap;
+  text-align: right;
 }
 
 .listaDugmad {
   flex: none;
   display: flex;
   gap: var(--space-2);
+  justify-content: flex-end;
   /* flex-wrap (Korak 10f-3) - poruka greške dugmeta "Označi kao plaćeno" (redak slučaj) pada u sopstveni
      red umesto da se zgužva pored "Detalji" (videti DugmeOznaciMesecPlacenim.tsx). */
   flex-wrap: wrap;
+}
+
+/* Dugmad reda Liste (zadatak, runda 2) - SVA dugmad isti stil (belo/obrub/radius10/40px/0.875rem obično,
+   BEZ popunjene primarne varijante) - tačno po Li1/PhLi1, nezavisno od toga koja deljena komponenta ih
+   renderuje (Button .primarno/.sekundarno, AkcijeMogDogadjaja, DugmePodsetnik). Ciljano preko tag
+   selektora (a/button) unutar .listaDugmad - specifičnost (klasa+element) nadjačava deljene klase
+   (jedna klasa) bez diranja deljenih modula (zadatak: "ne globalne komponente"). */
+.listaDugmad > :global(a),
+.listaDugmad > :global(button) {
+  box-sizing: border-box;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  white-space: nowrap;
+  color: var(--color-text);
+  background: #ffffff;
+  border: 1px solid rgba(22, 26, 23, 0.18);
+  box-shadow: none;
+}
+:global(.appShell[data-theme="tamni"]) .listaDugmad > :global(a),
+:global(.appShell[data-theme="tamni"]) .listaDugmad > :global(button) {
+  background: #1a1f1b;
+  border-color: rgba(255, 255, 255, 0.217);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .listaDugmad > :global(a),
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .listaDugmad > :global(button) {
+    background: #1a1f1b;
+    border-color: rgba(255, 255, 255, 0.217);
+  }
 }
 
 /* Kartica izabranog dana (Kl2, ispravka 10f-2) - zamenjuje "kasna faktura"+"Sledeći rokovi" u bočnoj
@@ -524,21 +652,23 @@
   text-decoration: none !important;
 }
 
-/* Pogled Godina (Kl8, Korak 10f-5) - mreža 4x3, razmak 16 (zadatak). */
+/* Pogled Godina (Kl8, Korak 10f-5; uskladi sa okvirima, Lista/Godina runda, Go1/Go2) - mreža 4x3, razmak
+   12 (ispravka ranije pretpostavke 16, izmereno direktno iz okvira). */
 .mrezaGodine {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-4);
+  gap: 12px;
 }
 
 .karticaMeseca {
-  min-height: 100px;
+  height: 116px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: 20px;
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+  justify-content: space-between;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--color-kalendar-van-meseca-bg);
   border: 1px solid var(--color-border);
   text-decoration: none;
   color: inherit;
@@ -547,32 +677,37 @@
   outline: 2px solid var(--btn-primary-bg);
   outline-offset: 2px;
 }
-/* Tekući mesec (SAMO kad se gleda tekuća godina, zadatak) - isti recept kao .celijaIzabrana (Mreza
-   meseca): --btn-primary-bg se tačno poklapa sa zadatim bojama (#0F2A22 svetla, lime #C8F169 tamna). */
+/* Tekući mesec (SAMO kad se gleda tekuća godina, zadatak) - puna pozadina + okvir 1px (isti --btn-
+   primary-bg kao .celijaIzabrana, ali BEZ 2px/kompenzacije padding-a - ista debljina okvira kao obična
+   kartica meseca, izmereno iz okvira). */
 .karticaMesecaTekuca {
-  border: 2px solid var(--btn-primary-bg);
-  padding: 19px; /* 20 - 1 (razlika border 1px -> 2px), da sadržaj ne skoči */
+  background: var(--color-kalendar-godina-tekuci-bg);
+  border-color: var(--btn-primary-bg);
 }
 
-.karticaMesecaZaglavljeRed {
+.karticaMesecaNaziv {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+/* Red tačkica + značka "sad" (uskladi sa okvirima) - "sad" je DESNO od tačkica, u ISTOM redu (ne pored
+   naziva meseca kao ranije), visina 20px uvek rezervisana (i kad nema tačkica) da sve kartice ostanu
+   iste visine bez obzira na broj tipova događaja. */
+.karticaMesecaTacke {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  height: 20px;
 }
-.karticaMesecaNaziv {
-  font-size: 1rem;
-  color: var(--color-text);
-}
-.karticaMesecaSad {
-  flex: none;
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-.karticaMesecaTacke {
+/* Grupa tačkica (zadatak, runda 2 - ispravka): tačkice NE smeju da se razvlače po širini - moraju da se
+   nižu uz levu ivicu. Bez ove grupe, "justify-content: space-between" na .karticaMesecaTacke bi razvuklo
+   SVAKU tačkicu (i "sad") kao zaseban deo reda umesto da ih drži u dva jasna bloka (tačkice levo/sad
+   desno). */
+.karticaMesecaTackeGrupa {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
 }
 .tackaMeseca {
   flex: none;
@@ -580,8 +715,20 @@
   height: 8px;
   border-radius: var(--radius-full);
 }
+.karticaMesecaSad {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-lime-400);
+  color: var(--color-forest-900);
+  font-size: 0.75rem;
+}
 
 .karticaMesecaBroj {
   font-size: 0.875rem;
   color: var(--color-text-muted);
+  white-space: nowrap;
 }

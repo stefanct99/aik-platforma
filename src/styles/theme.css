@@ -152,6 +152,10 @@
   /* Ćelije van prikazanog meseca (Kl1) - nove, tačne vrednosti iz zadatka. */
   --color-kalendar-van-meseca-bg: #fbfaf8;
   --color-kalendar-van-meseca-broj: #b5b2ac;
+
+  /* Tekući mesec u mreži Godine (uskladi sa okvirima, Lista/Godina runda, Go1/Go2) - puna pozadina
+     kartice (ne samo 2px okvir kao .celijaIzabrana/ranija .karticaMesecaTekuca), izmereno iz okvira. */
+  --color-kalendar-godina-tekuci-bg: #f4f8e8;
 }
 
 .appShell[data-theme="tamni"] {
@@ -257,6 +261,8 @@
 
   --color-kalendar-van-meseca-bg: #14171a;
   --color-kalendar-van-meseca-broj: var(--color-text-faint);
+
+  --color-kalendar-godina-tekuci-bg: rgba(200, 241, 105, 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -359,6 +365,8 @@
 
     --color-kalendar-van-meseca-bg: #14171a;
     --color-kalendar-van-meseca-broj: var(--color-text-faint);
+
+    --color-kalendar-godina-tekuci-bg: rgba(200, 241, 105, 0.06);
   }
 }
 

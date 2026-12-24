@@ -5,23 +5,27 @@
 // videti izveštaj iz 10f-1). "Podsetnici" dugme (ranije ispod opisa, iznad segmenta) je uklonjeno -
 // dostupno je samo kroz dugme "Dodaj" u KarticaPodsetnici (treća kartica, ispod kalendara).
 import Link from "next/link";
-import { IkonaStrelicaDesno } from "@/components/ui/icons";
+import { IkonaChevronDesno, IkonaStrelicaDesno } from "@/components/ui/icons";
+import dugmeStyles from "@/components/ui/Button.module.css";
+import { Button } from "@/components/ui/Button";
 import { formatNovacPuno } from "@/lib/money";
 import { nazivMesecaUsluge } from "@/lib/porez-rokovi";
 import {
   DANI_SR_KRATKO,
-  MESECI_SR_KRATKO,
   SVI_TIPOVI,
   danKljuc,
+  filtrirajZaListaFilter,
   isteDatumi,
   jeTekuciMesecUGodini,
   mesecIndeksZaPrelazIzGodine,
   napomenaPomerenogRoka,
   naslovDanaPun,
   nazivIGodinaMeseca,
+  nazivMesecaVelikoPocetno,
   nedeljeMeseca,
   oznakaDana,
   razvrstajZaListu,
+  tekstBrojDogadjaja,
   tipoviUDanu,
   tipoviUDogadjajima,
   type KalendarDogadjaj,
@@ -33,7 +37,7 @@ import type {
   DetaljFakture as DetaljFaktureTip,
   DetaljMog,
 } from "@/lib/kalendar-db";
-import type { Pogled, PodsetniciStanje } from "./KalendarEkran";
+import type { Pogled, ListaFilter, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
 import { KarticaSledeciRokovi } from "./KarticaSledeciRokovi";
@@ -45,6 +49,8 @@ import { DetaljPoreza } from "./DetaljPoreza";
 import { DetaljFakture } from "./DetaljFakture";
 import { PanelPodsetnici } from "./PanelPodsetnici";
 import { PanelDogadjaj } from "./PanelDogadjaj";
+import { AkcijeMogDogadjaja } from "./AkcijeMogDogadjaja";
+import { DugmePodsetnik } from "./DugmePodsetnik";
 import { DugmeOznaciMesecPlacenim } from "./DugmeOznaciMesecPlacenim";
 import tipStyles from "./TipoviBoja.module.css";
 import styles from "./KalendarTelefon.module.css";
@@ -64,6 +70,11 @@ function hrefPogled(mesec: string, pogled: Pogled): string {
 }
 function hrefMesec2(mesec: string): string {
   return `/kalendar?mesec=${mesec}&pogled=mesec`;
+}
+// Filter-čipovi Liste na telefonu (uskladi sa okvirima, Lista/Godina runda, PhLi1/PhLi2) - isti princip
+// kao desktop hrefListaFilter (nezavisan od "mesec").
+function hrefListaFilter(filter: ListaFilter): string {
+  return `/kalendar?pogled=lista&filter=${filter}`;
 }
 function hrefDan(mesec: string, datum: Date, izabraniDanKljuc: string | null): string {
   const kljuc = danKljuc(datum);
@@ -139,26 +150,28 @@ function Legenda() {
   );
 }
 
-// Zaglavlje pogleda Godina (PhKl8, Korak 10f-5) - strelice levo/desno sa naslovom "2026" 1.25rem između,
-// BEZ "Danas" (zadatak ga ne pominje za telefon, isto kao postojeća .navigacijaMeseca na telefonu koja
-// takođe nema "Danas" - samo desktop verzija ga ima).
+// Zaglavlje pogleda Godina (PhKl8, Korak 10f-5; uskladi sa okvirima, Lista/Godina runda, PhGo1/PhGo2) -
+// strelice levo/desno sa naslovom "2026" između, BEZ "Danas" (okvir ga ne prikazuje na telefonu, isto kao
+// postojeća .navigacijaMeseca koja takođe nema "Danas" - samo desktop verzija ga ima). Strelice su
+// 36x36/radius10 (.krugDugmeKartica, ISTI recept kao Mesec-ova sopstvena navigacija) - ispravka ranije
+// pretpostavke 40x40/pun krug (.krugDugme, sad se nigde više ne koristi).
 function NavigacijaGodine({ godina }: { godina: number }) {
   return (
     <div className={styles.navigacijaMeseca}>
-      <Link href={hrefGodina(godina - 1)} className={styles.krugDugme} aria-label="Prethodna godina">
-        <IkonaStrelicaDesno size={18} className={styles.strelicaLeva} />
+      <Link href={hrefGodina(godina - 1)} className={styles.krugDugmeKartica} aria-label="Prethodna godina">
+        <IkonaChevronDesno size={18} className={styles.strelicaLeva} />
       </Link>
       <span className={styles.nazivGodine}>{godina}</span>
-      <Link href={hrefGodina(godina + 1)} className={styles.krugDugme} aria-label="Sledeća godina">
-        <IkonaStrelicaDesno size={18} />
+      <Link href={hrefGodina(godina + 1)} className={styles.krugDugmeKartica} aria-label="Sledeća godina">
+        <IkonaChevronDesno size={18} />
       </Link>
     </div>
   );
 }
 
-// Kartica meseca (PhKl8, Korak 10f-5) - 3x4, skraćen naziv, BEZ broja događaja i "sad" (zadatak), samo
-// okvir za tekući mesec. "Nema događaja" takođe izostavljen ovde (nema reda za broj uopšte) - dosledno sa
-// zadatkom koji za telefon eksplicitno nabraja SAMO naziv+tačkice+okvir.
+// Kartica meseca (PhKl8, Korak 10f-5; uskladi sa okvirima, Lista/Godina runda, PhGo1/PhGo2) - 2x6
+// (ispravka ranije pretpostavke 3x4), SA brojem događaja i značkom "sad" (ispravka - okvir ih jasno
+// prikazuje i na telefonu, istom strukturom kao desktop), okvir samo za tekući mesec.
 function KarticaMeseca({
   godina,
   mesecIndeks,
@@ -177,12 +190,18 @@ function KarticaMeseca({
       href={hrefMesec(godina, mesecIndeks)}
       className={`${styles.karticaMeseca} ${tekuci ? styles.karticaMesecaTekuca : ""}`}
     >
-      <span className={styles.karticaMesecaNaziv}>{MESECI_SR_KRATKO[mesecIndeks]}</span>
+      <span className={styles.karticaMesecaNaziv}>{nazivMesecaVelikoPocetno(mesecIndeks)}</span>
       <div className={styles.karticaMesecaTacke}>
-        {tipovi.map((tip) => (
-          <span key={tip} className={`${styles.tackaMeseca} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
-        ))}
+        <span className={styles.karticaMesecaTackeGrupa}>
+          {tipovi.map((tip) => (
+            <span key={tip} className={`${styles.tackaMeseca} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
+          ))}
+        </span>
+        {tekuci && <span className={styles.karticaMesecaSad}>sad</span>}
       </div>
+      <span className={styles.karticaMesecaBroj}>
+        {dogadjaji.length === 0 ? "Nema događaja" : tekstBrojDogadjaja(dogadjaji.length)}
+      </span>
     </Link>
   );
 }
@@ -275,15 +294,88 @@ function Mreza({
   );
 }
 
+// Dugmad reda Liste na telefonu (uskladi sa okvirima, Lista/Godina runda, PhLi1/PhLi2) - Lista na telefonu
+// SADA ima akcije (ranije ih nije imala, okvir ih jasno pokazuje: "Pošalji podsetnik"/"Otvori fakturu",
+// "Označi kao plaćeno"/"Detalji", "Detalji") - IDENTIČNA logika kao desktop DugmadListaReda (isti
+// hrefOtvoriDetalj sa pogled="lista", isti dijalozi), samo prikaz="telefon" (donji list, ne modal) i puna
+// širina (CSS .listaDugmad > a/button u KalendarTelefon.module.css, ne u JSX-u). "moj" i dalje koristi
+// postojeće akcije "Izmeni"/"Obriši" (AkcijeMogDogadjaja) - funkcionalnost ostaje ista (zadatak), iako
+// okvir za taj red prikazuje samo placeholder "Detalji" (videti izveštaj).
+function DugmadListaReda({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
+  if (dogadjaj.tip === "moj") {
+    const danKljucVrednost = danKljuc(dogadjaj.datum);
+    const mesecStavke = kljucMeseca(dogadjaj.datum.getFullYear(), dogadjaj.datum.getMonth());
+    return (
+      <AkcijeMogDogadjaja
+        id={dogadjaj.kljuc.replace("moj-", "")}
+        naslov={dogadjaj.naslov}
+        hrefIzmeni={hrefOtvoriDetalj(mesecStavke, "lista", danKljucVrednost, dogadjaj.kljuc)}
+        trigerId={`telefon-otvori-${dogadjaj.kljuc}-${danKljucVrednost}`}
+      />
+    );
+  }
+  if (dogadjaj.tip === "drzava") {
+    const danKljucVrednost = danKljuc(dogadjaj.datum);
+    const mesecStavke = kljucMeseca(dogadjaj.datum.getFullYear(), dogadjaj.datum.getMonth());
+    return (
+      <>
+        {!dogadjaj.automatskoPlacanje && (
+          <DugmeOznaciMesecPlacenim
+            mesec={mesecStavke}
+            mesecUslugeNaziv={nazivMesecaUsluge(mesecStavke)}
+            iznosPara={dogadjaj.iznosPara ?? 0}
+            prikaz="telefon"
+          />
+        )}
+        <Link
+          id={`telefon-otvori-drzava-lista-${danKljucVrednost}`}
+          href={hrefOtvoriDetalj(mesecStavke, "lista", danKljucVrednost, "drzava")}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}
+        >
+          Detalji
+        </Link>
+      </>
+    );
+  }
+  if (dogadjaj.tip === "dospeva" || dogadjaj.tip === "kasni") {
+    return (
+      <>
+        <DugmePodsetnik
+          invoiceId={dogadjaj.kljuc.replace("faktura-", "")}
+          broj={dogadjaj.brojFakture ?? ""}
+          billingEmail={dogadjaj.billingEmail}
+          jezik={dogadjaj.jezik ?? "sr"}
+          tekst="Pošalji podsetnik"
+          varijanta="sekundarno"
+        />
+        <Link
+          href={`/fakture/${dogadjaj.kljuc.replace("faktura-", "")}`}
+          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}
+        >
+          Otvori fakturu
+        </Link>
+      </>
+    );
+  }
+  return (
+    <Button type="button" varijanta="sekundarno" title="Nije navedeno u zadatku - vizuelno">
+      Detalji
+    </Button>
+  );
+}
+
+// Lista na telefonu (uskladi sa okvirima, Lista/Godina runda, PhLi1/PhLi2) - JEDNA kartica sa SVIM
+// grupama (ranije: kartica PO GRUPI) - konsolidovano da odgovara okviru (ista struktura kao desktop Li1).
+// Naslov+iznos u ISTOM redu, podnaslov (puno ime klijenta + status) ispod, dugmad ispod preko cele širine.
 function ListaKartice({ stavke, danas }: { stavke: KalendarDogadjaj[]; danas: Date }) {
   const grupe = razvrstajZaListu(stavke, danas);
   if (grupe.length === 0) {
     return <p className={styles.listaPrazno}>Nema događaja za ovaj filter.</p>;
   }
   return (
-    <div className={styles.listaKartice}>
+    <div className={styles.listaKartica}>
       {grupe.map((grupa) => (
-        <div key={grupa.naslov} className={styles.listaKartica}>
+        <div key={grupa.naslov} className={styles.listaGrupa}>
           <span className={`${styles.listaNaslovGrupe} ${grupa.naslov === "Kasni" ? styles.listaNaslovGrupeKasni : ""}`}>
             {grupa.naslov}
           </span>
@@ -291,14 +383,24 @@ function ListaKartice({ stavke, danas }: { stavke: KalendarDogadjaj[]; danas: Da
             const Ikona = IKONA_TIPA[d.tip];
             return (
               <div key={d.kljuc} className={styles.listaRed}>
-                <span className={`${styles.listaIkonaKrug} ${tipStyles[`bg${kapitalizuj(d.tip)}`]}`}>
-                  <Ikona size={18} className={tipStyles[`text${kapitalizuj(d.tip)}`]} />
-                </span>
-                <span className={styles.listaTekst}>
-                  <span className={styles.listaRedNaslov}>{d.mobilniNaslov}</span>
-                  <span className={styles.listaRedPodnaslov}>{d.mobilniPodnaslov}</span>
-                </span>
-                <span className={styles.listaIznos}>{d.iznosPara == null ? "—" : formatNovacPuno(d.iznosPara, d.valuta)}</span>
+                <div className={styles.listaRedGornji}>
+                  <span className={styles.listaIkonaKrug}>
+                    <Ikona size={18} />
+                  </span>
+                  {/* Ikonica fiksna 40px levo, desno JEDNA kolona: naslov+iznos u istom redu, podnaslov
+                      ispod (zadatak, runda 2 - PhLi1: podnaslov je uvučen ispod naslova, ne pun red ispod
+                      cele ikonice kao ranije). */}
+                  <div className={styles.listaTekst}>
+                    <div className={styles.listaRedNaslovRed}>
+                      <span className={styles.listaRedNaslov}>{d.mobilniNaslov}</span>
+                      <span className={styles.listaIznos}>{d.iznosPara == null ? "—" : formatNovacPuno(d.iznosPara, d.valuta)}</span>
+                    </div>
+                    <span className={styles.listaRedPodnaslov}>{d.mobilniPodnaslov}</span>
+                  </div>
+                </div>
+                <div className={styles.listaDugmad}>
+                  <DugmadListaReda dogadjaj={d} />
+                </div>
               </div>
             );
           })}
@@ -410,6 +512,7 @@ export function KalendarTelefon({
   godina: godinaPrikaza,
   danas,
   pogled,
+  listaFilter,
   listaDogadjaji,
   izabraniDan,
   detaljDrzave,
@@ -423,6 +526,7 @@ export function KalendarTelefon({
   godina: number;
   danas: Date;
   pogled: Pogled;
+  listaFilter: ListaFilter;
   listaDogadjaji: KalendarDogadjaj[];
   izabraniDan: Date | null;
   detaljDrzave: DetaljDrzave | null;
@@ -433,6 +537,9 @@ export function KalendarTelefon({
 }) {
   const { godina, mesecIndeks } = podaci;
   const mesec = kljucMeseca(godina, mesecIndeks);
+  // Filter Liste (uskladi sa okvirima, Lista/Godina runda) - ranije se primenjivao SAMO na desktopu,
+  // telefon je prikazivao SVE stavke bez čipova (okvir PhLi1 jasno pokazuje iste čipove i na telefonu).
+  const stavkeListe = filtrirajZaListaFilter(listaDogadjaji, listaFilter);
   const izabraniDanKljuc = izabraniDan ? danKljuc(izabraniDan) : null;
   const dogadjajiIzabranogDana = izabraniDan
     ? podaci.dogadjajiMeseca.filter((d) => isteDatumi(d.datum, izabraniDan))
@@ -458,12 +565,53 @@ export function KalendarTelefon({
       <Segment mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
 
       {pogled === "lista" ? (
-        <ListaKartice stavke={listaDogadjaji} danas={danas} />
+        // Uskladi Kalendar sa okvirima, Lista/Godina runda (PhLi1/PhLi2) - JEDNA kartica (naziv meseca +
+        // strelice BEZ "Danas", pa čipovi, pa grupe) - ranije bez ikakvog omota, bez čipova.
+        <div className={styles.kartica}>
+          <div className={styles.navigacijaKartice}>
+            <span className={styles.nazivMesecaKartica}>{nazivIGodinaMeseca(godina, mesecIndeks)}.</span>
+            <div className={styles.navigacijaKarticeDugmad}>
+              <Link
+                href={hrefPogled(kljucMeseca(susedniMesec(godina, mesecIndeks, -1).godina, susedniMesec(godina, mesecIndeks, -1).mesecIndeks), "lista")}
+                className={styles.krugDugmeKartica}
+                aria-label="Prethodni mesec"
+              >
+                <IkonaChevronDesno size={18} className={styles.strelicaLeva} />
+              </Link>
+              <Link
+                href={hrefPogled(kljucMeseca(susedniMesec(godina, mesecIndeks, 1).godina, susedniMesec(godina, mesecIndeks, 1).mesecIndeks), "lista")}
+                className={styles.krugDugmeKartica}
+                aria-label="Sledeći mesec"
+              >
+                <IkonaChevronDesno size={18} />
+              </Link>
+            </div>
+          </div>
+          <div className={styles.cipoviLista}>
+            <Link href={hrefListaFilter("svi")} className={`${styles.cip} ${listaFilter === "svi" ? styles.cipAktivan : ""}`}>
+              Svi
+            </Link>
+            <Link href={hrefListaFilter("drzava")} className={`${styles.cip} ${listaFilter === "drzava" ? styles.cipAktivan : ""}`}>
+              Država
+            </Link>
+            <Link href={hrefListaFilter("fakture")} className={`${styles.cip} ${listaFilter === "fakture" ? styles.cipAktivan : ""}`}>
+              Fakture
+            </Link>
+            <Link href={hrefListaFilter("kasne")} className={`${styles.cip} ${listaFilter === "kasne" ? styles.cipAktivan : ""}`}>
+              Kasne
+            </Link>
+          </div>
+          <ListaKartice stavke={stavkeListe} danas={danas} />
+        </div>
       ) : pogled === "godina" ? (
+        // Isto obrazloženje - Godina je sad JEDNA kartica. Legenda OSTAJE ispod (isto obrazloženje kao
+        // desktop - videti izveštaj, pitanje).
         podaciGodine && (
           <>
-            <NavigacijaGodine godina={podaciGodine.godina} />
-            <MrezaGodine podaciGodine={podaciGodine} danas={danas} />
+            <div className={`${styles.kartica} ${styles.karticaGodina}`}>
+              <NavigacijaGodine godina={podaciGodine.godina} />
+              <MrezaGodine podaciGodine={podaciGodine} danas={danas} />
+            </div>
             <Legenda />
           </>
         )

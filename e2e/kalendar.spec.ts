@@ -7,6 +7,7 @@
 import { test, expect } from "@playwright/test";
 import { e2eDb } from "./db";
 import { rokFakture } from "../src/lib/invoice-status";
+import { naslovDana } from "../src/lib/kalendar";
 
 test.describe.configure({ mode: "serial" });
 
@@ -88,11 +89,18 @@ test.describe("mesec sa događajima", () => {
   test("Lista: 'Kasni' grupa prva (nezavisno od meseca), čipovi Svi/Država/Fakture/Kasne", async ({ page }) => {
     await page.goto("/kalendar?pogled=lista");
     await expect(page.getByText("Kasni", { exact: true }).first()).toBeVisible();
+    // Naslov grupe dana je PUN naziv dana (uskladi sa okvirima, Lista/Godina runda 2, Li1/PhLi1 -
+    // "Ponedeljak, 29. decembar", ne kratko "29.12." kao ranije) - naslovDana je POSTOJEĆA, čista funkcija
+    // (kalendar.test.ts je već pokriva jediničnim testovima), ovde se samo poziva da izračuna OČEKIVAN
+    // tekst za stvarni "danas" na serveru, bez dupliranja njene logike (isti princip kao rokFakture iznad).
+    const danas = new Date();
+    danas.setHours(0, 0, 0, 0);
+    const danRecurring = new Date(issueRecurring);
+    await expect(page.getByText(naslovDana(danRecurring, danas), { exact: true }).first()).toBeVisible();
 
-    // Čipovi (Svi/Država/Fakture/Kasne) postoje SAMO na desktopu (telefon namerno nema čipove - Lista
-    // na telefonu uvek prikazuje sve, bez filtriranja - videti KalendarTelefon.tsx). Zato se filter-efekat
-    // proverava u okviru kalendar-desktop kontejnera, ne na celoj strani (na telefonu bi "Acme Inc. (E2E)"
-    // ostao vidljiv i posle filtera "Kasne", jer ta grana ignoriše listaFilter).
+    // Čipovi (Svi/Država/Fakture/Kasne) postoje na OBA uređaja (uskladi sa okvirima, Lista/Godina runda,
+    // PhLi1/PhLi2 - ranije SAMO na desktopu, telefon je uvek prikazivao sve bez filtriranja). Filter-efekat
+    // se ovde proverava u okviru kalendar-desktop kontejnera (telefonska verzija ispod).
     const desktop = page.getByTestId("kalendar-desktop");
     await desktop.getByRole("link", { name: "Kasne" }).click();
     await expect(page).toHaveURL(/filter=kasne/);
@@ -103,6 +111,24 @@ test.describe("mesec sa događajima", () => {
     await expect(page).toHaveURL(/filter=fakture/);
     await expect(desktop.getByText("Dinarska Firma (E2E)")).toBeVisible(); // kasna faktura JESTE i "Fakture"
     await expect(desktop.getByText("Acme Inc. (E2E)").first()).toBeVisible();
+  });
+
+  test("Lista na telefonu: čipovi filtriraju isto kao desktop (uskladi sa okvirima, PhLi1/PhLi2)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 365, height: 1200 });
+    await page.goto("/kalendar?pogled=lista");
+    const telefon = page.getByTestId("kalendar-telefon");
+    await expect(telefon.getByText("Kasni", { exact: true }).first()).toBeVisible();
+
+    await telefon.getByRole("link", { name: "Kasne" }).click();
+    await expect(page).toHaveURL(/filter=kasne/);
+    await expect(telefon.getByText("Dinarska Firma (E2E)")).toBeVisible();
+    await expect(telefon.getByText("Acme Inc. (E2E)")).toHaveCount(0);
+
+    await telefon.getByRole("link", { name: "Svi" }).click();
+    await expect(page).toHaveURL(/filter=svi/);
+    await expect(telefon.getByText("Acme Inc. (E2E)").first()).toBeVisible();
   });
 
   // "Podsetnici" je od Koraka 10f-4 PRAVA akcija (otvara panel - videti e2e/kalendar-podsetnici.spec.ts) -

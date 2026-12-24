@@ -8,13 +8,26 @@ import { prisma } from "./prisma";
 import { STAVKE_RESENJA, type NacinPlacanja, type VrstaStavke } from "./porez-resenje";
 import { rokPoreza, sledeciMeseciZaPlacanje, nazivMesecaUsluge, ukupnoMesecno } from "./porez-rokovi";
 
-export type StavkaPregleda = { vrsta: VrstaStavke; naziv: string; iznosMesecno: number };
+// obligationId/placeno - zadatak tačka 3 ("Mesečne obaveze" značka "Plaćeno"/"Čeka plaćanje" po obavezi,
+// izračunato iz postojećih TaxPayment zapisa po obligationId) - placeno se odnosi na NAJBLIŽI rok (prvi
+// element sledeceUplate, isto kao preostalo ispod), ne na neki fiksni mesec.
+export type StavkaPregleda = {
+  vrsta: VrstaStavke;
+  naziv: string;
+  iznosMesecno: number;
+  obligationId: string;
+  placeno: boolean;
+};
 
 export type SledecaUplata = {
   kljucMeseca: string; // "YYYY-MM"
   nazivMesecaUsluge: string;
   rok: Date;
-  ukupno: number;
+  ukupno: number; // pun mesečni zbir (nepromenjeno - kartica "Rokovi" i dalje prikazuje OVO za sve redove)
+  // Zadatak tačka 2: "Sledeća uplata" prikazuje SAMO ono što je još ostalo za plaćanje za taj rok (zbir
+  // neplaćenih obaveza), ne ceo mesečni zbir - isti princip kao placeno iznad, čita postojeće TaxPayment
+  // zapise, ne menja rokPoreza/poresku logiku.
+  preostalo: number;
 };
 
 // Korak 10e-8: jedan red po potvrđenom dokumentu (originalni fajl je SAČUVAN - ranije se brisao). "Dodato
@@ -45,13 +58,11 @@ function rangVrste(vrsta: string | null): number {
   return 0; // "porez" | "oba" | null (ne treba da se desi za potvrđen dokument, odbrambeno)
 }
 
-// Da li su SVE obaveze (sva 4 TaxObligation reda) plaćene za dati "YYYY-MM" - gradi se JEDNOM (iz svih
-// "placeno" TaxPayment redova ove firme), pa se poziva kao sinhrona zatvaranja funkcija unutar
-// sledeciMeseciZaPlacanje (koja sama po sebi ne čita bazu, čista funkcija iz porez-rokovi.ts).
-async function napraviProveruPlacenosti(
-  businessId: string,
-  obligationIds: string[],
-): Promise<(kljucMeseca: string) => boolean> {
+// Svi "placeno" TaxPayment redovi ove firme, grupisani po "YYYY-MM" - jedan upit, iskorišćen i za proveru
+// "da li je mesec U CELINI plaćen" (jePotpunoPlacen ispod, nepromenjeno ponašanje od ranije) i za
+// per-obavezu status (StavkaPregleda.placeno/SledecaUplata.preostalo, zadatak tačke 2 i 3) - ista
+// evidencija, samo čitana na dva načina, ne dva upita.
+async function ucitajPlacenoPoMesecu(businessId: string): Promise<Map<string, Set<string>>> {
   const placeno = await prisma.taxPayment.findMany({
     where: { businessId, status: "placeno" },
     select: { obligationId: true, year: true, month: true },
@@ -62,7 +73,7 @@ async function napraviProveruPlacenosti(
     if (!poMesecu.has(kljuc)) poMesecu.set(kljuc, new Set());
     poMesecu.get(kljuc)!.add(p.obligationId);
   }
-  return (kljucMeseca: string) => (poMesecu.get(kljucMeseca)?.size ?? 0) >= obligationIds.length;
+  return poMesecu;
 }
 
 export async function getPoreskiPregled(
@@ -79,24 +90,44 @@ export async function getPoreskiPregled(
   });
   if (!resenje) return null;
 
-  const stavke: StavkaPregleda[] = [];
+  const stavkeBazne: Omit<StavkaPregleda, "placeno">[] = [];
   for (const s of STAVKE_RESENJA) {
     const obligation = resenje.obligations.find((o) => o.kind === s.vrsta);
     if (!obligation) return null; // isto odbrambeno pravilo kao getTrenutnoResenje
-    stavke.push({ vrsta: s.vrsta, naziv: s.naziv, iznosMesecno: obligation.monthlyAmount });
+    stavkeBazne.push({
+      vrsta: s.vrsta,
+      naziv: s.naziv,
+      iznosMesecno: obligation.monthlyAmount,
+      obligationId: obligation.id,
+    });
   }
-  const ukupno = ukupnoMesecno(stavke.map((s) => ({ monthlyAmount: s.iznosMesecno })));
+  const ukupno = ukupnoMesecno(stavkeBazne.map((s) => ({ monthlyAmount: s.iznosMesecno })));
 
-  const jePotpunoPlacen = await napraviProveruPlacenosti(
-    biznis.id,
-    resenje.obligations.map((o) => o.id),
-  );
+  const poMesecu = await ucitajPlacenoPoMesecu(biznis.id);
+  const obligationIds = resenje.obligations.map((o) => o.id);
+  const jePotpunoPlacen = (kljucMeseca: string) =>
+    (poMesecu.get(kljucMeseca)?.size ?? 0) >= obligationIds.length;
   const kljuceviMeseci = sledeciMeseciZaPlacanje(danas, jePotpunoPlacen, 3);
-  const sledeceUplate: SledecaUplata[] = kljuceviMeseci.map((kljucMeseca) => ({
-    kljucMeseca,
-    nazivMesecaUsluge: nazivMesecaUsluge(kljucMeseca),
-    rok: rokPoreza(kljucMeseca),
-    ukupno,
+  const sledeceUplate: SledecaUplata[] = kljuceviMeseci.map((kljucMeseca) => {
+    const placeniSet = poMesecu.get(kljucMeseca) ?? new Set<string>();
+    const preostalo = stavkeBazne
+      .filter((s) => !placeniSet.has(s.obligationId))
+      .reduce((zbir, s) => zbir + s.iznosMesecno, 0);
+    return {
+      kljucMeseca,
+      nazivMesecaUsluge: nazivMesecaUsluge(kljucMeseca),
+      rok: rokPoreza(kljucMeseca),
+      ukupno,
+      preostalo,
+    };
+  });
+
+  // Status po stavci (zadatak tačka 3) - za NAJBLIŽI rok (prvi element sledeceUplate), isti princip kao
+  // preostalo iznad.
+  const placeniZaNajbliziRok = poMesecu.get(kljuceviMeseci[0]) ?? new Set<string>();
+  const stavke: StavkaPregleda[] = stavkeBazne.map((s) => ({
+    ...s,
+    placeno: placeniZaNajbliziRok.has(s.obligationId),
   }));
 
   const potvrdjeniDokumenti = await prisma.taxDocumentUpload.findMany({

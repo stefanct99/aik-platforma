@@ -4,6 +4,21 @@
   gap: var(--space-2);
 }
 
+/* Red sa akcijom (frejm Prz1/Prz2) - tekst levo, dugme desno, donje ivice u istoj liniji. */
+.red {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+}
+.akcije {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  flex: none;
+}
+
 .naslov {
   margin: 0;
   font-family: var(--font-heading);

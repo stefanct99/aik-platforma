@@ -86,12 +86,13 @@ test.describe("sa rešenjem (E2E Probna Firma, tekuća godina)", () => {
       await expect(page.getByText(napomena)).toBeVisible();
     }
 
-    // Mesečne obaveze
+    // Mesečne obaveze - kraći prikazni nazivi (zadatak "uskladi sa okvirima" tačka 3, frejm Prz1/Prz2) -
+    // "Iz rešenja za {godina}." pilula iz zaglavlja je uklonjena istim zadatkom (frejm je nema, videti
+    // izveštaj).
     const obaveze = karticaMesecneObaveze(page);
-    await expect(obaveze.getByText(`Iz rešenja za ${GODINA}.`)).toBeVisible();
-    await expect(obaveze.getByText("Porez na prihod od samostalne delatnosti")).toBeVisible();
+    await expect(obaveze.getByText("Porez na prihod", { exact: true })).toBeVisible();
     await expect(obaveze.getByText("4.950,00 din")).toBeVisible();
-    await expect(obaveze.getByText("PIO za radni staž")).toBeVisible();
+    await expect(obaveze.getByText("PIO doprinos")).toBeVisible();
     await expect(obaveze.getByText("12.311,28 din")).toBeVisible();
     await expect(obaveze.getByText("Zdravstveno osiguranje")).toBeVisible();
     await expect(obaveze.getByText("5.283,59 din")).toBeVisible();

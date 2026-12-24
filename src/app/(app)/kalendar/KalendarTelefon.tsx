@@ -1,11 +1,11 @@
-// Kalendar - telefon raspored (PhKl1/PhKl3/PhKl9, ispravka 10f-1) - POTPUNO drugačiji raspored od
-// desktopa (zadatak eksplicitno traži drugačiju strukturu, ne samo reflow): mreža bez teksta događaja
-// (samo brojevi i do 3 tačke), Lista bez čipova/dugmadi sa svaka grupa kao zasebna kartica. Header BEZ
-// dugmeta "Dodaj događaj" (zadatak ga ne pominje za telefon - videti izveštaj iz 10f-1). "Podsetnici"
-// (Korak 10f-4, ispravka) - dugme ISPOD opisa, IZNAD segmenta Mesec/Lista/Godina (zadatak, tačne mere -
-// prva verzija je bila ikona zvonca pored naslova, zamenjena po ispravci).
+// Kalendar - telefon raspored (PhKl1/PhKl3/PhKl9, ispravka 10f-1; uskladi sa okvirima PhKal1/PhKal2) -
+// POTPUNO drugačiji raspored od desktopa (zadatak eksplicitno traži drugačiju strukturu, ne samo
+// reflow): mreža bez teksta događaja (samo brojevi i do 3 tačke), Lista bez čipova/dugmadi sa svaka
+// grupa kao zasebna kartica. Header BEZ dugmeta "Dodaj događaj" (zadatak ga ne pominje za telefon -
+// videti izveštaj iz 10f-1). "Podsetnici" dugme (ranije ispod opisa, iznad segmenta) je uklonjeno -
+// dostupno je samo kroz dugme "Dodaj" u KarticaPodsetnici (treća kartica, ispod kalendara).
 import Link from "next/link";
-import { IkonaStrelicaDesno, IkonaZvonce } from "@/components/ui/icons";
+import { IkonaStrelicaDesno } from "@/components/ui/icons";
 import { formatNovacPuno } from "@/lib/money";
 import { nazivMesecaUsluge } from "@/lib/porez-rokovi";
 import {
@@ -37,6 +37,7 @@ import type { Pogled, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
 import { KarticaSledeciRokovi } from "./KarticaSledeciRokovi";
+import { KarticaPodsetnici } from "./KarticaPodsetnici";
 import { KarticaPrazno } from "./KarticaPrazno";
 import { NapomenaIskra } from "./NapomenaIskra";
 import { PanelDetalja } from "./PanelDetalja";
@@ -202,6 +203,9 @@ function MrezaGodine({ podaciGodine, danas }: { podaciGodine: PodaciGodine; dana
   );
 }
 
+// Navigacija meseca je premeštena UNUTAR kartice kalendara (druga runda, zadatak tačka 3 - isto kao
+// desktop, PhKal1/PhKal2). Telefon NEMA "Danas" u ovoj navigaciji (ni ranije ga nije imao - zadatak ga ne
+// pominje za telefon, isto obrazloženje kao .navigacijaMeseca u ranijoj verziji NavigacijaGodine ispod).
 function Mreza({
   godina,
   mesecIndeks,
@@ -218,8 +222,21 @@ function Mreza({
   izabraniDanKljuc: string | null;
 }) {
   const nedelje = nedeljeMeseca(godina, mesecIndeks);
+  const prethodni = susedniMesec(godina, mesecIndeks, -1);
+  const sledeci = susedniMesec(godina, mesecIndeks, 1);
   return (
     <div className={styles.mreza}>
+      <div className={styles.navigacijaKartice}>
+        <span className={styles.nazivMesecaKartica}>{nazivIGodinaMeseca(godina, mesecIndeks)}</span>
+        <div className={styles.navigacijaKarticeDugmad}>
+          <Link href={hrefMesec(prethodni.godina, prethodni.mesecIndeks)} className={styles.krugDugmeKartica} aria-label="Prethodni mesec">
+            <IkonaStrelicaDesno size={18} className={styles.strelicaLeva} />
+          </Link>
+          <Link href={hrefMesec(sledeci.godina, sledeci.mesecIndeks)} className={styles.krugDugmeKartica} aria-label="Sledeći mesec">
+            <IkonaStrelicaDesno size={18} />
+          </Link>
+        </div>
+      </div>
       <div className={styles.zaglavljeDana}>
         {DANI_SR_KRATKO.map((d) => (
           <span key={d} className={styles.nazivDana}>
@@ -416,8 +433,6 @@ export function KalendarTelefon({
 }) {
   const { godina, mesecIndeks } = podaci;
   const mesec = kljucMeseca(godina, mesecIndeks);
-  const prethodni = susedniMesec(godina, mesecIndeks, -1);
-  const sledeci = susedniMesec(godina, mesecIndeks, 1);
   const izabraniDanKljuc = izabraniDan ? danKljuc(izabraniDan) : null;
   const dogadjajiIzabranogDana = izabraniDan
     ? podaci.dogadjajiMeseca.filter((d) => isteDatumi(d.datum, izabraniDan))
@@ -437,20 +452,9 @@ export function KalendarTelefon({
         <p className={styles.opis}>Rokovi za državu, fakture i ponavljajuće fakture na jednom mestu.</p>
       </div>
 
-      {/* "Podsetnici" (Korak 10f-4, ispravka) - ispod opisa, iznad segmenta Mesec/Lista/Godina (zadatak) -
-          isti recept kao desktop .dugmeSporedno (iste tačne boje/mere iz zadatka su već postojeći tokeni:
-          --color-surface/--color-text/--color-border-input/--space-2/--radius-button). align-self:
-          flex-start - roditelj (.telefon) je flex-column bez align-items, podrazumevano "stretch" bi
-          razvuklo dugme preko cele širine (zadatak: "ne razvučeno"). */}
-      <Link
-        id="telefon-otvori-podsetnici"
-        href={hrefOtvoriPodsetnici(mesec, pogled)}
-        className={styles.dugmeSporedno}
-      >
-        <IkonaZvonce size={18} />
-        Podsetnici
-      </Link>
-
+      {/* Uskladi Kalendar sa okvirima (PhKal1/PhKal2) - staro dugme "Podsetnici" (ispod opisa, iznad
+          segmenta) je uklonjeno, zamenjeno dugmetom "Dodaj" u novoj KarticaPodsetnici ispod (u potpunosti
+          zamenjuje njegovu funkciju, zadatak) - okvir nema ovo dugme na ovom mestu. */}
       <Segment mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
 
       {pogled === "lista" ? (
@@ -465,16 +469,6 @@ export function KalendarTelefon({
         )
       ) : (
         <>
-          <div className={styles.navigacijaMeseca}>
-            <Link href={hrefMesec(prethodni.godina, prethodni.mesecIndeks)} className={styles.krugDugme} aria-label="Prethodni mesec">
-              <IkonaStrelicaDesno size={18} className={styles.strelicaLeva} />
-            </Link>
-            <span className={styles.nazivMeseca}>{nazivIGodinaMeseca(godina, mesecIndeks)}</span>
-            <Link href={hrefMesec(sledeci.godina, sledeci.mesecIndeks)} className={styles.krugDugme} aria-label="Sledeći mesec">
-              <IkonaStrelicaDesno size={18} />
-            </Link>
-          </div>
-
           <Mreza
             godina={godina}
             mesecIndeks={mesecIndeks}
@@ -487,12 +481,17 @@ export function KalendarTelefon({
 
           {izabraniDan ? (
             <KarticaIzabranogDana datum={izabraniDan} dogadjaji={dogadjajiIzabranogDana} danas={danas} mesec={mesec} />
-          ) : podaci.dogadjajiMeseca.length === 0 ? (
-            <KarticaPrazno hrefDodaj={hrefOtvoriNoviDogadjaj(mesec, pogled)} prefiksId="telefon" />
           ) : (
             <>
-              <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} mesec={mesec} prefiksId="telefon" />
-              <KarticaSledeciRokovi dogadjaji={podaci.dogadjajiMeseca} danas={danas} />
+              {podaci.dogadjajiMeseca.length === 0 ? (
+                <KarticaPrazno hrefDodaj={hrefOtvoriNoviDogadjaj(mesec, pogled)} prefiksId="telefon" />
+              ) : (
+                <>
+                  <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} mesec={mesec} prefiksId="telefon" />
+                  <KarticaSledeciRokovi dogadjaji={podaci.dogadjajiMeseca} danas={danas} />
+                </>
+              )}
+              <KarticaPodsetnici hrefDodaj={hrefOtvoriPodsetnici(mesec, pogled)} prefiksId="telefon" />
             </>
           )}
           {napomenaVikendPraznik && <NapomenaIskra tekst={napomenaVikendPraznik} />}

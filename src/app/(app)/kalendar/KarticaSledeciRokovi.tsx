@@ -1,9 +1,49 @@
-// Kartica "Sledeći rokovi" (Kl1/PhKl1, ispravka 10f-1) - deljena između desktop i telefon prikaza.
-import { formatNovacPuno } from "@/lib/money";
-import { naslovDana, type KalendarDogadjaj } from "@/lib/kalendar";
-import { IKONA_TIPA } from "./tipDogadjaja";
-import tipStyles from "./TipoviBoja.module.css";
+// Kartica "Sledeći rokovi" (Kal1/Kal2/PhKal1/PhKal2, zadatak "uskladi Kalendar sa okvirima" tačka 2) -
+// deljena između desktop i telefon prikaza. Red: ikona u sivom čipu + naslov + podnaslov + značka statusa
+// (Uskoro/Izdata/Plaćeno, videti statusRokaZaPrikaz u lib/kalendar.ts) - BEZ kolone iznosa (okvir je nema
+// u ovoj kartici, za razliku od ranije verzije). Ikone su LOKALNA mapa (ne deljeni IKONA_TIPA iz
+// tipDogadjaja.ts) - okvir koristi kalendar-ikonu za "drzava" i fajl-ikonu za fakture, različito od
+// deljene mape koja se i dalje koristi za Listu/Legendu/dan (van obima ovog zadatka, nije menjano).
+import {
+  kratakDatum,
+  statusRokaZaPrikaz,
+  type DogadjajTip,
+  type KalendarDogadjaj,
+  type StatusRokaPrikaz,
+} from "@/lib/kalendar";
+import { IkonaFajl, IkonaKalendar, IkonaSparkle, type IkonicaProps } from "@/components/ui/icons";
 import styles from "./KarticaSledeciRokovi.module.css";
+
+const IKONA_LOKALNA: Record<DogadjajTip, (props: IkonicaProps) => React.ReactElement> = {
+  drzava: IkonaKalendar,
+  dospeva: IkonaFajl,
+  kasni: IkonaFajl,
+  ponavljajuca: IkonaSparkle,
+  moj: IkonaFajl,
+};
+
+const NAZIV_ZNACKE: Record<StatusRokaPrikaz, string> = {
+  uskoro: "Uskoro",
+  izdata: "Izdata",
+  placeno: "Plaćeno",
+};
+
+const KLASA_ZNACKE: Record<StatusRokaPrikaz, string> = {
+  uskoro: styles.znackaUskoro,
+  izdata: styles.znackaIzdata,
+  placeno: styles.znackaPlaceno,
+};
+
+function naslovStavke(d: KalendarDogadjaj): string {
+  if (d.tip === "drzava") return "Porez i doprinosi";
+  if (d.brojFakture) return `Faktura ${d.brojFakture}`;
+  return d.naslov;
+}
+
+function podnaslovStavke(d: KalendarDogadjaj): string {
+  if (d.tip === "drzava") return kratakDatum(d.datum);
+  return `${d.naslov} · ${kratakDatum(d.datum)}`;
+}
 
 export function KarticaSledeciRokovi({ dogadjaji, danas }: { dogadjaji: KalendarDogadjaj[]; danas: Date }) {
   return (
@@ -14,17 +54,18 @@ export function KarticaSledeciRokovi({ dogadjaji, danas }: { dogadjaji: Kalendar
       ) : (
         <ul className={styles.lista}>
           {dogadjaji.map((d) => {
-            const Ikona = IKONA_TIPA[d.tip];
+            const Ikona = IKONA_LOKALNA[d.tip];
+            const status = statusRokaZaPrikaz(d, danas);
             return (
               <li key={d.kljuc} className={styles.red}>
-                <span className={`${styles.ikonaKrug} ${tipStyles[`bg${kapitalizuj(d.tip)}`]}`}>
-                  <Ikona size={18} className={tipStyles[`text${kapitalizuj(d.tip)}`]} />
+                <span className={styles.ikonaKrug}>
+                  <Ikona size={20} className={styles.ikona} />
                 </span>
                 <span className={styles.tekst}>
-                  <span className={styles.rokNaslov}>{d.naslov}</span>
-                  <span className={styles.rokDatum}>{naslovDana(d.datum, danas)}</span>
+                  <span className={styles.rokNaslov}>{naslovStavke(d)}</span>
+                  <span className={styles.rokDatum}>{podnaslovStavke(d)}</span>
                 </span>
-                <span className={styles.iznos}>{d.iznosPara == null ? "—" : formatNovacPuno(d.iznosPara, d.valuta)}</span>
+                {status && <span className={`${styles.znacka} ${KLASA_ZNACKE[status]}`}>{NAZIV_ZNACKE[status]}</span>}
               </li>
             );
           })}
@@ -32,8 +73,4 @@ export function KarticaSledeciRokovi({ dogadjaji, danas }: { dogadjaji: Kalendar
       )}
     </div>
   );
-}
-
-function kapitalizuj<T extends string>(s: T): Capitalize<T> {
-  return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
 }

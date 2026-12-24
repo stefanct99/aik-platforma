@@ -170,14 +170,14 @@ test.describe("drawer/list: detalj kasne fakture (Kl5/PhKl5)", () => {
   });
   test.afterAll(() => ociscenaBaza());
 
-  test("'Otvori' na kartici kasne fakture otvara drawer sa tačnim podacima", async ({ page }) => {
+  test("red na kartici kasne fakture otvara drawer sa tačnim podacima", async ({ page }) => {
     await page.goto(`/kalendar?mesec=${mesecTekuci}&pogled=mesec`);
     const desktop = page.getByTestId("kalendar-desktop");
-    const dugmeOtvori = desktop.getByRole("link", { name: "Otvori" });
-    // Ispravka (Korak 10f-4, tačka 3) - isti propust kao "Odustani"/"Detalji" (nasleđen stil linka).
-    await expect(dugmeOtvori).toHaveCSS("text-decoration-line", "none");
-    await expect(dugmeOtvori).toHaveCSS("font-weight", "400");
-    await dugmeOtvori.click();
+    // Uskladi sa okvirima (Kal1/Kal2) - ceo red je sad <Link> (ranije odvojeno dugme "Otvori"), id-prefiks
+    // je i dalje isti (desktop-otvori-faktura-{id}) - izveden iz id-a, ne iz naziva (red sadrži ceo tekst).
+    const redOtvori = desktop.locator('[id^="desktop-otvori-faktura-"]');
+    await expect(redOtvori).toHaveCSS("text-decoration-line", "none");
+    await redOtvori.click();
     const drawer = page.getByRole("dialog", { name: "Kasna faktura" }).first();
     await expect(drawer.getByText("Dinarska Firma (E2E)")).toBeVisible();
     await expect(drawer.getByText(/^Kasni \d+ dana?$/)).toBeVisible();
@@ -188,13 +188,11 @@ test.describe("drawer/list: detalj kasne fakture (Kl5/PhKl5)", () => {
   test("'Pregledaj podsetnik' otvara POSTOJEĆI dijalog, slanje upisuje 'Poslednji podsetnik'", async ({ page }) => {
     await page.goto(`/kalendar?mesec=${mesecTekuci}&pogled=mesec`);
     const desktop = page.getByTestId("kalendar-desktop");
-    await desktop.getByRole("link", { name: "Otvori" }).click();
+    await desktop.locator('[id^="desktop-otvori-faktura-"]').click();
     const drawer = page.getByRole("dialog", { name: "Kasna faktura" }).first();
     await drawer.getByRole("button", { name: "Pregledaj podsetnik" }).click();
     const dijalog = page.getByRole("dialog", { name: "Pošalji podsetnik" });
     await expect(dijalog).toBeVisible();
-    // Dugme unutar dijaloga ima ISTI tekst kao dugme-okidač na kartici kasne fakture (koja je i dalje u
-    // DOM-u iza dijaloga) - scope-ovano na dijalog da se izbegne "strict mode violation".
     await dijalog.getByRole("button", { name: "Pošalji podsetnik" }).click();
     await expect(dijalog).toHaveCount(0);
     await expect(drawer.getByText("Nije poslat")).toHaveCount(0);
@@ -203,14 +201,15 @@ test.describe("drawer/list: detalj kasne fakture (Kl5/PhKl5)", () => {
   test("'Otpiši fakturu' otvara POSTOJEĆI dijalog storna i uspešno stornira", async ({ page }) => {
     await page.goto(`/kalendar?mesec=${mesecTekuci}&pogled=mesec`);
     const desktop = page.getByTestId("kalendar-desktop");
-    await desktop.getByRole("link", { name: "Otvori" }).click();
+    await desktop.locator('[id^="desktop-otvori-faktura-"]').click();
     const drawer = page.getByRole("dialog", { name: "Kasna faktura" }).first();
     await drawer.getByRole("button", { name: "Otpiši fakturu" }).click();
     await expect(page.getByRole("dialog", { name: /Stornirati fakturu/ })).toBeVisible();
     await page.getByRole("button", { name: "Storniraj fakturu" }).click();
-    // Posle storna faktura više nije "kasni" - drawer se zatvara, kartica "1 faktura kasni" nestaje.
+    // Posle storna faktura više nije "kasni" - drawer se zatvara, kartica "Kasne fakture" nestaje
+    // (uskladi sa okvirima - naslov je sad statičan, ne "N faktura(e) kasni/kasne").
     await expect(page.getByRole("dialog", { name: "Kasna faktura" })).toHaveCount(0);
-    await expect(desktop.getByText("faktura kasni")).toHaveCount(0);
+    await expect(desktop.getByText("Kasne fakture")).toHaveCount(0);
   });
 });
 

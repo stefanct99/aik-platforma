@@ -2,7 +2,7 @@
 // dao direktno u zadatku) - videti izveštaj za tačke koje NISU bile navedene (frejmovi Kl1/Kl3/Kl9 sami
 // nisu dostupni u ovom repozitorijumu) i odluke koje su morale biti donete same.
 import Link from "next/link";
-import { IkonaPlus, IkonaStrelicaDesno, IkonaX, IkonaZvonce } from "@/components/ui/icons";
+import { IkonaStrelicaDesno, IkonaX } from "@/components/ui/icons";
 import dugmeStyles from "@/components/ui/Button.module.css";
 import { Button } from "@/components/ui/Button";
 import { formatNovacPuno } from "@/lib/money";
@@ -24,6 +24,7 @@ import {
   oznakaDana,
   razvrstajZaListu,
   tekstBrojDogadjaja,
+  tipoviUDanu,
   tipoviUDogadjajima,
   type KalendarDogadjaj,
 } from "@/lib/kalendar";
@@ -38,6 +39,7 @@ import type { Pogled, ListaFilter, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
 import { KarticaSledeciRokovi } from "./KarticaSledeciRokovi";
+import { KarticaPodsetnici } from "./KarticaPodsetnici";
 import { KarticaPrazno } from "./KarticaPrazno";
 import { NapomenaIskra } from "./NapomenaIskra";
 import { PanelDetalja } from "./PanelDetalja";
@@ -118,23 +120,18 @@ function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
 }
 
-function Zaglavlje({ hrefPodsetnici, hrefNoviDogadjaj }: { hrefPodsetnici: string; hrefNoviDogadjaj: string }) {
+// Uskladi Kalendar sa okvirima (Kal1/Kal2), druga runda - red sa naslovom "Kalendar" sada ima SAMO
+// segment Mesec/Lista/Godina desno (tačno kao okvir - "Podsetnici" je VEĆ uklonjeno iz ove runde, a
+// "Dodaj događaj" je premešten u karticu Podsetnici, videti izveštaj). "align-items: flex-end" (umesto
+// ranijeg "flex-start") - tačno iz okvira, naslovBlok se poravnava sa donjom ivicom segmenta.
+function Zaglavlje({ mesec, godina, pogled, danas }: { mesec: string; godina: number; pogled: Pogled; danas: Date }) {
   return (
     <div className={styles.zaglavljeRed}>
       <div className={styles.naslovBlok}>
         <h1 className={styles.naslov}>Kalendar</h1>
         <p className={styles.opis}>Rokovi za državu, fakture i ponavljajuće fakture na jednom mestu.</p>
       </div>
-      <div className={styles.zaglavljeDugmad}>
-        <Link id="desktop-otvori-podsetnici" href={hrefPodsetnici} className={styles.dugmeSporedno}>
-          <IkonaZvonce size={18} />
-          Podsetnici
-        </Link>
-        <Link id="desktop-otvori-novi-dogadjaj" href={hrefNoviDogadjaj} className={styles.dugmePrimarno}>
-          <IkonaPlus size={18} />
-          Dodaj događaj
-        </Link>
-      </div>
+      <Segment mesec={mesec} godina={godina} pogled={pogled} danas={danas} />
     </div>
   );
 }
@@ -253,17 +250,10 @@ function MrezaGodine({ podaciGodine, danas }: { podaciGodine: PodaciGodine; dana
   );
 }
 
-function Dogadjaj({ dogadjaj }: { dogadjaj: KalendarDogadjaj }) {
-  return (
-    <span
-      className={`${styles.dogadjaj} ${tipStyles[`bg${kapitalizuj(dogadjaj.tip)}`]} ${tipStyles[`text${kapitalizuj(dogadjaj.tip)}`]}`}
-    >
-      <span className={`${styles.dogadjajTacka} ${tipStyles[`dot${kapitalizuj(dogadjaj.tip)}`]}`} />
-      {dogadjaj.celijaTekst}
-    </span>
-  );
-}
-
+// Navigacija meseca je premeštena UNUTAR kartice kalendara (druga runda, zadatak tačka 1 - "strelice < >
+// i naslov... ide unutar kartice kalendara, u njenu gornju liniju, strelice desno"). "Danas" je dodato
+// pored strelica (zadatak dozvoljava: "stavi ga pored strelica unutar kartice ako može bez narušavanja
+// rasporeda" - stalo je bez skupljanja strelica, videti izveštaj).
 function Mreza({
   godina,
   mesecIndeks,
@@ -280,15 +270,25 @@ function Mreza({
   izabraniDanKljuc: string | null;
 }) {
   const nedelje = nedeljeMeseca(godina, mesecIndeks);
-  const poDanu = new Map<string, KalendarDogadjaj[]>();
-  for (const d of dogadjaji) {
-    const kljuc = `${d.datum.getFullYear()}-${d.datum.getMonth()}-${d.datum.getDate()}`;
-    if (!poDanu.has(kljuc)) poDanu.set(kljuc, []);
-    poDanu.get(kljuc)!.push(d);
-  }
+  const prethodni = susedniMesec(godina, mesecIndeks, -1);
+  const sledeci = susedniMesec(godina, mesecIndeks, 1);
 
   return (
     <div className={styles.mreza}>
+      <div className={styles.navigacijaKartice}>
+        <span className={styles.nazivMesecaKartica}>{nazivIGodinaMeseca(godina, mesecIndeks)}</span>
+        <div className={styles.navigacijaKarticeDugmad}>
+          <Link href={hrefMesec(danas.getFullYear(), danas.getMonth(), "mesec")} className={styles.dugmeDanas}>
+            Danas
+          </Link>
+          <Link href={hrefMesec(prethodni.godina, prethodni.mesecIndeks, "mesec")} className={styles.krugDugmeKartica} aria-label="Prethodni mesec">
+            <IkonaStrelicaDesno size={18} className={styles.strelicaLeva} />
+          </Link>
+          <Link href={hrefMesec(sledeci.godina, sledeci.mesecIndeks, "mesec")} className={styles.krugDugmeKartica} aria-label="Sledeći mesec">
+            <IkonaStrelicaDesno size={18} />
+          </Link>
+        </div>
+      </div>
       <div className={styles.zaglavljeDana}>
         {DANI_SR_KRATKO.map((d) => (
           <span key={d} className={styles.nazivDana}>
@@ -300,7 +300,7 @@ function Mreza({
         <div key={i} className={styles.red}>
           {nedelja.map(({ datum, uMesecu }) => {
             const kljuc = `${datum.getFullYear()}-${datum.getMonth()}-${datum.getDate()}`;
-            const dogadjajiDana = poDanu.get(kljuc) ?? [];
+            const tipovi = tipoviUDanu(dogadjaji, datum);
             const danasnji = isteDatumi(datum, danas);
             const izabran = izabraniDanKljuc === danKljuc(datum);
             return (
@@ -313,8 +313,8 @@ function Mreza({
                   {datum.getDate()}
                 </span>
                 <div className={styles.dogadjajiCelije}>
-                  {dogadjajiDana.map((dog) => (
-                    <Dogadjaj key={dog.kljuc} dogadjaj={dog} />
+                  {tipovi.map((tip) => (
+                    <span key={tip} className={`${styles.tackaDogadjaja} ${tipStyles[`dot${kapitalizuj(tip)}`]}`} />
                   ))}
                 </div>
               </Link>
@@ -591,8 +591,6 @@ export function KalendarDesktop({
 }) {
   const { godina, mesecIndeks } = podaci;
   const mesec = kljucMeseca(godina, mesecIndeks);
-  const prethodni = susedniMesec(godina, mesecIndeks, -1);
-  const sledeci = susedniMesec(godina, mesecIndeks, 1);
   const stavkeListe = filtrirajZaListaFilter(listaDogadjaji, listaFilter);
   const izabraniDanKljuc = izabraniDan ? danKljuc(izabraniDan) : null;
   const dogadjajiIzabranogDana = izabraniDan
@@ -608,13 +606,14 @@ export function KalendarDesktop({
 
   return (
     <div className={styles.desktop} data-testid="kalendar-desktop">
-      <Zaglavlje
-        hrefPodsetnici={hrefOtvoriPodsetnici(mesec, pogled, listaFilter)}
-        hrefNoviDogadjaj={hrefOtvoriNoviDogadjaj(mesec, pogled, listaFilter)}
-      />
+      <Zaglavlje mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
 
-      <div className={styles.kontrole}>
-        {pogled === "lista" ? (
+      {/* Uskladi Kalendar sa okvirima, druga runda - Segment je premešten u Zaglavlje (red sa naslovom).
+          Navigacija meseca (strelice + naziv) je premeštena UNUTAR kartice kalendara (Mreza ispod, tačka
+          1) - za pogled "mesec" ovaj red više ne postoji (okvir nema ništa između zaglavlja i kartice).
+          Lista/Godina OSTAJU nepromenjeni (zadatak: "ne diraju se"). */}
+      {pogled === "lista" ? (
+        <div className={styles.kontrole}>
           <div className={styles.cipoviLista}>
             <Link href={hrefListaFilter("svi")} className={`${styles.cip} ${listaFilter === "svi" ? styles.cipAktivan : ""}`}>
               Svi
@@ -629,24 +628,12 @@ export function KalendarDesktop({
               Kasne
             </Link>
           </div>
-        ) : pogled === "godina" ? (
+        </div>
+      ) : pogled === "godina" ? (
+        <div className={styles.kontrole}>
           <NavigacijaGodine godina={godinaPrikaza} danas={danas} />
-        ) : (
-          <div className={styles.navigacijaMeseca}>
-            <Link href={hrefMesec(prethodni.godina, prethodni.mesecIndeks, pogled)} className={styles.krugDugme} aria-label="Prethodni mesec">
-              <IkonaStrelicaDesno size={16} className={styles.strelicaLeva} />
-            </Link>
-            <span className={styles.nazivMeseca}>{nazivIGodinaMeseca(godina, mesecIndeks)}</span>
-            <Link href={hrefMesec(sledeci.godina, sledeci.mesecIndeks, pogled)} className={styles.krugDugme} aria-label="Sledeći mesec">
-              <IkonaStrelicaDesno size={16} />
-            </Link>
-            <Link href={hrefMesec(danas.getFullYear(), danas.getMonth(), pogled)} className={styles.dugmeDanas}>
-              Danas
-            </Link>
-          </div>
-        )}
-        <Segment mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
-      </div>
+        </div>
+      ) : null}
 
       {pogled === "lista" ? (
         <ListaKartica stavke={stavkeListe} danas={danas} />
@@ -671,12 +658,24 @@ export function KalendarDesktop({
             <div className={styles.bocnaKolona}>
               {izabraniDan ? (
                 <KarticaIzabranogDana datum={izabraniDan} dogadjaji={dogadjajiIzabranogDana} danas={danas} mesec={mesec} />
-              ) : podaci.dogadjajiMeseca.length === 0 ? (
-                <KarticaPrazno hrefDodaj={hrefOtvoriNoviDogadjaj(mesec, pogled, listaFilter)} prefiksId="desktop" />
               ) : (
                 <>
-                  <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} mesec={mesec} prefiksId="desktop" />
-                  <KarticaSledeciRokovi dogadjaji={podaci.dogadjajiMeseca} danas={danas} />
+                  {podaci.dogadjajiMeseca.length === 0 ? (
+                    <KarticaPrazno hrefDodaj={hrefOtvoriNoviDogadjaj(mesec, pogled, listaFilter)} prefiksId="desktop" />
+                  ) : (
+                    <>
+                      <KarticaKasneFakture trenutnoKasneFakture={podaci.trenutnoKasneFakture} mesec={mesec} prefiksId="desktop" />
+                      <KarticaSledeciRokovi dogadjaji={podaci.dogadjajiMeseca} danas={danas} />
+                    </>
+                  )}
+                  {/* Uskladi Kalendar sa okvirima tačka 3 - UVEK prikazana (nezavisna od dogadjajiMeseca,
+                      neophodno da bi "Dodaj" u potpunosti zamenio staro dugme "Podsetnici" u zaglavlju,
+                      videti izveštaj). */}
+                  <KarticaPodsetnici
+                    hrefDodaj={hrefOtvoriPodsetnici(mesec, pogled, listaFilter)}
+                    hrefNoviDogadjaj={hrefOtvoriNoviDogadjaj(mesec, pogled, listaFilter)}
+                    prefiksId="desktop"
+                  />
                 </>
               )}
             </div>

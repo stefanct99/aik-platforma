@@ -1,89 +1,125 @@
+/* Uskladi Kalendar sa okvirima (Kal1/Kal2/PhKal1/PhKal2) tačka 1 - kartica crvenkaste pozadine, naslov
+   statičan "Kasne fakture" (ne broj, za razliku od ranije tekstBrojFakturaKasni), jedan red bez dugmadi
+   (ceo red je link, vidi .red ispod). Boje kartice su POSTOJEĆI tokeni (--color-kalendar-kasni-kartica-*,
+   mereni u ranijoj rundi protiv --color-invoice-late-bg/border) - okvir ima gradijent preko iste bazne
+   pozadine kao ostale kartice umesto flat boje, ali ostatak aplikacije (uključujući ostale dve kartice u
+   ovoj koloni) koristi flat var(--color-surface) bez gradijenta, pa gradijent nije uveden ni ovde (ostaje
+   dosledno sa app-wide konvencijom, videti izveštaj).*/
 .kartica {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 16px;
+  gap: var(--space-2);
+  padding: 20px;
   border-radius: var(--radius-card);
   background: var(--color-kalendar-kasni-kartica-bg);
   border: 1px solid var(--color-kalendar-kasni-kartica-border);
 }
 
-.zaglavlje {
+.naslov {
+  font-size: 1.25rem;
+  color: var(--color-text);
+  letter-spacing: -0.01em;
+}
+
+/* Ceo red je <Link> (okvir: "class=rw" - interaktivan red sa hover pozadinom) - zamenjuje ranija dugmad
+   "Pošalji podsetnik"/"Otvori" (koja okvir ne prikazuje), "Otvori" ostaje dostupno kroz isti drawer koji
+   se ovde otvara (DetaljFakture.tsx već ima "Pregledaj podsetnik"/"Otpiši fakturu"). */
+.red {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.15s ease;
+}
+.red:hover {
+  background: rgba(15, 42, 34, 0.04);
+}
+:global(.appShell[data-theme="tamni"]) .red:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .red:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .red {
+    transition: none;
+  }
+}
+
+/* Ikona u sivom čipu (okvir: 40x40, radius 10, #EFEDE9 svetla/rgba(255,255,255,0.06) tamna) - nijedan
+   postojeći token ne pokriva ovu NEUTRALNU sivu (postojeći --color-icon-chip-* je limeta, rezervisan za
+   "Ponavljajuća"), doslovno iz okvira kao i .boja0-4/segmentirana kontrola u Knjiga prihoda. */
+.ikonaKrug {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #efede9;
+}
+:global(.appShell[data-theme="tamni"]) .ikonaKrug {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ikonaKrug {
+    background: rgba(255, 255, 255, 0.06);
+  }
 }
 
 .ikona {
-  flex: none;
-  color: var(--color-kalendar-kasni-text);
+  color: var(--color-text);
 }
 
-.naslov {
-  font-size: 1rem;
-  color: var(--color-kalendar-kasni-text);
-  white-space: nowrap;
-}
-
-.red {
+.tekst {
+  flex: 1;
+  min-width: 0;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
+  flex-direction: column;
+  gap: 2px;
 }
 
-.klijent {
-  font-size: 1rem;
+/* Druga runda - bez skraćivanja tačkicama (zadatak tačka 4): kad klijent/iznos ne stanu u jedan red,
+   podnaslov ide u novi red (prirodan prelom teksta, white-space: normal) umesto ellipsis-a. */
+.redNaslov {
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.iznos {
-  flex: none;
-  font-size: 1rem;
-  color: var(--color-text);
-  white-space: nowrap;
-}
-
-.detalj {
+.redPodnaslov {
   font-size: 0.875rem;
   color: var(--color-text-muted);
+}
+
+/* Značka "Kasni X dana"/"Kasni" - boje doslovno iz okvira (bliske postojećem --color-alert-danger-*, ali
+   ne identične - pri poređenju snimak-po-snimak razlika bi bila vidljiva, zato tačne vrednosti umesto
+   deljenog tokena, isti princip kao .ikonaKrug iznad). */
+.znacka {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: #fde4e1;
+  color: #9b1c12;
+  font-size: 0.75rem;
   white-space: nowrap;
 }
-
-.dugmad {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: 4px;
+:global(.appShell[data-theme="tamni"]) .znacka {
+  background: rgba(255, 120, 100, 0.16);
+  color: #ff9e92;
 }
-
-.dugmePrimarno {
-  height: 36px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-button);
-  background: var(--btn-primary-bg);
-  color: var(--btn-primary-text);
-  border: 0;
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-.dugmeSporedno {
-  height: 36px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-button);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border-input);
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-/* Ispravka (Korak 10f-4) - "Otvori" je <Link>, nasleđivao stil linka (podvučeno/podebljano). Isto
-   obrazloženje/isti princip kao DetaljPoreza.module.css ".linkDugme". */
-.linkDugme {
-  font-weight: 400 !important;
-  text-decoration: none !important;
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znacka {
+    background: rgba(255, 120, 100, 0.16);
+    color: #ff9e92;
+  }
 }

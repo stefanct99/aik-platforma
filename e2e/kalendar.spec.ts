@@ -65,17 +65,24 @@ test.describe("mesec sa događajima", () => {
     page,
   }) => {
     await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
-    await expect(page.getByText(/dospeva$/).first()).toBeVisible();
+    // Ćelije mreže od druge runde ("uskladi sa okvirima") više nemaju NIKAKAV tekst (samo tačkice,
+    // Kal1/Kal2) - "faktura se prikazuje u svom mesecu" se sad proverava preko kartice "Sledeći rokovi"
+    // (koja je i dalje tekstualna i ostaje skopirana na dogadjajiMeseca), umesto preko celijaTekst-a.
+    await expect(page.getByText("Acme Inc. (E2E)").first()).toBeVisible();
     // Desktop i Telefon su OBA u DOM-u istovremeno (CSS bira koji se vidi - videti KalendarEkran.tsx),
-    // pa deljeni tekst (karticа "kasni") postoji dvaput - .first() bira vidljivu instancu na podrazumevanom
-    // Playwright viewportu (1280px, tačno na granici desktop CSS-a).
-    await expect(page.getByText("1 faktura kasni").first()).toBeVisible();
+    // pa deljeni tekst (naslov kartice "Kasne fakture") postoji dvaput - .first() bira vidljivu instancu
+    // na podrazumevanom Playwright viewportu (1280px, tačno na granici desktop CSS-a). Naslov je sad
+    // statičan ("Kasne fakture", uskladi sa okvirima Kal1/Kal2 - ranije "1 faktura kasni").
+    await expect(page.getByText("Kasne fakture").first()).toBeVisible();
     await expect(page.getByText("Dinarska Firma (E2E)").first()).toBeVisible();
   });
 
   test("ponavljajuća faktura se prikazuje u mesecu sledećeg slanja, sa nazivom klijenta", async ({ page }) => {
     await page.goto(`/kalendar?mesec=${recurringKljuc}&pogled=mesec`);
-    await expect(page.getByText("Acme Inc. (E2E) se šalje")).toBeVisible();
+    // Ćelije mreže od druge runde više nemaju celijaTekst ("Acme Inc. (E2E) se šalje") - proverava se
+    // preko kartice "Sledeći rokovi" (i dalje tekstualna, skopirana na dogadjajiMeseca), isto kao
+    // iznad za "dospeva" fakturu.
+    await expect(page.getByText("Acme Inc. (E2E)").first()).toBeVisible();
   });
 
   test("Lista: 'Kasni' grupa prva (nezavisno od meseca), čipovi Svi/Država/Fakture/Kasne", async ({ page }) => {
@@ -98,12 +105,17 @@ test.describe("mesec sa događajima", () => {
     await expect(desktop.getByText("Acme Inc. (E2E)").first()).toBeVisible();
   });
 
-  // "Podsetnici" je od Koraka 10f-4 PRAVA akcija (otvara panel - videti e2e/kalendar-podsetnici.spec.ts).
+  // "Podsetnici" je od Koraka 10f-4 PRAVA akcija (otvara panel - videti e2e/kalendar-podsetnici.spec.ts) -
+  // uskladi sa okvirima (Kal1/Kal2) je dugme premestilo iz zaglavlja u karticu Podsetnici ("Dodaj").
   // "Dodaj događaj" je od Koraka 10f-6 TAKOĐE prava akcija (otvara PanelDogadjaj, videti
-  // e2e/kalendar-dogadjaji.spec.ts) - i dalje <Link>, ali više nije vizuelni stub.
-  test("zaglavlje: 'Podsetnici' i 'Dodaj događaj' su pravi linkovi (otvaraju panel)", async ({ page }) => {
+  // e2e/kalendar-dogadjaji.spec.ts) - druga runda ("uskladi sa okvirima") ga je TAKOĐE premestila iz
+  // zaglavlja, u ISTU karticu Podsetnici (zadatak ga ne pominje za telefon ni traži uklanjanje sa
+  // desktopa - videti izveštaj), isti id ("desktop-otvori-novi-dogadjaj").
+  test("'Dodaj' i 'Dodaj događaj' (oba u kartici Podsetnici) su pravi linkovi (otvaraju panel)", async ({
+    page,
+  }) => {
     await page.goto(`/kalendar?mesec=${dospevaKljuc}&pogled=mesec`);
-    const podsetnici = page.getByTestId("kalendar-desktop").getByRole("link", { name: "Podsetnici" });
+    const podsetnici = page.getByTestId("kalendar-desktop").getByRole("link", { name: "Dodaj", exact: true });
     const dodajDogadjaj = page.locator("#desktop-otvori-novi-dogadjaj");
     await expect(podsetnici).toBeVisible();
     await expect(podsetnici).toBeEnabled();
@@ -116,8 +128,10 @@ test.describe("mesec sa događajima", () => {
     await expect(page.getByText("Država", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Ponavljajuća", { exact: true }).first()).toBeVisible();
     // "exact: true" (ispravka 10f-2) - BEZ toga, Playwright-ovo podrazumevano podstring/bez-velikih-slova
-    // poređenje imena pogađa i ćelije mreže (sad <Link>, Kl2) čiji celijaTekst sadrži "dospeva" ("25/26-13
-    // dospeva") - to je ISPRAVNO dugme za IZBOR DANA, ne čip filtera koji ovaj test proverava da ne postoji.
+    // poređenje imena bi pogodio bilo koji drugi link čiji vidljiv tekst sadrži "dospeva" (npr. u kartici
+    // izabranog dana) - ćelije mreže od druge runde ("uskladi sa okvirima") više nemaju NIKAKAV tekst
+    // (samo tačkice, Kal1/Kal2), pa test proverava da čip filtera (koji bi imao TAČNO ovu labelu) ne
+    // postoji u pogledu Mesec.
     await expect(page.getByRole("link", { name: "Dospeva", exact: true })).toHaveCount(0);
   });
 

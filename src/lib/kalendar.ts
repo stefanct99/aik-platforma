@@ -17,7 +17,10 @@ export type KalendarDogadjaj = {
   tip: DogadjajTip;
   datum: Date;
   kljuc: string; // jedinstven (tip + id) - za dedupliranje kasni/mesec skupova i React key
-  celijaTekst: string; // kratak tekst za ćeliju meseca (desktop) - skraćen (ellipsis dozvoljen)
+  // Kratak tekst stavke - ranije prikazan u ćeliji meseca (desktop), od "uskladi sa okvirima" druge
+  // runde mreža ima samo tačkice (Kal1/Kal2), ovo polje sad koristi samo naslov reda u kartici izabranog
+  // dana (desktop i telefon).
+  celijaTekst: string;
   naslov: string; // pun naziv (klijent, ili "Porez i doprinosi za {mesec}") - bez broja fakture
   brojFakture: string | null; // "25/26-11" - samo za fakture (dospeva/kasni), Lista red ga dodaje ispred naziva
   tipLabela: string; // podnaslov reda u Listi NA DESKTOPU ("Plaćanje državi", "Dospeva", "Dospelo D.M., kasni N dana"...)
@@ -160,6 +163,26 @@ export function kratakDatum(datum: Date): string {
   const dan = String(datum.getDate()).padStart(2, "0");
   const mesec = String(datum.getMonth() + 1).padStart(2, "0");
   return `${dan}.${mesec}.`;
+}
+
+export type StatusRokaPrikaz = "uskoro" | "izdata" | "placeno";
+
+// statusRokaZaPrikaz (desna kartica "Sledeći rokovi", zadatak "uskladi Kalendar sa okvirima" tačka 2) -
+// 3 moguća statusa iz okvira (Kal1/Kal2): "Uskoro" (rok u narednih 7 dana), "Izdata" (faktura izdata a
+// nije plaćena - samo "dospeva" tip, koji je po definiciji neplaćen i još ne kasni), "Plaćeno" (plaćena
+// faktura ili postojeća TaxPayment uplata za tu obavezu - STRUKTURNO se nikad ne vraća odavde: postojeća
+// sastaviDogadjajeMeseca iznad nikad ne stavlja već plaćenu državnu obavezu niti plaćenu fakturu u
+// dogadjajiMeseca, zadatak traži da se ta logika ne menja - videti izveštaj). Vraća null kad status ne
+// može pouzdano da se odredi iz postojećih podataka (zadatak: "ako ne može... ne prikazuj oznaku...
+// javi mi") - "kasni" (nema "kasni" status u ponuđena tri, "Izdata" bi bilo pogrešno za već kasnu
+// stavku), "ponavljajuca"/"moj" (nisu ni faktura ni poreska obaveza), i "drzava" stavka čiji je rok već
+// prošao a nije plaćena, ili je rok dalje od 7 dana unapred (redak slučaj - nema odgovarajuću oznaku od
+// ponuđene tri, "Izdata" je rezervisano za fakture).
+export function statusRokaZaPrikaz(dogadjaj: KalendarDogadjaj, danas: Date): StatusRokaPrikaz | null {
+  const danaDoRoka = Math.round((dogadjaj.datum.getTime() - danas.getTime()) / 86400000);
+  if (dogadjaj.tip === "dospeva") return danaDoRoka <= 7 ? "uskoro" : "izdata";
+  if (dogadjaj.tip === "drzava") return danaDoRoka >= 0 && danaDoRoka <= 7 ? "uskoro" : null;
+  return null;
 }
 
 // Pun datum "16.11.2026." (ispravka 10f-2, drawer Kl4/Kl5: "Rok 16.11.2026.", "Izdata 20.10.2026.") - NE

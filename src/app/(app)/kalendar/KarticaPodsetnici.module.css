@@ -1,0 +1,72 @@
+/* Uskladi Kalendar sa okvirima (Kal1/Kal2/PhKal1/PhKal2) tačka 3/4 - naslov + dugme "Dodaj" (zamenjuje
+   staro dugme "Podsetnici" u zaglavlju) + tekst za prazno stanje. */
+.kartica {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.zaglavlje {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.naslov {
+  font-size: 1.25rem;
+  color: var(--color-text);
+  letter-spacing: -0.01em;
+}
+
+/* Doslovno iz okvira (height 40/padding 0 18/radius 10/border rgba(22,26,23,0.18)) - bliska postojećoj
+   .dugmeSporedno (KalendarDesktop.module.css), ali ta je merena pre nego što su pravi Kal1/Kal2 okviri
+   bili dostupni (radius 6 umesto 10) - zato nova, tačna vrednost ovde umesto ponovne upotrebe. */
+.dugmeDodaj {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid rgba(22, 26, 23, 0.18);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.dugmeDodaj:hover,
+.dugmeDodaj:focus,
+.dugmeDodaj:active {
+  text-decoration: none;
+}
+:global(.appShell[data-theme="tamni"]) .dugmeDodaj {
+  background: #1a1f1b;
+  color: #f1f3ef;
+  border-color: rgba(255, 255, 255, 0.217);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .dugmeDodaj {
+    background: #1a1f1b;
+    color: #f1f3ef;
+    border-color: rgba(255, 255, 255, 0.217);
+  }
+}
+
+.prazno {
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}
+
+/* Treća runda - "Dodaj događaj" je sad direktno dete .kartica (flex-direction: column, default
+   align-items: stretch), ne više unutar .zaglavlje - bez ovoga bi se dugme razvuklo na punu širinu
+   kartice umesto da stoji uz levu ivicu, u svojoj prirodnoj širini (zadatak: "uz levu ivicu"). */
+.dugmeNoviDogadjaj {
+  align-self: flex-start;
+}

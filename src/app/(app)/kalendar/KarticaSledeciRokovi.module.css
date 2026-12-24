@@ -1,7 +1,10 @@
+/* Uskladi Kalendar sa okvirima (Kal1/Kal2/PhKal1/PhKal2) tačka 2 - red bez linije-razdvojnika između
+   stavki (okvir nema border-top, samo padding+radius po redu, isti princip kao "rw" red u Knjiga
+   prihoda), BEZ kolone iznosa (zamenjena značkom statusa). */
 .kartica {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   padding: 20px;
   border-radius: var(--radius-card);
   background: var(--color-surface);
@@ -11,6 +14,7 @@
 .naslov {
   font-size: 1.25rem;
   color: var(--color-text);
+  letter-spacing: -0.01em;
 }
 
 .prazno {
@@ -29,22 +33,34 @@
 .red {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--color-border);
-}
-.lista > .red:first-child {
-  border-top: 0;
+  gap: 12px;
+  padding: 10px 8px;
+  border-radius: 12px;
 }
 
+/* Ista neutralna siva čipa ikona kao u KarticaKasneFakture.module.css (.ikonaKrug) - nije deljena klasa
+   jer su ovo dva odvojena CSS modula, ista vrednost namerno ponovljena (doslovno iz okvira). */
 .ikonaKrug {
   flex: none;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
+  background: #efede9;
+}
+:global(.appShell[data-theme="tamni"]) .ikonaKrug {
+  background: rgba(255, 255, 255, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .ikonaKrug {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.ikona {
+  color: var(--color-text);
 }
 
 .tekst {
@@ -55,23 +71,67 @@
   gap: 2px;
 }
 
+/* Druga runda - bez skraćivanja tačkicama (zadatak tačka 4, isto obrazloženje kao
+   KarticaKasneFakture.module.css .redPodnaslov). */
 .rokNaslov {
-  font-size: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
   color: var(--color-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .rokDatum {
   font-size: 0.875rem;
   color: var(--color-text-muted);
+}
+
+.znacka {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  font-size: 0.75rem;
   white-space: nowrap;
 }
 
-.iznos {
-  flex: none;
-  font-size: 1rem;
-  color: var(--color-text);
-  white-space: nowrap;
+/* "Uskoro" se POKLAPA sa postojećim --color-badge-warning-* (potvrđeno poređenjem heksova u obe teme) -
+   jedini od tri statusa koji ima tačan postojeći token, zato se ovde ponovo koristi umesto doslovne boje. */
+.znackaUskoro {
+  background: var(--color-badge-warning-bg);
+  color: var(--color-badge-warning-text);
+}
+
+/* "Izdata"/"Plaćeno" nemaju odgovarajući postojeći token (postojeći --color-alert-danger / --color-icon-chip
+   tokeni su blizu, ali ne identični okviru pri poređenju snimaka) - doslovne vrednosti iz okvira. */
+.znackaIzdata {
+  background: #eeebe6;
+  color: #4a4f4b;
+}
+:global(.appShell[data-theme="tamni"]) .znackaIzdata {
+  background: rgba(255, 255, 255, 0.08);
+  color: #c9cfca;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znackaIzdata {
+    background: rgba(255, 255, 255, 0.08);
+    color: #c9cfca;
+  }
+}
+
+/* "Plaćeno" (videti statusRokaZaPrikaz - strukturno se nikad ne vraća kroz postojeće podatke, boja/klasa
+   ostaje spremna za slučaj da se izvor podataka kasnije promeni, videti izveštaj). */
+.znackaPlaceno {
+  background: #e3f2c4;
+  color: #2c5a12;
+}
+:global(.appShell[data-theme="tamni"]) .znackaPlaceno {
+  background: rgba(200, 241, 105, 0.14);
+  color: #c8f169;
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .znackaPlaceno {
+    background: rgba(200, 241, 105, 0.14);
+    color: #c8f169;
+  }
 }

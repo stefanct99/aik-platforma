@@ -35,10 +35,13 @@ test.afterAll(() => {
 });
 
 test.describe("otvaranje panela", () => {
-  test("desktop: dugme 'Podsetnici' u zaglavlju otvara drawer, X zatvara, fokus se vraća", async ({ page }) => {
+  test("desktop: dugme 'Dodaj' u kartici Podsetnici otvara drawer, X zatvara, fokus se vraća", async ({ page }) => {
+    // Uskladi sa okvirima (Kal1/Kal2) - staro dugme "Podsetnici" u zaglavlju je uklonjeno, zamenjeno
+    // dugmetom "Dodaj" u kartici Podsetnici (treća kartica desne kolone) - isti id/href, i dalje UVEK
+    // prikazano (nezavisno od toga da li mesec ima događaja, videti KarticaPodsetnici.tsx).
     await page.goto("/kalendar?pogled=mesec");
     const desktop = page.getByTestId("kalendar-desktop");
-    const dugmeOtvori = desktop.getByRole("link", { name: "Podsetnici" });
+    const dugmeOtvori = desktop.getByRole("link", { name: "Dodaj", exact: true });
     await dugmeOtvori.click();
 
     const drawer = page.getByRole("dialog", { name: "Podsetnici" }).first();
@@ -50,7 +53,7 @@ test.describe("otvaranje panela", () => {
     await expect(dugmeOtvori).toBeFocused();
   });
 
-  test("telefon: dugme 'Podsetnici' (ispod opisa, iznad Mesec/Lista/Godina) otvara donji list, bez drugog zvonca u zaglavlju", async ({
+  test("telefon: dugme 'Dodaj' u kartici Podsetnici otvara donji list, bez drugog zvonca u zaglavlju", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 365, height: 900 });
@@ -59,7 +62,7 @@ test.describe("otvaranje panela", () => {
     // Samo JEDNO zvonce u zaglavlju (globalno, Obaveštenja) - ispravka je uklonila drugo (bilo je pored
     // naslova "Kalendar" u prvoj verziji ovog koraka).
     await expect(page.getByRole("button", { name: "Obaveštenja" })).toHaveCount(1);
-    const dugmeOtvori = telefon.getByRole("link", { name: "Podsetnici" });
+    const dugmeOtvori = telefon.getByRole("link", { name: "Dodaj", exact: true });
     await expect(dugmeOtvori).toBeVisible();
     await dugmeOtvori.click();
 
@@ -74,7 +77,7 @@ test.describe("otvaranje panela", () => {
     // POSLE prvog render-a, pa direktan SSR-otvoren panel (hard navigacija) rizikuje da stigne Escape pre
     // nego što se listener prikači - klik otvara panel KROZ već-mountovano drvo, bez te trke.
     await page.goto("/kalendar?pogled=mesec");
-    await page.getByTestId("kalendar-desktop").getByRole("link", { name: "Podsetnici" }).click();
+    await page.getByTestId("kalendar-desktop").getByRole("link", { name: "Dodaj", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Podsetnici" }).first()).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page).not.toHaveURL(/podsetnici=/);
@@ -300,16 +303,16 @@ for (const tema of ["light", "dark"] as const) {
       expect(skrol).toBeLessThanOrEqual(klijent + 1);
     });
 
-    // Ispravka (screenshot zahtev) - telefon sa ZATVORENIM panelom, da se vidi novo dugme "Podsetnici" u
-    // zaglavlju (ispod opisa, iznad Mesec/Lista/Godina).
+    // Ispravka (screenshot zahtev) - telefon sa ZATVORENIM panelom, da se vidi dugme "Dodaj" u kartici
+    // Podsetnici (uskladi sa okvirima - ranije dugme "Podsetnici" u zaglavlju, sad uklonjeno).
     if (sirina.naziv === "telefon") {
-      test(`${tema}/telefon: zatvoren panel - dugme 'Podsetnici' u zaglavlju, bez horizontalnog skrola`, async ({
+      test(`${tema}/telefon: zatvoren panel - dugme 'Dodaj' u kartici Podsetnici, bez horizontalnog skrola`, async ({
         page,
       }) => {
         await page.emulateMedia({ colorScheme: tema });
         await page.setViewportSize({ width: sirina.width, height: sirina.height });
         await page.goto("/kalendar?pogled=mesec");
-        await expect(page.getByTestId("kalendar-telefon").getByRole("link", { name: "Podsetnici" })).toBeVisible();
+        await expect(page.getByTestId("kalendar-telefon").getByRole("link", { name: "Dodaj", exact: true })).toBeVisible();
 
         const { skrol, klijent } = await page.evaluate(() => ({
           skrol: document.documentElement.scrollWidth,

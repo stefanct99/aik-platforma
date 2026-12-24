@@ -15,25 +15,6 @@
   gap: 4px;
 }
 
-/* "Podsetnici" (Korak 10f-4, ispravka) - ISTI recept kao KalendarDesktop.module.css ".dugmeSporedno" (ne
-   deljena klasa - svaki raspored ima sopstveni CSS modul, isti obrazac kao ostatak projekta), mere/boje
-   iz zadatka su već tačno ovi postojeći tokeni. */
-.dugmeSporedno {
-  align-self: flex-start;
-  height: 40px;
-  padding: 0 16px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  border-radius: var(--radius-button);
-  background: var(--color-surface);
-  color: var(--color-text);
-  border: 1px solid var(--color-border-input);
-  font-size: 0.875rem;
-  white-space: nowrap;
-  text-decoration: none;
-}
-
 .naslov {
   margin: 0;
   font-size: 2rem;
@@ -141,6 +122,43 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   padding: 8px 4px;
+}
+
+/* Navigacija meseca UNUTAR kartice kalendara (druga runda, zadatak tačka 3 - isto obrazloženje kao
+   KalendarDesktop.module.css .navigacijaKartice). */
+.navigacijaKartice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 4px 8px;
+}
+
+.nazivMesecaKartica {
+  font-size: 1.25rem;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+
+.navigacijaKarticeDugmad {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Strelice meseca (36x36, radius 10, bez pozadine) - doslovno iz okvira (PhKal1/PhKal2), zamenjuje
+   nekadašnju .navigacijaMeseca/.krugDugme (40px pun krug, van kartice) SAMO za mesec - Godina i dalje
+   koristi .krugDugme (ne diraju se, zadatak). */
+.krugDugmeKartica {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: transparent;
+  border: 1px solid var(--color-border-input);
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .zaglavljeDana {

@@ -1,14 +1,13 @@
-// Kartica "kasna faktura" (Kl1/PhKl1, ispravka 10f-1; dugmad povezana u 10f-2) - deljena između desktop i
-// telefon prikaza (zadatak: "iste kao desktop, pune širine"). "Pošalji podsetnik" otvara POSTOJEĆI
-// dijalog (PodsetnikDialog), "Otvori" otvara drawer/list detalja fakture (Kl5/PhKl5) - "mesec" treba samo
-// da sastavi href (nema potrebe za "dan", drawer radi nezavisno od izabranog dana - ova faktura možda i
-// NIJE u prikazanom mesecu, "trenutnoKasneFakture" je globalno, zadatak).
+// Kartica "Kasne fakture" (Kal1/Kal2/PhKal1/PhKal2, zadatak "uskladi Kalendar sa okvirima" tačka 1) -
+// deljena između desktop i telefon prikaza. Red je ceo klikabilan <Link> na detalj fakture (umesto
+// ranijih dugmadi "Pošalji podsetnik"/"Otvori" - okvir ne prikazuje nijedno dugme u ovom redu, samo ikonu
+// upozorenja + naslov/podnaslov + značku "Kasni X dana"). "Pošalji podsetnik" je i dalje dostupno iz
+// drawer-a koji se ovde otvara (DetaljFakture.tsx već ima "Pregledaj podsetnik") - funkcija nije
+// izgubljena, samo premeštena, videti izveštaj.
 import Link from "next/link";
 import { IkonaUpozorenje } from "@/components/ui/icons";
-import dugmeStyles from "@/components/ui/Button.module.css";
 import { formatNovacPuno } from "@/lib/money";
-import { tekstBrojFakturaKasni, type KalendarDogadjaj } from "@/lib/kalendar";
-import { DugmePodsetnik } from "./DugmePodsetnik";
+import type { KalendarDogadjaj } from "@/lib/kalendar";
 import styles from "./KarticaKasneFakture.module.css";
 
 export function KarticaKasneFakture({
@@ -18,46 +17,33 @@ export function KarticaKasneFakture({
 }: {
   trenutnoKasneFakture: KalendarDogadjaj[];
   mesec: string;
-  /** "desktop"/"telefon" - kartica postoji ISTOVREMENO u oba stabla (CSS bira koje se vidi), zato "id"
-      dugmeta "Otvori" mora biti različit po stablu (dva ista id-a u istom dokumentu bi pokvarila fokus-
-      vraćanje PanelDetalja.tsx posle zatvaranja panela). */
-  prefiksId: string;
+  /** Kartica postoji ISTOVREMENO u oba stabla (CSS bira koje se vidi), zato "id" reda mora biti
+      različit po stablu (dva ista id-a u istom dokumentu bi pokvarila fokus-vraćanje PanelDetalja.tsx
+      posle zatvaranja panela); "telefon" takođe bira kraći tekst značke ("Kasni", bez broja dana -
+      zadatak tačka 1: "na telefonu samo 'Kasni'"). */
+  prefiksId: "desktop" | "telefon";
 }) {
   if (trenutnoKasneFakture.length === 0) return null;
   const najkasnija = trenutnoKasneFakture[0];
   const invoiceId = najkasnija.kljuc.replace("faktura-", "");
   const hrefOtvori = `/kalendar?mesec=${mesec}&pogled=mesec&detalj=faktura-${invoiceId}`;
+  const znacka = prefiksId === "telefon" ? "Kasni" : najkasnija.mobilniPodnaslov;
 
   return (
     <div className={styles.kartica}>
-      <div className={styles.zaglavlje}>
-        <IkonaUpozorenje size={18} className={styles.ikona} />
-        <span className={styles.naslov}>{tekstBrojFakturaKasni(trenutnoKasneFakture.length)}</span>
-      </div>
-      <div className={styles.red}>
-        <span className={styles.klijent}>{najkasnija.naslov}</span>
-        <span className={styles.iznos}>{formatNovacPuno(najkasnija.iznosPara ?? 0, najkasnija.valuta)}</span>
-      </div>
-      <span className={styles.detalj}>
-        {najkasnija.brojFakture}, {najkasnija.tipLabela.replace(/^Dospelo \d{2}\.\d{2}\., /, "")}
-      </span>
-      <div className={styles.dugmad}>
-        <DugmePodsetnik
-          invoiceId={invoiceId}
-          broj={najkasnija.brojFakture ?? ""}
-          billingEmail={najkasnija.billingEmail}
-          jezik={najkasnija.jezik ?? "sr"}
-          tekst="Pošalji podsetnik"
-          varijanta="primarno"
-        />
-        <Link
-          id={`${prefiksId}-otvori-faktura-${invoiceId}`}
-          href={hrefOtvori}
-          className={`${dugmeStyles.dugme} ${dugmeStyles.sekundarno} ${styles.linkDugme}`}
-        >
-          Otvori
-        </Link>
-      </div>
+      <span className={styles.naslov}>Kasne fakture</span>
+      <Link id={`${prefiksId}-otvori-faktura-${invoiceId}`} href={hrefOtvori} className={styles.red}>
+        <span className={styles.ikonaKrug}>
+          <IkonaUpozorenje size={20} className={styles.ikona} />
+        </span>
+        <span className={styles.tekst}>
+          <span className={styles.redNaslov}>{najkasnija.brojFakture ? `Faktura ${najkasnija.brojFakture}` : najkasnija.naslov}</span>
+          <span className={styles.redPodnaslov}>
+            {najkasnija.naslov} · {formatNovacPuno(najkasnija.iznosPara ?? 0, najkasnija.valuta)}
+          </span>
+        </span>
+        <span className={styles.znacka}>{znacka}</span>
+      </Link>
     </div>
   );
 }

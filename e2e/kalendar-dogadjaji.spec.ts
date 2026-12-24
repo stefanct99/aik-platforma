@@ -41,14 +41,15 @@ test.afterAll(() => ociscenaBaza());
 test.describe("dodavanje (desktop)", () => {
   test.afterEach(() => ociscenaBaza());
 
-  test("iz zaglavlja - otvara drawer 'Dodaj događaj', snimanje zatvara panel i prikazuje dan u kartici", async ({
+  test("iz kartice Podsetnici - otvara drawer 'Dodaj događaj', snimanje zatvara panel i prikazuje dan u kartici", async ({
     page,
   }) => {
     const mesec = kljucMeseca(new Date());
     await page.goto(`/kalendar?mesec=${mesec}&pogled=mesec`);
     const desktop = page.getByTestId("kalendar-desktop");
-    // Dugme iz zaglavlja - lokator po id-u, pošto prazan mesec ISTOVREMENO prikazuje i dugme iz
-    // praznog stanja (ista labela "Dodaj događaj").
+    // Dugme iz kartice Podsetnici (premešteno iz zaglavlja, "uskladi sa okvirima" druga runda, isti
+    // id) - lokator po id-u, pošto prazan mesec ISTOVREMENO prikazuje i dugme iz praznog stanja (ista
+    // labela "Dodaj događaj").
     await desktop.locator("#desktop-otvori-novi-dogadjaj").click();
 
     const drawer = page.getByRole("dialog", { name: "Dodaj događaj" }).first();

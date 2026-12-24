@@ -62,7 +62,8 @@ test.describe("drzava - 'Označi kao plaćeno' plaća CEO mesec (10f-3)", () => 
 
     await page.goto(`/kalendar?mesec=${mesec}&pogled=mesec&dan=${dan}`);
     const desktop = page.getByTestId("kalendar-desktop");
-    // .first() - isti tekst se javlja i u ćeliji mreže (celijaTekst) i u redu kartice dana istovremeno.
+    // .first() - zadržano kao bezbedna navika za getByText (ćelija mreže OD DRUGE RUNDE "uskladi sa
+    // okvirima" više nema tekst, samo tačkice - ranije je isti tekst bio i tamo i u kartici dana).
     await expect(desktop.getByText("Porez i doprinosi", { exact: true }).first()).toBeVisible();
 
     await desktop.getByRole("button", { name: "Označi kao plaćeno" }).click();
@@ -367,7 +368,8 @@ test.describe("faktura - 'Označi kao plaćeno' (10f-3)", () => {
 
     await page.goto(`/kalendar?mesec=${mesecTekuci}&pogled=mesec`);
     const desktop = page.getByTestId("kalendar-desktop");
-    await desktop.getByRole("link", { name: "Otvori" }).click();
+    // Uskladi sa okvirima (Kal1/Kal2) - ceo red je sad <Link> (ranije odvojeno dugme "Otvori").
+    await desktop.locator('[id^="desktop-otvori-faktura-"]').click();
     const drawer = page.getByRole("dialog", { name: "Kasna faktura" }).first();
     await drawer.getByRole("button", { name: "Označi kao plaćeno" }).click();
 
@@ -377,7 +379,8 @@ test.describe("faktura - 'Označi kao plaćeno' (10f-3)", () => {
 
     await expect(dijalog).toHaveCount(0);
     await expect(page.getByRole("dialog", { name: "Kasna faktura" })).toHaveCount(0);
-    await expect(desktop.getByText("faktura kasni")).toHaveCount(0);
+    // Naslov kartice je sad statičan ("Kasne fakture", uskladi sa okvirima) - nestaje kad nema kasnih.
+    await expect(desktop.getByText("Kasne fakture")).toHaveCount(0);
   });
 
   test("donji list (telefon, faktura koja dospeva) - otvara POSTOJEĆI dijalog, uspešno plaća, list se zatvara", async ({

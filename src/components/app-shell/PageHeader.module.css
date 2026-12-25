@@ -36,6 +36,15 @@
   }
 }
 
+/* nivo={2} (unutrašnji naslov sekcije /podesavanja/* podstranica) - poništava gornji desktop-bump na
+   2rem, ostaje 1.5rem na SVIM širinama (zadatak "manja izmena Podešavanja": jasnija hijerarhija ispod
+   nivo={1} "Podešavanja" naslova stranice koji ostaje 2rem/1.5rem kao i do sada). */
+@media (min-width: 1280px) {
+  .naslovSekcija {
+    font-size: 1.5rem;
+  }
+}
+
 /* Podnaslov se NE prikazuje na telefonu (zadatak, tačka A - nijedan od tri telefon-okvira PhKal1/PhKp1/
    PhPrz1 ga nema, strukturna razlika potvrđena u pregledu, ne samo stil) - vraća se na ISTOM prelomu na
    kom app-shell prelazi na mobilni raspored (BottomNav umesto Sidebar-a) - potvrđeno da je to 1280px u

@@ -19,9 +19,14 @@ export function PageHeader({
   nivo?: 1 | 2;
 }) {
   const NaslovOznaka = nivo === 2 ? "h2" : "h1";
+  // nivo={2} (unutrašnji naslov sekcije /podesavanja/* podstranica, zadatak "jasnija hijerarhija") -
+  // OSTAJE 1.5rem i na desktopu (ne skalira na 2rem na 1280px kao nivo={1} "Podešavanja" stranice iznad
+  // njega u PodesavanjaShell-u) - weight 500/letter-spacing -0.02em/razmak 4px već deljeni sa .naslov,
+  // nepromenjeni.
+  const klasaNaslov = nivo === 2 ? `${styles.naslov} ${styles.naslovSekcija}` : styles.naslov;
   const tekst = (
     <div className={styles.zaglavlje}>
-      <NaslovOznaka className={styles.naslov}>{naslov}</NaslovOznaka>
+      <NaslovOznaka className={klasaNaslov}>{naslov}</NaslovOznaka>
       {opis && <p className={styles.opis}>{opis}</p>}
     </div>
   );

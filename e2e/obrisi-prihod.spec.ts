@@ -31,7 +31,7 @@ function parsirajSrBroj(tekst: string): number {
 // na dnu tabele - taj red je u DOM-u SAMO za AKTIVNI tab (druga tabela se uopšte ne renderuje), zato
 // procitajIznos prvo prebaci na traženi tab.
 function brojUplataLokator(page: Page, naslov: string) {
-  return page.getByRole("button", { name: new RegExp(`^${naslov}`) }).locator("span").first();
+  return page.getByRole("tab", { name: new RegExp(`^${naslov}`) }).locator("span").first();
 }
 
 async function procitajUplata(page: Page, naslov: string): Promise<number> {
@@ -43,7 +43,7 @@ async function procitajIznos(page: Page, naslov: string): Promise<number> {
   // Red "Ukupno ... prihodi" postoji SAMO kad tab ima bar jednu uplatu (prazno stanje nema tabelu
   // uopšte) - bez ove provere, čitanje kad je broj="0" bi večno čekalo red koji ne postoji.
   if ((await brojUplataLokator(page, naslov).innerText()) === "0") return 0;
-  await page.getByRole("button", { name: new RegExp(`^${naslov}`) }).click();
+  await page.getByRole("tab", { name: new RegExp(`^${naslov}`) }).click();
   const vrsta = naslov === "Devizni prihodi" ? "devizni" : "dinarski";
   const tekst = await page
     .locator("tr", { hasText: `Ukupno ${vrsta} prihodi` })
@@ -124,7 +124,7 @@ test("brisanje dinarskog prihoda bez fakture - zbir i procenat limita se smanjuj
   await page.getByRole("button", { name: "Sačuvaj prihod" }).click();
   await sacekajIProcitajIznos(page, "Dinarski prihodi", preUplata + 1);
 
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await otvoriPanelZaRed(page, "55.000,00");
   await kliknuObrisiIPotvrdi(page);
 
@@ -153,7 +153,7 @@ test("brisanje deviznog prihoda bez fakture - zbir se smanjuje nazad na prethodn
   await page.getByRole("button", { name: "Sačuvaj prihod" }).click();
   await sacekajIProcitajIznos(page, "Devizni prihodi", preUplata + 1);
 
-  await page.getByRole("button", { name: /^Devizni prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Devizni prihodi/ }).click();
   await otvoriPanelZaRed(page, "321,00 €");
   await kliknuObrisiIPotvrdi(page);
 
@@ -176,7 +176,7 @@ test("'Odustani' u dijalogu ne briše ništa", async ({ page }) => {
   await page.getByRole("button", { name: "Sačuvaj prihod" }).click();
   await sacekajIProcitajIznos(page, "Dinarski prihodi", preUplata + 1);
 
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await otvoriPanelZaRed(page, "777,00");
   await page.getByRole("button", { name: "Obriši prihod" }).click();
   await expect(page.getByText("Obrisati prihod?")).toBeVisible();
@@ -216,7 +216,7 @@ test("brisanje prihoda vezanog za fakturu: faktura izlazi iz 'Plaćene' i prelaz
   const pre30 = await procitajBroj30Dana(page);
 
   await page.goto("/knjiga-prihoda");
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await otvoriPanelZaRed(page, broj);
   await page.getByRole("button", { name: "Obriši prihod" }).click();
   await expect(
@@ -263,7 +263,7 @@ test("klijent bez ijedne uplate nestaje iz filtera Klijent", async ({
   ).toBeVisible();
 
   await page.getByRole("combobox").first().selectOption("2024");
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await page.getByRole("button", { name: "Svi klijenti" }).click();
   await expect(
     page.getByRole("button", { name: /Dinarska Firma \(E2E\)/ }),

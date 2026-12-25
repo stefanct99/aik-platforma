@@ -1,7 +1,7 @@
 .zaglavlje {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 /* Red sa akcijom (frejm Prz1/Prz2) - tekst levo, dugme desno, donje ivice u istoj liniji. */
@@ -19,12 +19,15 @@
   flex: none;
 }
 
+/* Vrednosti čitane direktno iz okvira (zadatak "uskladi zaglavlje i segment sa okvirima", tačka A) -
+   Kal1/Kal2/Kp1/Prz1 (desktop 1440) i Ph-parovi (telefon 365) se slažu bajt-za-bajt: weight 500 (NE 800),
+   letter-spacing -0.02em (NE -0.01em), razmak naslov/podnaslov 4px (--space-1, NE --space-2/8px). */
 .naslov {
   margin: 0;
   font-family: var(--font-heading);
-  font-weight: 800;
+  font-weight: 500;
   font-size: 1.5rem;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 @media (min-width: 1280px) {
@@ -33,8 +36,21 @@
   }
 }
 
+/* Podnaslov se NE prikazuje na telefonu (zadatak, tačka A - nijedan od tri telefon-okvira PhKal1/PhKp1/
+   PhPrz1 ga nema, strukturna razlika potvrđena u pregledu, ne samo stil) - vraća se na ISTOM prelomu na
+   kom app-shell prelazi na mobilni raspored (BottomNav umesto Sidebar-a) - potvrđeno da je to 1280px u
+   Sidebar.module.css/BottomNav.module.css/AppShell.module.css/TopBar.module.css/KalendarDesktop.module.css,
+   ne proizvoljno izabrana vrednost. */
 .opis {
+  display: none;
   margin: 0;
+  font-size: 1rem;
   color: var(--color-text-muted);
   max-width: 640px;
+}
+
+@media (min-width: 1280px) {
+  .opis {
+    display: block;
+  }
 }

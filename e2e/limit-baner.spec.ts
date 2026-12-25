@@ -46,7 +46,7 @@ async function dodajDinarskiPrihod(page: Page, iznosDin: number) {
 async function obrisiRedPoIznosu(page: Page, iznosTekst: string) {
   // Podtab ostaje na "Devizni" (podrazumevano) posle "Dodaj prihod" - dinarski red je vidljiv tek posle
   // prelaska na "Dinarski prihodi" (isti korak kao obrisi-prihod.spec.ts).
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await page
     .locator("tbody tr", { hasText: iznosTekst })
     .filter({ hasNotText: "Ukupno" })

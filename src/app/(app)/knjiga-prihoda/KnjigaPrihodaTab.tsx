@@ -12,7 +12,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { Segment, type SegmentStavka } from "@/components/ui/Segment";
 import {
   IkonaPlus,
   IkonaChevronDole,
@@ -155,6 +157,31 @@ export function KnjigaPrihodaTab({
     : null;
 
   const prazno = devizni.length === 0 && dinarski.length === 0;
+  // Podtabovi Devizni/Dinarski (zadatak "uskladi zaglavlje i segment sa okvirima", tačka C) - deljeni
+  // Segment, "tabovi" (klijentski state, ne navigacija - menja samo "tab" ovde, ne URL). Jednom
+  // izračunato, korišćeno na oba mesta (prazno/popunjeno stanje ispod dele isti tab/setTab state).
+  const podtaboviStavke: SegmentStavka[] = [
+    {
+      kljuc: "devizni",
+      aktivna: tab === "devizni",
+      onClick: () => setTab("devizni"),
+      naziv: (
+        <>
+          Devizni prihodi <span className={styles.broj}>{devizni.length}</span>
+        </>
+      ),
+    },
+    {
+      kljuc: "dinarski",
+      aktivna: tab === "dinarski",
+      onClick: () => setTab("dinarski"),
+      naziv: (
+        <>
+          Dinarski prihodi <span className={styles.broj}>{dinarski.length}</span>
+        </>
+      ),
+    },
+  ];
   // ID, ne ceo red (isti obrazac kao KlijentiTab.tsx klijentUredjivanje) - posle router.refresh() u
   // panelu (po čuvanju) "redovi" dobija NOVE vrednosti, pa redovi.find ovde uvek vrati sveže podatke za
   // panel umesto zaglavljenog starog objekta.
@@ -170,28 +197,28 @@ export function KnjigaPrihodaTab({
   return (
     <>
       <div className={styles.sadrzaj}>
-        <div className={styles.glava}>
-          <div className={styles.glavaTekst}>
-            <h1 className={styles.naslov}>Knjiga prihoda</h1>
-            <p className={styles.opis}>Prihodi se vode po datumu uplate.</p>
-          </div>
-          <div className={styles.akcije}>
-            <Button
-              type="button"
-              varijanta="sekundarno"
-              onClick={() => setIzvozOtvoren(true)}
-            >
-              Izvezi
-            </Button>
-            <Button
-              type="button"
-              varijanta="primarno"
-              onClick={() => setDodajOtvoren(true)}
-            >
-              <IkonaPlus size={18} /> Dodaj prihod
-            </Button>
-          </div>
-        </div>
+        <PageHeader
+          naslov="Knjiga prihoda"
+          opis="Prihodi se vode po datumu uplate."
+          akcija={
+            <>
+              <Button
+                type="button"
+                varijanta="sekundarno"
+                onClick={() => setIzvozOtvoren(true)}
+              >
+                Izvezi
+              </Button>
+              <Button
+                type="button"
+                varijanta="primarno"
+                onClick={() => setDodajOtvoren(true)}
+              >
+                <IkonaPlus size={18} /> Dodaj prihod
+              </Button>
+            </>
+          }
+        />
 
         <LimitBaner procenat={limit.procenat} preostalo={limit.preostalo} />
 
@@ -231,40 +258,7 @@ export function KnjigaPrihodaTab({
         {prazno ? (
           <>
             <div className={styles.redFilteraProsto}>
-              <div className={styles.podtabovi}>
-                <button
-                  type="button"
-                  className={
-                    tab === "devizni" ? styles.podtabAktivan : styles.podtab
-                  }
-                  onClick={() => setTab("devizni")}
-                >
-                  Devizni prihodi{" "}
-                  <span
-                    className={
-                      tab === "devizni" ? styles.brojAktivan : styles.broj
-                    }
-                  >
-                    {devizni.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={
-                    tab === "dinarski" ? styles.podtabAktivan : styles.podtab
-                  }
-                  onClick={() => setTab("dinarski")}
-                >
-                  Dinarski prihodi{" "}
-                  <span
-                    className={
-                      tab === "dinarski" ? styles.brojAktivan : styles.broj
-                    }
-                  >
-                    {dinarski.length}
-                  </span>
-                </button>
-              </div>
+              <Segment kao="tabovi" stavke={podtaboviStavke} ariaLabel="Vrsta prihoda" aktivnaBoja="fiksnoTamna" className={styles.podtabovi} />
               <span className={styles.selectOmot}>
                 <select
                   className={styles.select}
@@ -299,40 +293,7 @@ export function KnjigaPrihodaTab({
         ) : (
           <>
             <div className={styles.redPodtabovaIFiltera}>
-              <div className={styles.podtabovi}>
-                <button
-                  type="button"
-                  className={
-                    tab === "devizni" ? styles.podtabAktivan : styles.podtab
-                  }
-                  onClick={() => setTab("devizni")}
-                >
-                  Devizni prihodi{" "}
-                  <span
-                    className={
-                      tab === "devizni" ? styles.brojAktivan : styles.broj
-                    }
-                  >
-                    {devizni.length}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className={
-                    tab === "dinarski" ? styles.podtabAktivan : styles.podtab
-                  }
-                  onClick={() => setTab("dinarski")}
-                >
-                  Dinarski prihodi{" "}
-                  <span
-                    className={
-                      tab === "dinarski" ? styles.brojAktivan : styles.broj
-                    }
-                  >
-                    {dinarski.length}
-                  </span>
-                </button>
-              </div>
+              <Segment kao="tabovi" stavke={podtaboviStavke} ariaLabel="Vrsta prihoda" aktivnaBoja="fiksnoTamna" className={styles.podtabovi} />
               <div className={styles.filteri}>
                 <span className={styles.selectOmot}>
                   <select

@@ -9,54 +9,9 @@
   }
 }
 
-.zaglavlje {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.naslov {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 400;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
-  color: var(--color-text);
-}
-
-.opis {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--color-text-muted);
-}
-
-.segment {
-  display: flex;
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--color-kalendar-segment-bg);
-}
-
-.deoSegmenta {
-  flex: 1;
-  height: 32px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 7px;
-  font-size: 0.875rem;
-  color: var(--color-nav-text);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.deoSegmentaAktivan {
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-.deoSegmentaOnemogucen {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+/* Zaglavlje i segment Mesec/Lista/Godina su sada PageHeader + deljeni src/components/ui/Segment
+   (zadatak "uskladi zaglavlje i segment sa okvirima", tačka A/C) - stari .zaglavlje / .naslov / .opis /
+   .segment / .deoSegmenta recepti su uklonjeni. */
 
 .navigacijaMeseca {
   display: flex;
@@ -97,44 +52,8 @@
   gap: 20px;
 }
 
-/* Filter-segment Liste (uskladi sa okvirima, Lista/Godina runda, PhLi1/PhLi2) - isti recept kao desktop
-   .cipoviLista/.cip, čipovi su flex:1 (rastežu se preko cele širine, zadatak/okvir). */
-.cipoviLista {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--color-kalendar-segment-bg);
-}
-
-.cip {
-  flex: 1;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 10px;
-  border-radius: 9px;
-  color: var(--color-nav-text);
-  font-size: 0.875rem;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.cipAktivan {
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow:
-    0 1px 2px rgba(15, 42, 34, 0.04),
-    0 8px 24px rgba(15, 42, 34, 0.05);
-}
-:global(.appShell[data-theme="tamni"]) .cipAktivan {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .cipAktivan {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  }
-}
+/* Filter-čipovi Liste su sada deljeni Segment, "kompaktno"+"rastegnuto" (zadatak, tačka C) - stari
+   .cipoviLista/.cip* su uklonjeni (ispravljen i 10px->14px padding, videti Segment.module.css). */
 
 .strelicaLeva {
   transform: scaleX(-1);

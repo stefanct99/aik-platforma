@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSessionsForUser } from "@/lib/devices";
 import { opisiProtekloVremeDuze } from "@/lib/user-agent";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { BezbednostTab } from "./BezbednostTab";
 
 export const instant = false;
@@ -24,7 +24,7 @@ export default async function BezbednostINalogPage() {
 
   return (
     <>
-      <SettingsPageHeader naslov="Bezbednost i nalog" opis="Lozinka, prijava i brisanje naloga." />
+      <PageHeader naslov="Bezbednost i nalog" opis="Lozinka, prijava i brisanje naloga." nivo={2} />
       <BezbednostTab
         poslednjaPromenaLozinkeOpis={poslednjaPromenaLozinkeOpis}
         sesije={sesije.map((s) => ({

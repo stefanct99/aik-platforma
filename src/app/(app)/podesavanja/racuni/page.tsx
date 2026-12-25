@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { getAccountsForUser } from "@/lib/bank-accounts";
 import { getBusinessForUser } from "@/lib/business";
 import type { RezimUpisivanjaPrihoda } from "@/lib/business";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { RacuniTab } from "./RacuniTab";
 
 export const instant = false;
@@ -24,9 +24,10 @@ export default async function RacuniPage() {
       {/* "Prihod na čekanju" (zadatak, frejm PnR1/PnR2): opis stranice ažuriran na frejmov tekst - stari
           opis ("Na fakturama se prikazuje...") je i dalje tačan, ali frejm ga menja da pomene i novu
           karticu ispod (zadatak: frejm pobeđuje). */}
-      <SettingsPageHeader
+      <PageHeader
         naslov="Računi"
         opis="Dinarski i devizni računi i kada se prihod upisuje."
+        nivo={2}
       />
       <RacuniTab racuni={racuni} prihodUpisivanjeMode={biznis.prihodUpisivanjeMode as RezimUpisivanjaPrihoda} />
     </>

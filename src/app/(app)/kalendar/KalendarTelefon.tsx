@@ -39,6 +39,8 @@ import type {
 } from "@/lib/kalendar-db";
 import type { Pogled, ListaFilter, PodsetniciStanje } from "./KalendarEkran";
 import { NAZIV_TIPA, IKONA_TIPA } from "./tipDogadjaja";
+import { PageHeader } from "@/components/app-shell/PageHeader";
+import { Segment, type SegmentStavka } from "@/components/ui/Segment";
 import { KarticaKasneFakture } from "./KarticaKasneFakture";
 import { KarticaSledeciRokovi } from "./KarticaSledeciRokovi";
 import { KarticaPodsetnici } from "./KarticaPodsetnici";
@@ -116,25 +118,20 @@ function kapitalizuj<T extends string>(s: T): Capitalize<T> {
   return (s.charAt(0).toUpperCase() + s.slice(1)) as Capitalize<T>;
 }
 
-// Prelazi (Korak 10f-5) - isto obrazloženje kao KalendarDesktop.tsx/Segment.
-function Segment({ mesec, godina, pogled, danas }: { mesec: string; godina: number; pogled: Pogled; danas: Date }) {
+// Prelazi (Korak 10f-5) - isto obrazloženje kao KalendarDesktop.tsx/PrelazPogleda. Preimenovano iz
+// "Segment" u "PrelazPogleda" (zadatak "uskladi zaglavlje i segment sa okvirima") - ime se sudaralo sa
+// uvozom deljene komponente Segment iz src/components/ui/Segment.
+function PrelazPogleda({ mesec, godina, pogled, danas }: { mesec: string; godina: number; pogled: Pogled; danas: Date }) {
   const hrefKaMesecu =
     pogled === "godina" ? hrefMesec(godina, mesecIndeksZaPrelazIzGodine(godina, danas)) : hrefPogled(mesec, "mesec");
   const godinaMeseca = Number(mesec.slice(0, 4));
   const hrefKaGodini = pogled === "mesec" ? hrefGodina(godinaMeseca) : hrefGodina(godina);
-  return (
-    <div className={styles.segment}>
-      <Link href={hrefKaMesecu} className={`${styles.deoSegmenta} ${pogled === "mesec" ? styles.deoSegmentaAktivan : ""}`}>
-        Mesec
-      </Link>
-      <Link href={hrefPogled(mesec, "lista")} className={`${styles.deoSegmenta} ${pogled === "lista" ? styles.deoSegmentaAktivan : ""}`}>
-        Lista
-      </Link>
-      <Link href={hrefKaGodini} className={`${styles.deoSegmenta} ${pogled === "godina" ? styles.deoSegmentaAktivan : ""}`}>
-        Godina
-      </Link>
-    </div>
-  );
+  const stavke: SegmentStavka[] = [
+    { kljuc: "mesec", naziv: "Mesec", aktivna: pogled === "mesec", href: hrefKaMesecu },
+    { kljuc: "lista", naziv: "Lista", aktivna: pogled === "lista", href: hrefPogled(mesec, "lista") },
+    { kljuc: "godina", naziv: "Godina", aktivna: pogled === "godina", href: hrefKaGodini },
+  ];
+  return <Segment kao="navigacija" stavke={stavke} ariaLabel="Pogled kalendara" rastegnuto />;
 }
 
 function Legenda() {
@@ -554,15 +551,12 @@ export function KalendarTelefon({
 
   return (
     <div className={styles.telefon} data-testid="kalendar-telefon">
-      <div className={styles.zaglavlje}>
-        <h1 className={styles.naslov}>Kalendar</h1>
-        <p className={styles.opis}>Rokovi za državu, fakture i ponavljajuće fakture na jednom mestu.</p>
-      </div>
+      <PageHeader naslov="Kalendar" opis="Rokovi za državu, fakture i ponavljajuće fakture na jednom mestu." />
 
       {/* Uskladi Kalendar sa okvirima (PhKal1/PhKal2) - staro dugme "Podsetnici" (ispod opisa, iznad
           segmenta) je uklonjeno, zamenjeno dugmetom "Dodaj" u novoj KarticaPodsetnici ispod (u potpunosti
           zamenjuje njegovu funkciju, zadatak) - okvir nema ovo dugme na ovom mestu. */}
-      <Segment mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
+      <PrelazPogleda mesec={mesec} godina={godinaPrikaza} pogled={pogled} danas={danas} />
 
       {pogled === "lista" ? (
         // Uskladi Kalendar sa okvirima, Lista/Godina runda (PhLi1/PhLi2) - JEDNA kartica (naziv meseca +
@@ -587,20 +581,18 @@ export function KalendarTelefon({
               </Link>
             </div>
           </div>
-          <div className={styles.cipoviLista}>
-            <Link href={hrefListaFilter("svi")} className={`${styles.cip} ${listaFilter === "svi" ? styles.cipAktivan : ""}`}>
-              Svi
-            </Link>
-            <Link href={hrefListaFilter("drzava")} className={`${styles.cip} ${listaFilter === "drzava" ? styles.cipAktivan : ""}`}>
-              Država
-            </Link>
-            <Link href={hrefListaFilter("fakture")} className={`${styles.cip} ${listaFilter === "fakture" ? styles.cipAktivan : ""}`}>
-              Fakture
-            </Link>
-            <Link href={hrefListaFilter("kasne")} className={`${styles.cip} ${listaFilter === "kasne" ? styles.cipAktivan : ""}`}>
-              Kasne
-            </Link>
-          </div>
+          <Segment
+            kao="navigacija"
+            ariaLabel="Filter liste"
+            velicina="kompaktno"
+            rastegnuto
+            stavke={[
+              { kljuc: "svi", naziv: "Svi", aktivna: listaFilter === "svi", href: hrefListaFilter("svi") },
+              { kljuc: "drzava", naziv: "Država", aktivna: listaFilter === "drzava", href: hrefListaFilter("drzava") },
+              { kljuc: "fakture", naziv: "Fakture", aktivna: listaFilter === "fakture", href: hrefListaFilter("fakture") },
+              { kljuc: "kasne", naziv: "Kasne", aktivna: listaFilter === "kasne", href: hrefListaFilter("kasne") },
+            ]}
+          />
           <ListaKartice stavke={stavkeListe} danas={danas} />
         </div>
       ) : pogled === "godina" ? (

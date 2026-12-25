@@ -4,40 +4,6 @@
   gap: var(--space-5);
 }
 
-.glava {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-5);
-  flex-wrap: wrap;
-}
-
-.glavaTekst {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.naslov {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 400;
-  letter-spacing: -0.025em;
-}
-
-.opis {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.5;
-  color: var(--color-text-muted);
-  max-width: 640px;
-}
-
-.akcije {
-  display: flex;
-  gap: var(--space-3);
-}
-
 /* Gornji red (zadatak "uskladi Knjiga prihoda sa okvirima", frejmovi PnK1/PnK2): glavna kartica limita
    levo (flex:1.2) + "Udeo klijenata u prihodu" (kružni grafikon, UdeoKlijenataKartica.tsx) desno (flex:1),
    iste visine (align-items:stretch + oba deteta display:flex;flex-direction:column da bi unutrašnja
@@ -80,53 +46,10 @@
   flex-wrap: wrap;
 }
 
-/* Segmentirana kontrola (zadatak "uskladi Knjiga prihoda sa okvirima", druga runda, tačka 3): sivo polje
-   sa belom pilulom oko aktivnog taba (frejm PnK1/PnK2/PhPnK1/PhPnK2), NE tamna/crna pilula kao ranije
-   (pogrešno pretpostavljeno u prvoj rundi - frejm zapravo ima SVETLU/belu aktivnu pilulu u obe teme, samo
-   je pozadina kartice u tamnoj temi sama tamna, pa pilula ispadne "svetlija od okoline" u oba slučaja).
-   #e7e4df/rgba(255,255,255,0.1) nemaju odgovarajući token (jedini ovakav element u aplikaciji), doslovno
-   iz frejma kao i .boja0-4 u UdeoKlijenataKartica.module.css. */
-.podtabovi {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-card);
-  background: #e7e4df;
-  align-self: flex-start;
-}
-:global(.appShell[data-theme="tamni"]) .podtabovi {
-  background: rgba(255, 255, 255, 0.1);
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"]))
-    .podtabovi {
-    background: rgba(255, 255, 255, 0.1);
-  }
-}
-
-.podtab,
-.podtabAktivan {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 9px;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  cursor: pointer;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-muted);
-}
-.podtabAktivan {
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow: var(--shadow-card);
-}
-
-.broj,
-.brojAktivan {
+/* Podtabovi Devizni/Dinarski su sada deljeni Segment (zadatak "uskladi zaglavlje i segment sa okvirima",
+   tačka C) - .podtabovi ovde je SAMO className-dodatak preko Segment-a, za mobilni vodoravni skrol ispod
+   (@media max-width:767px), ne nosi više sopstvenu pozadinu/dimenzije. */
+.broj {
   color: var(--color-text-muted);
 }
 

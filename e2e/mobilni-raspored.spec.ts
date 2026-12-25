@@ -106,7 +106,7 @@ for (const tema of TEME) {
     expect(skrolDevizni, `horizontalni skrol (devizni tab): ${vanDevizni.join(", ")}`).toBe(false);
     expect(vanDevizni, `elementi van ekrana (devizni tab): ${vanDevizni.join(", ")}`).toEqual([]);
 
-    await page.getByRole("button", { name: /Dinarski prihodi/ }).click();
+    await page.getByRole("tab", { name: /Dinarski prihodi/ }).click();
     const dinarskaKarta = page.locator('[class*="kartaReda"]', { hasText: "5.000,00 din" });
     await expect(dinarskaKarta).toBeVisible();
 

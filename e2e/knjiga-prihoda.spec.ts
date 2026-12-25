@@ -107,18 +107,18 @@ test("kartice: devizna uplata bez kursa ne ulazi u zbir (prikazuje '–'), dinar
   // Devizna (1.000,00 €) nema upisan kurs - ostaje van RSD zbira, ali se I DALJE broji kao 1 uplata (red
   // postoji u tabeli, samo ne ulazi u zbir).
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }).locator("span"),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }).locator("span"),
   ).toHaveText("1");
-  await page.getByRole("button", { name: /^Devizni prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Devizni prihodi/ }).click();
   await expect(
     page.locator("tr", { hasText: "Ukupno devizni prihodi" }).locator("td").nth(1),
   ).toHaveText("0,00");
 
   // Dinarska (50.000,00 din) ulazi normalno u zbir.
   await expect(
-    page.getByRole("button", { name: /^Dinarski prihodi/ }).locator("span"),
+    page.getByRole("tab", { name: /^Dinarski prihodi/ }).locator("span"),
   ).toHaveText("1");
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await expect(
     page.locator("tr", { hasText: "Ukupno dinarski prihodi" }).locator("td").nth(1),
   ).toHaveText("50.000,00");
@@ -132,7 +132,7 @@ test("tabela devizni: '–' u Kurs/U dinarima, red otvara bočni panel (ne faktu
   page,
 }) => {
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
   const red = page.locator("tbody tr", { hasText: "Acme Inc. (E2E)" });
   await expect(red).toBeVisible();
@@ -168,7 +168,7 @@ test("panel: zatvara se dugmetom 'Zatvori' i klikom van panela, sadržaj devizno
 }) => {
   await page.getByRole("combobox").first().selectOption("2027");
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
 
   const red = page.locator("tbody tr", { hasText: "Acme Inc. (E2E)" });
@@ -215,7 +215,7 @@ test("panel: dinarski red nema Kurs/Upisano u dinarima (nema kursa za dinarski p
   page,
 }) => {
   const red = page.locator("tbody tr", { hasText: "Dinarska Firma (E2E)" });
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await red.click();
   await expect(page.getByText(/^Prihod \d{2}\.\d{2}\.\d{4}\.$/)).toBeVisible();
   await expect(page.getByText("Uplata od Dinarska Firma (E2E)")).toBeVisible();
@@ -228,7 +228,7 @@ test("panel 'Ispravi': nevažeći kurs prikazuje grešku ispod polja, ne čuva",
 }) => {
   await page.getByRole("combobox").first().selectOption("2027");
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
   const red = page.locator("tbody tr", { hasText: "Acme Inc. (E2E)" });
   await red.click();
@@ -250,7 +250,7 @@ test("panel 'Ispravi': nevažeći kurs prikazuje grešku ispod polja, ne čuva",
 test("panel 'Ispravi' (dinarski): samo polje Opis, nema polje za kurs", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   const red = page.locator("tbody tr", { hasText: "Dinarska Firma (E2E)" });
   await red.click();
   await page.getByRole("button", { name: "Ispravi" }).click();
@@ -269,7 +269,7 @@ test("panel 'Ispravi': DRUGO uzastopno čuvanje u istom panelu takođe vraća u 
 }) => {
   await page.getByRole("combobox").first().selectOption("2025");
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
   const red = page.locator("tbody tr", { hasText: fakturaDvaCuvanja.broj });
   await red.click();
@@ -301,7 +301,7 @@ test("panel 'Ispravi': greška nestaje čim se vrednost promeni, 'Odustani' odba
 }) => {
   await page.getByRole("combobox").first().selectOption("2025");
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
   const red = page.locator("tbody tr", { hasText: fakturaGreskaOdustani.broj });
   await red.click();
@@ -335,7 +335,7 @@ test("panel 'Ispravi': greška nestaje čim se vrednost promeni, 'Odustani' odba
 test("podtab dinarski, filter Mesec i Klijent, 'Očisti filtere'", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   const red = page.locator("tbody tr", { hasText: "Dinarska Firma (E2E)" });
   await expect(red).toBeVisible();
   await expect(
@@ -394,7 +394,7 @@ test("kolona Faktura se nikad ne skraćuje, čak ni za neuobičajeno dug broj, n
   const sirine = [1280, 1440, 1920, 2560];
 
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
   const celijaDevizni = page
     .locator("tbody tr", { hasText: fakturaDugaDevizna.broj })
@@ -414,7 +414,7 @@ test("kolona Faktura se nikad ne skraćuje, čak ni za neuobičajeno dug broj, n
     ).toBeLessThanOrEqual(dimenzije.clientWidth + 1);
   }
 
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   const celijaDinarski = page
     .locator("tbody tr", { hasText: fakturaDugaDinarska.broj })
     .getByText(fakturaDugaDinarska.broj, { exact: true });
@@ -441,11 +441,11 @@ test("Korak 9b: devizna uplata SA kursom prikazuje stvarne vrednosti i ulazi u z
   // 1.000,00 € * 117,2 = 117.200,00 din (izracunajIznosRsd) - "Ukupno devizni prihodi" sabira OBE uplate
   // (ona SA kursom ulazi, ona BEZ kursa doprinosi 0), ali podtab broji obe kao uplate (2).
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }).locator("span"),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }).locator("span"),
   ).toHaveText("2");
 
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
 
   const redSaKursom = page.locator("tbody tr", { hasText: "Acme Inc. (E2E)" });
@@ -479,7 +479,7 @@ test("panel 'Ispravi': prvi upis kursa - panel, tabela, kartica i limit se osve�
 }) => {
   await page.getByRole("combobox").first().selectOption("2027");
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
 
   // fakturaBezKursa9b (Dinarska Firma, EUR 500,00, bez kursa) - pre izmene: "–" u panelu i tabeli, karta
@@ -531,14 +531,14 @@ test("filter Godina menja kartice", async ({ page }) => {
   // podataka (0 uplata, stranica je u praznom stanju - nema reda "Ukupno ...", 0 uplata je dovoljan dokaz
   // da je i zbir 0), 2026 ima dinarsku fakturu od 50.000,00 din (fakturaDinarska iznad).
   const dinarskiBroj = page
-    .getByRole("button", { name: /^Dinarski prihodi/ })
+    .getByRole("tab", { name: /^Dinarski prihodi/ })
     .locator("span");
   await page.getByRole("combobox").first().selectOption("2024");
   await expect(dinarskiBroj).toHaveText("0");
 
   await page.getByRole("combobox").first().selectOption("2026");
   await expect(dinarskiBroj).toHaveText("1");
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await expect(
     page.locator("tr", { hasText: "Ukupno dinarski prihodi" }).locator("td").nth(1),
   ).toHaveText("50.000,00");

@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { getBusinessForUser } from "@/lib/business";
 import { formatDatumSrpski } from "@/lib/datum";
 import { postojiLogoFirme } from "@/lib/logo-db";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { ProfilFirmaForm } from "./ProfilFirmaForm";
 
 // Zavisi od sesije (headers()). Prijava i onboarding su zaštićeni u src/app/(app)/layout.tsx.
@@ -19,9 +19,10 @@ export default async function ProfilFirmaPage() {
 
   return (
     <>
-      <SettingsPageHeader
+      <PageHeader
         naslov="Profil i firma"
         opis="Ovi podaci idu na tvoje fakture i izveštaje. Menjaš ih bez ponovnog podešavanja."
+        nivo={2}
       />
       <ProfilFirmaForm
         initial={{

@@ -1,31 +1,5 @@
-.red {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-5);
-}
-
-.tekst {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.naslov {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 400;
-  letter-spacing: -0.025em;
-}
-
-.opis {
-  margin: 0;
-  font-size: 1rem;
-  line-height: 1.5;
-  color: var(--color-text-muted);
-  max-width: 640px;
-}
-
+/* Naslov/opis (+ "Novi klijent" dugme, kad postoji) su sad PageHeader (zadatak "uskladi zaglavlje i
+   segment sa okvirima", tačka A) - ovaj modul zadržava samo donje podvučene tabove. */
 .tabovi {
   display: flex;
   border-bottom: 1px solid var(--color-border);
@@ -57,11 +31,4 @@
 .broj {
   font-size: 0.875rem;
   color: var(--color-text-muted);
-}
-
-@media (max-width: 767px) {
-  .red {
-    flex-direction: column;
-    align-items: stretch;
-  }
 }

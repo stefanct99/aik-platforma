@@ -85,15 +85,27 @@
   gap: 2px;
 }
 
-/* Druga runda - bez skraćivanja tačkicama (zadatak tačka 4): kad klijent/iznos ne stanu u jedan red,
-   podnaslov ide u novi red (prirodan prelom teksta, white-space: normal) umesto ellipsis-a. */
+/* Treća runda (zadatak "dorada Kalendar Mesec"): poništava raniju "Druga runda" odluku (prirodan prelom
+   umesto ellipsis-a) SAMO za ovu karticu - pravilo projekta je da se tekst u redovima ne prelama, a
+   okvir (Kal1/Kal2) pokazuje naslov i podnaslov u JEDNOJ koloni bez prelamanja. Sa dužim imenom klijenta
+   (izmišljeno, probno) red se i dalje prelamao i posle skraćivanja značke (tačka 1 dorade), zato je ovde
+   dodato skraćivanje tačkicama - KarticaSledeciRokovi.module.css NIJE menjan (van dometa ovog zadatka),
+   zadržava raniji "Druga runda" obrazac. */
 .redNaslov {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--color-text);
 }
 
 .redPodnaslov {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 0.875rem;
   color: var(--color-text-muted);
 }

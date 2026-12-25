@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getNotificationSettings, VRSTE_OBAVESTENJA } from "@/lib/notification-settings";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { ObavestenjaTab } from "./ObavestenjaTab";
 
 export const instant = false;
@@ -25,9 +25,10 @@ export default async function ObavestenjaPage() {
 
   return (
     <>
-      <SettingsPageHeader
+      <PageHeader
         naslov="Obaveštenja"
         opis="Rokovi za državu uvek stižu u aplikaciji. Ovde biraš gde ti ih još šaljem."
+        nivo={2}
       />
       <ObavestenjaTab pocetneVrednosti={pocetneVrednosti} />
     </>

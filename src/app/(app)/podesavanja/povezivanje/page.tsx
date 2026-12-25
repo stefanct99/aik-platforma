@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { getBusinessForUser } from "@/lib/business";
 import { composeInboundAddress } from "@/lib/inbound-mail";
 import { ucitajKarticuUvozaPodataka } from "@/lib/uvoz-podataka/uvoz-ponisti";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { PovezivanjeTab } from "./PovezivanjeTab";
 
 export const instant = false;
@@ -23,7 +23,7 @@ export default async function PovezivanjePage() {
 
   return (
     <>
-      <SettingsPageHeader naslov="Povezivanje" opis="Šta je povezano sa tvojim nalogom." />
+      <PageHeader naslov="Povezivanje" opis="Šta je povezano sa tvojim nalogom." nivo={2} />
       <PovezivanjeTab
         adresaZaPrijem={composeInboundAddress(biznis!.inboundSlug, biznis!.inboundCode)}
         kalendarUrl={kalendarUrl}

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { izracunajProbniPeriod, recDan } from "@/lib/subscription";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import styles from "./PretplataTab.module.css";
 
@@ -18,7 +18,7 @@ export default async function PretplataPage() {
 
   return (
     <>
-      <SettingsPageHeader naslov="Pretplata" opis="Ukratko o tvom planu. Sve ostalo je u delu Pretplata." />
+      <PageHeader naslov="Pretplata" opis="Ukratko o tvom planu. Sve ostalo je u delu Pretplata." nivo={2} />
 
       <div className={styles.hero}>
         <span className={styles.heroLabela}>Trenutni plan</span>

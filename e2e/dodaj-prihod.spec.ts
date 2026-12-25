@@ -25,7 +25,7 @@ function parsirajSrBroj(tekst: string): number {
 // na dnu tabele - taj red je u DOM-u SAMO za AKTIVNI tab (druga tabela se uopšte ne renderuje), zato
 // procitajIznos prvo prebaci na traženi tab.
 function brojUplataLokator(page: Page, naslov: string) {
-  return page.getByRole("button", { name: new RegExp(`^${naslov}`) }).locator("span").first();
+  return page.getByRole("tab", { name: new RegExp(`^${naslov}`) }).locator("span").first();
 }
 
 async function procitajUplata(page: Page, naslov: string): Promise<number> {
@@ -37,7 +37,7 @@ async function procitajIznos(page: Page, naslov: string): Promise<number> {
   // Red "Ukupno ... prihodi" postoji SAMO kad tab ima bar jednu uplatu (prazno stanje nema tabelu
   // uopšte) - bez ove provere, čitanje PRE prve uplate (broj="0") bi večno čekalo red koji ne postoji.
   if ((await brojUplataLokator(page, naslov).innerText()) === "0") return 0;
-  await page.getByRole("button", { name: new RegExp(`^${naslov}`) }).click();
+  await page.getByRole("tab", { name: new RegExp(`^${naslov}`) }).click();
   const vrsta = naslov === "Devizni prihodi" ? "devizni" : "dinarski";
   const tekst = await page
     .locator("tr", { hasText: `Ukupno ${vrsta} prihodi` })
@@ -103,7 +103,7 @@ test("dinarski: ispravan unos sa klijentom i opisom - panel se zatvara, kartica/
   );
   expect(posleIznos).toBeCloseTo(preIznos + 1234.56, 2);
 
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   // Po klijentu, ne po iznosu - "Ukupno dinarski prihodi" red TAKOĐE sadrži "1.234,56" kad je ovo jedini
   // red (zbir == taj jedan iznos), pa bi hasText na iznos bio dvosmislen.
   const red = page.locator("tbody tr", { hasText: "Acme Inc. (E2E)" });
@@ -141,7 +141,7 @@ test("devizni: ispravan unos sa kursom - preračun tačan, klijent 'Nije poznat'
   expect(posleIznos).toBeCloseTo(preIznos + 20_000, 2); // 200 USD * 100 = 20.000,00 din
 
   await expect(
-    page.getByRole("button", { name: /^Devizni prihodi/ }),
+    page.getByRole("tab", { name: /^Devizni prihodi/ }),
   ).toBeVisible();
   const red = page.locator("tbody tr", { hasText: "200,00 $" });
   await expect(red).toBeVisible();
@@ -248,7 +248,7 @@ test("dva uzastopna unosa u istoj sesiji rade (otvaranje/zatvaranje panela dva p
   );
   expect(posleIznos).toBeCloseTo(preIznos + 111 + 222, 2);
 
-  await page.getByRole("button", { name: /^Dinarski prihodi/ }).click();
+  await page.getByRole("tab", { name: /^Dinarski prihodi/ }).click();
   await expect(page.locator("tbody tr", { hasText: "111,00" })).toBeVisible();
   await expect(page.locator("tbody tr", { hasText: "222,00" })).toBeVisible();
 });

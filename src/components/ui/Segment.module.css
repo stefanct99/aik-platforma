@@ -1,0 +1,123 @@
+/* Segment (zadatak "uskladi zaglavlje i segment sa okvirima", tačka B) - vrednosti čitane direktno iz
+   okvira Kal1/Kal2/PhKal1/PhKal2 (podrazumevana veličina) i Li1/PhLi1 (kompaktna veličina), svi se slažu
+   bajt-za-bajt. Obloga #E7E4DF (svetla)/rgba(255,255,255,0.1) (tamna) nema odgovarajući token - isti
+   slučaj kao postojeći Knjiga-prihoda recept (.podtabovi), doslovno iz okvira. */
+.segment {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #e7e4df;
+  align-self: flex-start;
+}
+:global(.appShell[data-theme="tamni"]) .segment {
+  background: rgba(255, 255, 255, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .segment {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+.stavka {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: 0.875rem;
+  font-weight: 400;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+/* "Rastegnuto" (telefon, zadatak tačka B) - stavke flex:1 preko cele širine kontejnera; podrazumevani
+   padding se smanjuje na 8px (okvir PhKal1), OSIM kad je i "kompaktno" (pravilo ispod, kasnije u fajlu,
+   pobeđuje na jednakoj specifičnosti - kompaktne čipove zadržava na 14px i na telefonu, okvir PhLi1). */
+.rastegnuto {
+  align-self: stretch;
+}
+.rastegnuto > .stavka {
+  flex: 1;
+  padding: 0 8px;
+}
+
+/* "Kompaktno" (Lista filter-čipovi Svi/Država/Fakture/Kasne, okviri Li1/PhLi1) - 36px visina, 14px
+   padding na OBA uređaja (namerno NIJE "rastegnuto"-pravilo iznad - ima prednost jer je napisano posle). */
+.kompaktno > .stavka {
+  height: 36px;
+  padding: 0 14px;
+}
+
+/* Kompaktno + rastegnuto (Kalendar Lista filter na telefonu) - na vrlo uskim ekranima 14px padding ne
+   staje (izmereno: "Kasne" se seče na 320/350px, iako frejm PhLi1 doslovno traži 14px) - manji padding
+   ISPOD 400px, isti 8px kao podrazumevana rastegnuta varijanta (zadatak: "bez prelamanja ... na 320"
+   je eksplicitan zahtev, jači od doslovne frejm-vrednosti na ovoj širini). */
+@media (max-width: 400px) {
+  .kompaktno.rastegnuto > .stavka {
+    padding: 0 8px;
+  }
+}
+
+/* Aktivna stavka - svetla pozadina/tekst su tačan pogodak postojećih tokena (--color-surface/--color-
+   text). Tamna pozadina je LITERALNA #1A1F1B (okvir traži ovo tačno; --color-surface u tamnoj temi je
+   #171b18 - blizu, ali ne identično) - tekst u tamnoj temi i dalje je tačan pogodak (--color-text). */
+.stavkaAktivna {
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow:
+    0 1px 2px rgba(15, 42, 34, 0.04),
+    0 8px 24px rgba(15, 42, 34, 0.05);
+}
+:global(.appShell[data-theme="tamni"]) .stavkaAktivna {
+  background: #1a1f1b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .stavkaAktivna {
+    background: #1a1f1b;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+}
+
+.stavka:focus-visible {
+  outline: 2px solid var(--btn-primary-bg);
+  outline-offset: 2px;
+}
+
+/* "fiksnoTamna" (Knjiga prihoda podtabovi Devizni/Dinarski) - aktivna stavka je UVEK skoro crna (#161A17)
+   sa belim tekstom, ISTO u obe teme (potvrđeno e2e/tamna-tema-boje.spec.ts i istim obrascem u
+   PlacanjeMeseca.module.css .tabovi/.tab - "crna boja u obe teme"), za razliku od "automatske" varijante
+   iznad (svetla/bela aktivna stavka, Kalendar). Neaktivna stavka je sopstvena obojena "pilula" (pozadina
+   var(--color-surface), tekst var(--color-pill-text) - tačan pogodak, ivica bez tokena), NE providna kao
+   kod "automatske" varijante - potvrđeno istim e2e testom. */
+.fiksnoTamna > .stavka {
+  background: var(--color-surface);
+  color: var(--color-pill-text);
+  border: 1px solid rgba(22, 26, 23, 0.12);
+}
+:global(.appShell[data-theme="tamni"]) .fiksnoTamna > .stavka {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+@media (prefers-color-scheme: dark) {
+  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .fiksnoTamna > .stavka {
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+}
+/* !important ovde namerno - .stavkaAktivna već ima SOPSTVENO tamno-temsko pravilo (:global(.appShell
+   [data-theme="tamni"]) .stavkaAktivna) čija je specifičnost VEĆA od ".fiksnoTamna > .stavkaAktivna"
+   (dva atributna/klasna selektora u :global() dele specifičnost klase) - bez !important, aktivna
+   stavka bi u tamnoj temi i dalje dobila Kalendar-ovu #1A1F1B boju umesto #161A17 (izmereno, potvrđeno). */
+.fiksnoTamna > .stavkaAktivna {
+  background: #161a17 !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+  box-shadow: var(--shadow-card);
+}

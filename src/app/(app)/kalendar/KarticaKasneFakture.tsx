@@ -27,7 +27,12 @@ export function KarticaKasneFakture({
   const najkasnija = trenutnoKasneFakture[0];
   const invoiceId = najkasnija.kljuc.replace("faktura-", "");
   const hrefOtvori = `/kalendar?mesec=${mesec}&pogled=mesec&detalj=faktura-${invoiceId}`;
-  const znacka = prefiksId === "telefon" ? "Kasni" : najkasnija.mobilniPodnaslov;
+  // Ispravka (unapred-postojeća greška, ne ova runda): značka je greškom koristila "mobilniPodnaslov"
+  // (ime klijenta + status, npr. "Northwind Ltd. · Kasni 7 dana") umesto kratkog "tipLabela" (samo
+  // "Kasni 7 dana") - ime klijenta je VEĆ u .redPodnaslov ispod naslova, pa je dupliranje širilo značku
+  // preko pola reda i teralo naslov/podnaslov da se prelamaju (okvir Kal1/Kal2: značka je kratka, bez
+  // imena klijenta).
+  const znacka = prefiksId === "telefon" ? "Kasni" : najkasnija.tipLabela;
 
   return (
     <div className={styles.kartica}>

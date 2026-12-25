@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { isValidJezik, isValidFormatDatuma } from "@/lib/theme";
-import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
+import { PageHeader } from "@/components/app-shell/PageHeader";
 import { JezikIIzgledForm } from "./JezikIIzgledForm";
 
 // Zavisi od sesije (headers()). Prijava i onboarding su zaštićeni u src/app/(app)/layout.tsx.
@@ -17,7 +17,7 @@ export default async function JezikIIzgledPage() {
 
   return (
     <>
-      <SettingsPageHeader naslov="Jezik i izgled" opis="Kako se prikazuju tekst, datumi i boje." />
+      <PageHeader naslov="Jezik i izgled" opis="Kako se prikazuju tekst, datumi i boje." nivo={2} />
       <JezikIIzgledForm
         initialJezik={isValidJezik(jezik) ? jezik : "sr-lat"}
         initialFormatDatuma={isValidFormatDatuma(formatDatuma) ? formatDatuma : "dmy"}

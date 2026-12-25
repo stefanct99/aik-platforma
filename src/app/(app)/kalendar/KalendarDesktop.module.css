@@ -9,36 +9,6 @@
   }
 }
 
-/* "align-items: flex-end" (druga runda, tačno iz okvira) - naslovBlok se poravnava sa donjom ivicom
-   segmenta koji sad stoji ovde (umesto nekadašnjeg dugmeta "Dodaj događaj"). */
-.zaglavljeRed {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.naslovBlok {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.naslov {
-  margin: 0;
-  font-size: 2rem;
-  font-weight: 400;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
-  color: var(--color-text);
-}
-
-.opis {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--color-text-muted);
-}
-
 /* Kartica Liste/Godine (uskladi sa okvirima, Lista/Godina runda, Li1/Go1) - isti gradijent+senka recept
    kao PorezPregled.module.css .kartica (ista ekipa frejmova - Mesec ima SOPSTVENU, jednostavniju .mreza,
    ne dira se ovde). */
@@ -141,72 +111,9 @@
   white-space: nowrap;
 }
 
-/* Filter-segment Liste (uskladi sa okvirima, Lista/Godina runda, Li1/Li2) - ISTI recept kao .segment
-   (traka + pilule), ne pojedinačna dugmad sa okvirom kao ranije. */
-.cipoviLista {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border-radius: 12px;
-  background: var(--color-kalendar-segment-bg);
-  align-self: flex-start;
-}
-
-.cip {
-  flex: none;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 14px;
-  border-radius: 9px;
-  color: var(--color-nav-text);
-  font-size: 0.875rem;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.cipAktivan {
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow:
-    0 1px 2px rgba(15, 42, 34, 0.04),
-    0 8px 24px rgba(15, 42, 34, 0.05);
-}
-:global(.appShell[data-theme="tamni"]) .cipAktivan {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-}
-@media (prefers-color-scheme: dark) {
-  :global(.appShell:not([data-theme="svetli"]):not([data-theme="tamni"])) .cipAktivan {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  }
-}
-
-.segment {
-  flex: none;
-  display: flex;
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--color-kalendar-segment-bg);
-}
-
-.deoSegmenta {
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 14px;
-  border-radius: 7px;
-  font-size: 0.875rem;
-  color: var(--color-nav-text);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.deoSegmentaAktivan {
-  background: var(--color-surface);
-  color: var(--color-text);
-}
-.deoSegmentaOnemogucen {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+/* Segment Mesec/Lista/Godina i filter-čipovi Liste su sada deljeni src/components/ui/Segment (zadatak
+   "uskladi zaglavlje i segment sa okvirima", tačka C) - stari .segment / .deoSegmenta / .cipoviLista /
+   .cip recepti su uklonjeni. */
 
 .legenda {
   display: flex;

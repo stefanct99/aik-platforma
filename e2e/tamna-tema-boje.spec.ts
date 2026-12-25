@@ -49,11 +49,11 @@ for (const tema of ["light", "dark"] as const) {
     // Podtab "Devizni prihodi" je aktivan po podrazumevanom stanju - NAMERNO ista (skoro crna) boja u
     // obe teme (potvrđeno frejmom Kp1). "Dinarski prihodi" je neaktivan - pozadina/tekst su već iz tokena
     // teme (ispravni), samo ivica u tamnoj temi nije važila (ista greška kao .traka/.otvoriLink).
-    const aktivan = page.getByRole("button", { name: /^Devizni prihodi/ });
+    const aktivan = page.getByRole("tab", { name: /^Devizni prihodi/ });
     await expect(aktivan).toHaveCSS("background-color", "rgb(22, 26, 23)");
     await expect(aktivan).toHaveCSS("color", "rgb(255, 255, 255)");
 
-    const neaktivan = page.getByRole("button", { name: /^Dinarski prihodi/ });
+    const neaktivan = page.getByRole("tab", { name: /^Dinarski prihodi/ });
     await expect(neaktivan).toHaveCSS(
       "background-color",
       tema === "dark" ? "rgb(23, 27, 24)" : "rgb(255, 255, 255)",

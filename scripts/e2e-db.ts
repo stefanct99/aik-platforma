@@ -1879,6 +1879,39 @@ async function main() {
       console.log(JSON.stringify({ ok: true, obrisano: idFaktura.length }));
       break;
     }
+    case "create-ai-messages-bulk": {
+      // AI knjigovođa, Korak 3 od 3 - e2e/ai-knjigovodja.spec.ts, test "429 dnevni/10-minutni limit": pravi
+      // `broj` lažnih KORISNIČKIH poruka (iste kao da ih je AI knjigovođa zaista obradila, vidi
+      // proveriOgranicenjePoruka u ai-knjigovodja-ogranicenje.ts) da sledeća poruka poslata preko UI-ja
+      // stvarno udari u 429, bez da test stvarno šalje 20 poruka preko interfejsa.
+      const biznis = await prisma.business.findFirstOrThrow({
+        where: { name: "E2E Probna Firma" },
+        include: { owner: true },
+      });
+      const razgovor = await prisma.aiConversation.create({
+        data: { businessId: biznis.id, userId: biznis.ownerId, title: "E2E limit poruka (izmišljeno)" },
+      });
+      const broj = argumenti.broj as number;
+      await prisma.aiMessage.createMany({
+        data: Array.from({ length: broj }, (_, i) => ({
+          conversationId: razgovor.id,
+          role: "user",
+          content: [{ type: "text", text: `E2E test poruka ${i + 1}` }],
+        })),
+      });
+      console.log(JSON.stringify({ ok: true, razgovorId: razgovor.id }));
+      break;
+    }
+    case "delete-ai-conversations": {
+      // AI knjigovođa, Korak 3 od 3 (ekran) - čisti SVE razgovore probne firme posle e2e/ai-knjigovodja.
+      // spec.ts (AiMessage se briše kaskadno preko AiConversation.id, isti princip kao delete-notifications
+      // iznad). Bezbedno za ostale spec fajlove - deljena probna firma nema sopstvenih AI razgovora van
+      // ovog spec-a.
+      const biznis = await prisma.business.findFirstOrThrow({ where: { name: "E2E Probna Firma" } });
+      await prisma.aiConversation.deleteMany({ where: { businessId: biznis.id } });
+      console.log(JSON.stringify({ ok: true }));
+      break;
+    }
     default:
       throw new Error(`Nepoznata komanda: ${komanda}`);
   }

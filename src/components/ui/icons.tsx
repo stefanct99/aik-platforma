@@ -495,3 +495,24 @@ export function IkonaKartica(props: IkonicaProps) {
     </Ikonica>
   );
 }
+
+// AI knjigovođa (Korak 3) - dugme "Razgovori" na telefonu (frejm PhAi3/PhAi4, gornja traka): sat sa
+// strelicom unazad (istorija), različito od IkonaSat (obična kazaljka, bez strelice) - preuzeto direktno
+// iz frejma.
+export function IkonaIstorijaRazgovora(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2" />
+    </Ikonica>
+  );
+}
+
+// AI knjigovođa (Korak 3) - dugme za slanje poruke (frejm Ai3/PhAi3, traka za unos): strelica u uglu
+// okvira, različita od IkonaPosalji (avion, koristi se u mejlovima) - preuzeto direktno iz frejma.
+export function IkonaPosaljiPoruku(props: IkonicaProps) {
+  return (
+    <Ikonica {...props}>
+      <path d="M7 17 17 7M8 7h9v9" />
+    </Ikonica>
+  );
+}

@@ -1,0 +1,375 @@
+/* AI knjigovođa (Korak 3) - frejmovi Ai3/Ai4 (desktop) i PhAi3/PhAi4 (telefon). Mobilno je podrazumevano
+   (bez upita), desktop se uključuje na 1280px - isti prag kao ostatak ekrana (vidi Card.module.css). */
+
+/* Koren stranice (ispravka: kartica do donje ivice) - .glavni (AppShell.module.css, deljen sa svim
+   stranicama) je flex kolona bez sopstvene visine (sadrzaj se prelama uz min-height:100vh na <main>
+   roditelju), zato panel.flex:1 ranije nije imao u šta da raste. Ovaj omot (samo na ovoj stranici) dobija
+   RAČUNATU visinu (viewport minus gornja traka i padding oko .glavni, izmereno uživo u pregledaču), pa
+   panel ispod njega (već flex:1;min-height:0) ispravno popuni ostatak i samo .poruke/.kolona skroluju. */
+.korenStranice {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 168px);
+}
+@media (min-width: 1280px) {
+  .korenStranice {
+    min-height: calc(100vh - 132px);
+  }
+}
+
+/* Zaglavlje: desktop dugme teksta naspram telefonske dve ikonice (frejm PhAi3/PhAi4, gornja traka). */
+.novDesktop {
+  display: none;
+}
+.akcijeTelefon {
+  display: flex;
+  gap: var(--space-2);
+}
+.ikonicaTelefon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-button);
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-decoration: none;
+  cursor: pointer;
+}
+.ikonicaTelefon:hover {
+  background: var(--color-bg);
+}
+@media (min-width: 1280px) {
+  .novDesktop {
+    display: inline-flex;
+    align-items: center;
+  }
+  .akcijeTelefon {
+    display: none;
+  }
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin-top: var(--space-5);
+}
+@media (min-width: 1280px) {
+  .panel {
+    flex-direction: row;
+    background: linear-gradient(180deg, var(--color-ai-panel-bg-start), var(--color-ai-panel-bg-end));
+    border: 1px solid var(--color-ai-panel-border);
+    box-shadow: var(--shadow-ai-panel);
+    border-radius: 20px;
+    overflow: hidden;
+  }
+}
+
+/* Desktop kolona "Razgovori" - na telefonu je ista komponenta montirana zasebno (mobilniPun, pun ekran) i
+   samo kad je otvorena preko ikonice istorije (vidi AiEkran.tsx). */
+.razgovoriDesktop {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .razgovoriDesktop {
+    display: block;
+  }
+}
+
+.chat {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  /* Na telefonu panel nije u zasebnoj uokvirenoj kartici (frejm PhAi3: traka za unos je jedina ivica,
+     poruke su direktno na pozadini stranice) - zato se border/senka/gradijent dodaju samo na desktopu
+     (iznad, na .panel). */
+  padding: var(--space-4) 0 0;
+}
+@media (min-width: 1280px) {
+  .chat {
+    padding: var(--space-5);
+  }
+}
+
+.poruke {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.porukeUnutra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  max-width: 760px;
+  margin: 0 auto;
+  padding-bottom: var(--space-3);
+}
+
+/* Frejm Ai1/Ai2 (desktop) i PhAi1/PhAi2 (telefon) - ikona/naslov/podnaslov/predlozi, centrirano. */
+.prazno {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 200px;
+  text-align: center;
+  padding-top: var(--space-5);
+}
+.praznoIkonica {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #0f2a22, #1d4a3a);
+  color: #c8f169;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 12px 32px rgba(15, 42, 34, 0.2);
+}
+.praznoNaslov {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+.praznoTekst {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  max-width: 520px;
+}
+@media (min-width: 1280px) {
+  .praznoIkonica {
+    width: 72px;
+    height: 72px;
+    border-radius: 24px;
+  }
+  .praznoNaslov {
+    font-size: 1.5rem;
+  }
+  .praznoTekst {
+    font-size: 1rem;
+  }
+}
+
+.predloziDesktop {
+  display: none;
+}
+.predloziTelefon {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-4);
+}
+@media (min-width: 1280px) {
+  .predloziDesktop {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 640px;
+    align-self: center;
+    margin-top: var(--space-4);
+  }
+  .predloziTelefon {
+    display: none;
+  }
+}
+
+.predlog {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: var(--space-2) var(--space-4);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--color-ai-panel-bg-start), var(--color-ai-panel-bg-end));
+  border: 1px solid var(--color-ai-panel-border);
+  box-shadow: var(--shadow-ai-panel);
+  box-sizing: border-box;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-family: var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  transition: transform 0.2s ease;
+}
+.predlog:hover {
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .predlog {
+    transition: none;
+  }
+  .predlog:hover {
+    transform: none;
+  }
+}
+.predlogTekst {
+  flex: 1;
+  min-width: 0;
+}
+
+.redKorisnik {
+  display: flex;
+  justify-content: flex-end;
+}
+.balonKorisnik {
+  max-width: 520px;
+  padding: var(--space-3) var(--space-4);
+  border-radius: 16px;
+  border-bottom-right-radius: 6px;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: 1rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.redAsistent {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0f2a22, #1d4a3a);
+  color: #c8f169;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sadrzajAsistent {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+.oznakeAlata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.oznakaAlata {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-ai-istaknuto-bg);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.tekstAsistent {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.greska {
+  max-width: 760px;
+  margin: 0 auto;
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--color-alert-danger-bg);
+  color: var(--color-alert-danger-text);
+  font-size: 0.875rem;
+}
+
+.trakaUnosa {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 56px;
+  padding: 0 8px 0 16px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--color-ai-panel-bg-start), var(--color-ai-panel-bg-end));
+  border: 1px solid var(--color-ai-panel-border);
+  box-shadow: var(--shadow-ai-panel);
+  width: 100%;
+  max-width: 760px;
+  align-self: center;
+  box-sizing: border-box;
+  /* Frejm PhAi3: traka "lebdi" apsolutno iznad donje mobilne navigacije (72px) - ovde je umesto toga u
+     normalnom toku (ne dira se fiksirana navigacija), zato razmak ispod umesto position:absolute. */
+  margin: var(--space-2) 0 var(--space-4);
+}
+@media (min-width: 1280px) {
+  .trakaUnosa {
+    padding: 0 8px 0 20px;
+    margin: 0;
+  }
+}
+
+.unos {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  outline: none;
+  resize: none;
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  color: var(--color-text);
+  line-height: 1.5;
+  max-height: 120px;
+  padding: var(--space-3) 0;
+}
+@media (min-width: 1280px) {
+  .unos {
+    font-size: 1rem;
+  }
+}
+.unos::placeholder {
+  color: var(--color-text-muted);
+}
+.unos:disabled {
+  opacity: 0.6;
+}
+
+.posalji {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 0;
+  cursor: pointer;
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+@media (min-width: 1280px) {
+  .posalji {
+    width: 44px;
+    height: 44px;
+  }
+}
+.posalji:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

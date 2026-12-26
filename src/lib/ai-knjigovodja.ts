@@ -295,6 +295,14 @@ async function pozoviModel(
 // baza) - ostalo dobija kratak fiksan odgovor. Ovo postoji da e2e/testovi (Korak 3) mogu da provežbaju
 // celu petlju bez trošenja API-ja.
 async function lazanOdgovor(poruka: string, kontekst: { userId: string }): Promise<{ tekst: string; alati: string[] }> {
+  // Korak 3 od 3 (ekran) - e2e/ai-knjigovodja.spec.ts: test "409 zauzet razgovor" treba pouzdan vremenski
+  // prozor da iz DRUGOG taba stigne druga poruka u ISTI razgovor dok je prva još u obradi (lažan režim je
+  // inače skoro trenutan, nema stvaran mrežni poziv da se to prirodno desi). Ključna reč "sporo" postoji
+  // SAMO u lažnom režimu (ova funkcija se nikad ne zove van njega - uslov je već zaključan u
+  // lazanRezimAiKnjigovodjeAktivan() iznad), bez efekta u produkciji.
+  if (poruka.toLowerCase().includes("sporo")) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
   if (poruka.toLowerCase().includes("limit")) {
     const rezultat = await izvrsiAlat("limit_pausalca", {}, kontekst);
     if (!rezultat.ok) return { tekst: rezultat.poruka, alati: ["limit_pausalca"] };

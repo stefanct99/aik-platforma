@@ -156,6 +156,20 @@
   /* Tekući mesec u mreži Godine (uskladi sa okvirima, Lista/Godina runda, Go1/Go2) - puna pozadina
      kartice (ne samo 2px okvir kao .celijaIzabrana/ranija .karticaMesecaTekuca), izmereno iz okvira. */
   --color-kalendar-godina-tekuci-bg: #f4f8e8;
+
+  /* AI knjigovođa (Korak 3, frejmovi Ai3/PhAi3) - gradijent panela/trake za unos, potvrđen direktno iz
+     frejma (nije podudaran ni sa jednim postojećim --color-surface/--shadow-card receptom, zato nov par
+     tokena). Ivica panela/liste JESTE var(--color-border) u svetloj temi (ista vrednost, potvrđeno), ali
+     NIJE u tamnoj (frejm: rgba(255,255,255,0.09), postojeći --color-border je rgba(255,255,255,0.102)) -
+     zato sopstveni token umesto deljenog, da ekran ostane tačan na piksel u obe teme. */
+  --color-ai-panel-bg-start: #ffffff;
+  --color-ai-panel-bg-end: #fbfaf8;
+  --color-ai-panel-border: var(--color-border);
+  --shadow-ai-panel: 0 1px 2px rgba(15, 42, 34, 0.04), 0 8px 24px rgba(15, 42, 34, 0.05);
+  /* Istaknut red razgovora i siva oznaka alata (frejm: #EFEDE9) - ISTA vrednost kao postojeći
+     --color-pretraga-ikona-bg (potvrđeno poređenjem heksa/rgba u obe teme), sopstveno ime radi jasnoće u
+     ai-* fajlovima. */
+  --color-ai-istaknuto-bg: var(--color-pretraga-ikona-bg);
 }
 
 .appShell[data-theme="tamni"] {
@@ -263,6 +277,13 @@
   --color-kalendar-van-meseca-broj: var(--color-text-faint);
 
   --color-kalendar-godina-tekuci-bg: rgba(200, 241, 105, 0.06);
+
+  /* AI knjigovođa (Korak 3) - vidi komentar u svetlom bloku iznad. */
+  --color-ai-panel-bg-start: #1a1f1b;
+  --color-ai-panel-bg-end: #151915;
+  --color-ai-panel-border: rgba(255, 255, 255, 0.09);
+  --shadow-ai-panel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --color-ai-istaknuto-bg: var(--color-pretraga-ikona-bg);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -367,6 +388,12 @@
     --color-kalendar-van-meseca-broj: var(--color-text-faint);
 
     --color-kalendar-godina-tekuci-bg: rgba(200, 241, 105, 0.06);
+
+    --color-ai-panel-bg-start: #1a1f1b;
+    --color-ai-panel-bg-end: #151915;
+    --color-ai-panel-border: rgba(255, 255, 255, 0.09);
+    --shadow-ai-panel: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --color-ai-istaknuto-bg: var(--color-pretraga-ikona-bg);
   }
 }
 

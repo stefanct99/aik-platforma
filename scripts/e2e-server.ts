@@ -64,6 +64,10 @@ const child = spawn("npx", ["next", "dev", "-p", port], {
     // SAMO ovde (E2E server) - u produkciji ta promenljiva ne postoji, pa upit nikad ne menja stvarni iznos
     // prodaje (zadatak - vidi izveštaj).
     E2E_DOZVOLI_UPIT_PRODAJE: "1",
+    // AI knjigovođa, Korak 3 od 3 (zadatak "LAZNI REZIM ZA TESTOVE") - isti princip kao svi FAKE_* flagovi
+    // iznad: e2e nikad ne zove pravi Anthropic API, dobija deterministički odgovor iz lazanOdgovor()
+    // (src/lib/ai-knjigovodja.ts) - ta provera je već zaključana van produkcije, ovde se samo postavlja.
+    FAKE_AI_KNJIGOVODJA: "1",
   },
 });
 

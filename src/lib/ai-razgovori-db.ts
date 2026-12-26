@@ -77,6 +77,25 @@ export async function citajRazgovor(userId: string, conversationId: string): Pro
   };
 }
 
+// AI knjigovođa, Korak 2 od 3 - poslednjih `limit` poruka razgovora, hronološki (najstarija prvo), za
+// kontekst koji se šalje modelu (zadatak: "poslednjih 20 poruka"). Za razliku od citajRazgovor (SVE poruke,
+// za budući UI razgovora), ovo je OGRANIČENO - uzima najnovije `limit` (DESC, take), pa ih vraća u
+// hronološkom redu (reverse) da odgovara redosledu razgovora. null kad razgovor ne postoji/nije ovog
+// korisnika (isti princip kao citajRazgovor).
+export async function ucitajIstorijuPoruka(userId: string, conversationId: string, limit = 20): Promise<AiPoruka[] | null> {
+  const biznis = await getBusinessForUser(userId);
+  if (!biznis) return null;
+  const razgovor = await prisma.aiConversation.findFirst({ where: { id: conversationId, businessId: biznis.id, userId } });
+  if (!razgovor) return null;
+
+  const poruke = await prisma.aiMessage.findMany({
+    where: { conversationId: razgovor.id },
+    orderBy: { createdAt: "desc" },
+    take: limit,
+  });
+  return poruke.reverse().map(uPoruku);
+}
+
 export type DodajPorukuPodaci = {
   role: "user" | "assistant";
   content: unknown;

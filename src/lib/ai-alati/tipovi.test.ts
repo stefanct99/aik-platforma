@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { ocistiTekst, sanitizujTekstTrecihStrana } from "./tipovi";
+import { naGlavnuJedinicu, ocistiTekst, sanitizujTekstTrecihStrana } from "./tipovi";
+
+describe("naGlavnuJedinicu", () => {
+  it("deli najmanju jedinicu (para/cent) sa 100", () => {
+    expect(naGlavnuJedinicu(600_000_000)).toBe(6_000_000);
+    expect(naGlavnuJedinicu(85_000)).toBe(850);
+    expect(naGlavnuJedinicu(0)).toBe(0);
+  });
+
+  it("vraća najviše 2 decimale, bez greške plutajuće tačke", () => {
+    expect(naGlavnuJedinicu(12345)).toBe(123.45);
+    expect(naGlavnuJedinicu(29301)).toBe(293.01);
+  });
+
+  it("radi ispravno i za negativne vrednosti", () => {
+    expect(naGlavnuJedinicu(-12345)).toBe(-123.45);
+  });
+});
 
 describe("sanitizujTekstTrecihStrana", () => {
   it("maskira dug niz cifara sa crticama (npr. broj računa)", () => {

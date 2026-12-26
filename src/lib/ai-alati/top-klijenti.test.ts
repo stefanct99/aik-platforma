@@ -4,7 +4,7 @@ import { Prisma } from "../../../generated/prisma/client";
 import { prisma } from "../prisma";
 import { saveOnboardingStep1 } from "../business";
 import { izvrsi } from "./top-klijenti";
-import { MAKS_STAVKI_PO_ALATU } from "./tipovi";
+import { MAKS_STAVKI_PO_ALATU, naGlavnuJedinicu } from "./tipovi";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -65,10 +65,24 @@ describe("top_klijenti", () => {
     expect(rezultat.ok).toBe(true);
     if (!rezultat.ok) return;
     const podaci = rezultat.podaci as { ukupnoPrihod: number; klijenti: { klijentIme: string; iznos: number; udeo: number }[] };
-    expect(podaci.ukupnoPrihod).toBe(400_000_00);
+    expect(podaci.ukupnoPrihod).toBe(naGlavnuJedinicu(400_000_00));
     expect(podaci.klijenti[0].klijentIme).toBe("Veći klijent");
+    expect(podaci.klijenti[0].iznos).toBe(naGlavnuJedinicu(300_000_00));
     expect(podaci.klijenti[0].udeo).toBe(75);
     expect(podaci.klijenti[1].klijentIme).toBe("Manji klijent");
+  });
+
+  it("vraća iznose u glavnoj jedinici valute (dinari), ne u parama", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Top Klijenti Firma Konverzija");
+    const klijent = await prisma.client.create({ data: { businessId: biznis.id, name: "Konverzija Klijent", address: "Test" } });
+    await napraviPrihod(biznis.id, { amount: 100_000_00, amountRsd: 100_000_00, clientId: klijent.id });
+
+    const rezultat = await izvrsi({ datum: "2026-06-20" }, { userId: korisnik.id });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const podaci = rezultat.podaci as { ukupnoPrihod: number; klijenti: { iznos: number }[] };
+    expect(podaci.ukupnoPrihod).toBe(100_000);
+    expect(podaci.klijenti[0].iznos).toBe(100_000);
   });
 
   it(`seče na ${MAKS_STAVKI_PO_ALATU} stavki i vraća tačan ukupnoStavki`, async () => {

@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "../prisma";
 import { saveOnboardingStep1 } from "../business";
 import { izvrsi } from "./mejlovi-banke";
+import { naGlavnuJedinicu } from "./tipovi";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -69,6 +70,18 @@ describe("mejlovi_banke", () => {
     if (!rezultat.ok) return;
     const podaci = rezultat.podaci as { mejlovi: { posiljalac: string; iznos: number }[] };
     expect(podaci.mejlovi.map((m) => m.posiljalac)).toEqual(["Druga Firma", "Acme Inc."]);
+  });
+
+  it("vraća iznos u glavnoj jedinici valute, ne u parama/centima", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Mejlovi Alat Firma Konverzija");
+    await napraviMejl(biznis.id, { receivedAt: new Date("2026-01-10"), amount: 85_000 });
+
+    const rezultat = await izvrsi({}, { userId: korisnik.id });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const podaci = rezultat.podaci as { mejlovi: { iznos: number | null }[] };
+    expect(podaci.mejlovi[0].iznos).toBe(naGlavnuJedinicu(85_000));
+    expect(podaci.mejlovi[0].iznos).toBe(850);
   });
 
   it("NIKAD ne vraća sadržaj mejla (body) ni brojeve računa/IBAN", async () => {

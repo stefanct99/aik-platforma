@@ -3,12 +3,12 @@
 // "na_cekanju" redove, ukupanPrihodUGodini zbraja iznosRsd). Samo čitanje.
 import { getPrihodiZaKorisnika } from "../prihodi-db";
 import { redoviZaZbir } from "../prihodi";
-import { jeNepraznString, parsirajOpcioniIsoDatum, type DefinicijaAlata, type KontekstAlata, type RezultatAlata } from "./tipovi";
+import { jeNepraznString, naGlavnuJedinicu, parsirajOpcioniIsoDatum, type DefinicijaAlata, type KontekstAlata, type RezultatAlata } from "./tipovi";
 
 export const definicija: DefinicijaAlata = {
   name: "prihodi_pregled",
   description:
-    "Ukupan potvrđen prihod (RSD protivvrednost) za zadati period, raščlanjen po mesecu. Opciono filtrira po klijentu (deo naziva, bez razlike velikih/malih slova). Period podrazumevano je tekuća kalendarska godina do danas.",
+    "Ukupan potvrđen prihod (RSD protivvrednost) za zadati period, raščlanjen po mesecu. Opciono filtrira po klijentu (deo naziva, bez razlike velikih/malih slova). Period podrazumevano je tekuća kalendarska godina do danas. Iznosi su u glavnoj jedinici valute (npr. dinari, evri), ne u parama ili centima.",
   input_schema: {
     type: "object",
     properties: {
@@ -54,7 +54,7 @@ export async function izvrsi(ulaz: unknown, kontekst: KontekstAlata): Promise<Re
     poMesecuMapa.set(mesec, (poMesecuMapa.get(mesec) ?? 0) + r.iznosRsd);
   }
   const poMesecu = Array.from(poMesecuMapa.entries())
-    .map(([mesec, iznos]) => ({ mesec, iznos }))
+    .map(([mesec, iznos]) => ({ mesec, iznos: naGlavnuJedinicu(iznos) }))
     .sort((a, b) => a.mesec.localeCompare(b.mesec));
 
   return {
@@ -62,7 +62,7 @@ export async function izvrsi(ulaz: unknown, kontekst: KontekstAlata): Promise<Re
     podaci: {
       od: od.toISOString().slice(0, 10),
       do: do_.toISOString().slice(0, 10),
-      ukupnoPrihod,
+      ukupnoPrihod: naGlavnuJedinicu(ukupnoPrihod),
       valuta: "RSD",
       poMesecu,
     },

@@ -4,6 +4,7 @@ import { prisma } from "../prisma";
 import { saveOnboardingStep1 } from "../business";
 import { sacuvajRucniUnosPoreza } from "../porez-resenje-db";
 import { izvrsi } from "./rokovi-i-porez";
+import { naGlavnuJedinicu } from "./tipovi";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -64,9 +65,27 @@ describe("rokovi_i_porez", () => {
     expect(podaci.postojiResenje).toBe(true);
     expect(podaci.stavke).toHaveLength(4);
     expect(podaci.ukupnoMesecno).toBe(
-      IZNOSI.porez + IZNOSI.pio + IZNOSI.zdravstveno + IZNOSI.nezaposlenost,
+      naGlavnuJedinicu(IZNOSI.porez + IZNOSI.pio + IZNOSI.zdravstveno + IZNOSI.nezaposlenost),
     );
     expect(podaci.sledeceUplate.length).toBeGreaterThan(0);
+  });
+
+  it("vraća iznose u glavnoj jedinici valute (dinari), ne u parama", async () => {
+    const { korisnik } = await napraviKorisnikaSaFirmom("Rokovi Alat Firma Konverzija");
+    await sacuvajRucniUnosPoreza(korisnik.id, 2026, IZNOSI);
+
+    const rezultat = await izvrsi({ godina: 2026 }, { userId: korisnik.id });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const podaci = rezultat.podaci as {
+      stavke: { naziv: string; iznosMesecno: number }[];
+      ukupnoMesecno: number;
+      sledeceUplate: { ukupno: number; preostalo: number }[];
+    };
+    expect(podaci.ukupnoMesecno).toBe(naGlavnuJedinicu(IZNOSI.porez + IZNOSI.pio + IZNOSI.zdravstveno + IZNOSI.nezaposlenost));
+    const porezStavka = podaci.stavke.find((s) => s.iznosMesecno === naGlavnuJedinicu(IZNOSI.porez));
+    expect(porezStavka).toBeDefined();
+    expect(podaci.sledeceUplate[0].ukupno).toBe(naGlavnuJedinicu(IZNOSI.porez + IZNOSI.pio + IZNOSI.zdravstveno + IZNOSI.nezaposlenost));
   });
 
   it("izolacija - ne vidi poresko rešenje druge firme", async () => {

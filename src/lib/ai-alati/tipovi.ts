@@ -56,6 +56,19 @@ export function jeNepraznString(x: unknown): x is string {
   return typeof x === "string" && x.trim().length > 0;
 }
 
+// Svako novčano polje u celoj bazi (Income.amount, InvoiceItem.price, BankEmail.amount, TaxObligation.
+// monthlyAmount, ...) je ceo broj u NAJMANJOJ jedinici valute (para za RSD, cent za EUR/USD/GBP/CHF - sve
+// valute koje ovaj projekat podržava, videti kursevi/tipovi.ts DOZVOLJENE_VALUTE, imaju tačno 2 decimale
+// po ISO 4217, pa je deljenje sa 100 ispravno za SVAKU od njih bez izuzetka - proveriti ponovo SAMO ako
+// se doda valuta bez 2 decimale, npr. JPY). AI alati (za razliku od ostatka aplikacije, koji iznos u
+// najmanjoj jedinici čuva/računa interno i tek UI deli sa 100 za prikaz) vraćaju model-u već PRETVOREN
+// broj u glavnoj jedinici (zadatak: "model se može zbuniti i pokazati iznos 100x veći/manji") - ovo je
+// JEDINO mesto koje to radi, nijedan alat ne deli ručno. toFixed(2) pa Number(...) (ne samo /100) da se
+// izbegne plutajuća tačka koja za pojedine vrednosti vraća npr. 123.44999999999999 umesto 123.45.
+export function naGlavnuJedinicu(minorna: number): number {
+  return Number((minorna / 100).toFixed(2));
+}
+
 const MAKS_DUZINA_TEKSTA_TRECE_STRANE = 120;
 
 function ukloniKontrolneKaraktereISazmiRazmake(tekst: string): string {

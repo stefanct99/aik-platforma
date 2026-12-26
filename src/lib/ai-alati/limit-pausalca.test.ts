@@ -4,6 +4,7 @@ import { Prisma } from "../../../generated/prisma/client";
 import { prisma } from "../prisma";
 import { saveOnboardingStep1 } from "../business";
 import { izvrsi } from "./limit-pausalca";
+import { naGlavnuJedinicu } from "./tipovi";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -60,9 +61,22 @@ describe("limit_pausalca", () => {
     expect(rezultat.ok).toBe(true);
     if (!rezultat.ok) return;
     const podaci = rezultat.podaci as { ukupnoPrihod: number; limit: number; procenat: number; preostalo: number };
-    expect(podaci.ukupnoPrihod).toBe(300_000_00);
-    expect(podaci.limit).toBe(600_000_000);
-    expect(podaci.preostalo).toBe(600_000_000 - 300_000_00);
+    expect(podaci.ukupnoPrihod).toBe(naGlavnuJedinicu(300_000_00));
+    expect(podaci.limit).toBe(naGlavnuJedinicu(600_000_000));
+    expect(podaci.preostalo).toBe(naGlavnuJedinicu(600_000_000 - 300_000_00));
+  });
+
+  it("vraća iznose u glavnoj jedinici valute (dinari), ne u parama", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Limit Alat Firma Konverzija");
+    await napraviPrihod(biznis.id, { date: new Date("2026-06-01"), amount: 300_000_00, amountRsd: 300_000_00 });
+
+    const rezultat = await izvrsi({ datum: "2026-06-15" }, { userId: korisnik.id });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const podaci = rezultat.podaci as { ukupnoPrihod: number; limit: number; preostalo: number };
+    expect(podaci.ukupnoPrihod).toBe(300_000);
+    expect(podaci.limit).toBe(6_000_000);
+    expect(podaci.preostalo).toBe(6_000_000 - 300_000);
   });
 
   it("isključuje prihod 'na_cekanju' iz zbira (ista zaštita kao Knjiga prihoda)", async () => {
@@ -73,7 +87,7 @@ describe("limit_pausalca", () => {
     const rezultat = await izvrsi({ datum: "2026-06-15" }, { userId: korisnik.id });
     expect(rezultat.ok).toBe(true);
     if (!rezultat.ok) return;
-    expect((rezultat.podaci as { ukupnoPrihod: number }).ukupnoPrihod).toBe(100_000_00);
+    expect((rezultat.podaci as { ukupnoPrihod: number }).ukupnoPrihod).toBe(naGlavnuJedinicu(100_000_00));
   });
 
   it("izolacija - firma B ne vidi prihod firme A", async () => {

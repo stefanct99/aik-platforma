@@ -6,6 +6,7 @@ import { efektivniStatus, izracunajUkupno, rokFakture, type EfektivniStatus, typ
 import {
   isecistavke,
   jeNepraznString,
+  naGlavnuJedinicu,
   ocistiTekst,
   parsirajOpcioniIsoDatum,
   sanitizujTekstTrecihStrana,
@@ -19,7 +20,7 @@ const DOZVOLJENI_STATUSI: EfektivniStatus[] = ["nacrt", "poslata", "placena", "k
 export const definicija: DefinicijaAlata = {
   name: "fakture_lista",
   description:
-    "Spisak faktura, najnovije prvo (najviše 20). Filteri: status (nacrt/poslata/placena/kasni), deo naziva klijenta, period izdavanja (od/do). Vraća broj fakture, klijenta, iznos, valutu, datum izdavanja i rok.",
+    "Spisak faktura, najnovije prvo (najviše 20). Filteri: status (nacrt/poslata/placena/kasni), deo naziva klijenta, period izdavanja (od/do). Vraća broj fakture, klijenta, iznos, valutu, datum izdavanja i rok. Iznosi su u glavnoj jedinici valute (npr. dinari, evri), ne u parama ili centima.",
   input_schema: {
     type: "object",
     properties: {
@@ -71,7 +72,7 @@ export async function izvrsi(ulaz: unknown, kontekst: KontekstAlata): Promise<Re
       broj: ocistiTekst(f.broj),
       // naziv klijenta je slobodan tekst koji je uneo korisnik - MOŽE sadržati zalepljen broj računa/IBAN.
       klijent: sanitizujTekstTrecihStrana(f.klijent),
-      iznos: f.iznos,
+      iznos: naGlavnuJedinicu(f.iznos),
       valuta: f.valuta,
       datum: f.datum.toISOString().slice(0, 10),
       rok: f.rok.toISOString().slice(0, 10),

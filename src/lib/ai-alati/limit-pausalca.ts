@@ -4,12 +4,12 @@
 import { getPrihodiZaKorisnika } from "../prihodi-db";
 import { redoviZaZbir } from "../prihodi";
 import { izracunajPausalniLimit } from "../pausalni-limit";
-import { parsirajOpcioniIsoDatum, type DefinicijaAlata, type KontekstAlata, type RezultatAlata } from "./tipovi";
+import { naGlavnuJedinicu, parsirajOpcioniIsoDatum, type DefinicijaAlata, type KontekstAlata, type RezultatAlata } from "./tipovi";
 
 export const definicija: DefinicijaAlata = {
   name: "limit_pausalca",
   description:
-    "Koliko je korisnik iskoristio od godišnjeg limita za paušalno oporezivanje (6.000.000 din), računato kao klizni period od 365 dana unazad od datuma. Vraća ukupan potvrđen prihod u tom periodu, procenat limita i koliko još preostaje.",
+    "Koliko je korisnik iskoristio od godišnjeg limita za paušalno oporezivanje (6.000.000 din), računato kao klizni period od 365 dana unazad od datuma. Vraća ukupan potvrđen prihod u tom periodu, procenat limita i koliko još preostaje. Iznosi su u glavnoj jedinici valute (npr. dinari, evri), ne u parama ili centima.",
   input_schema: {
     type: "object",
     properties: {
@@ -37,10 +37,10 @@ export async function izvrsi(ulaz: unknown, kontekst: KontekstAlata): Promise<Re
   return {
     ok: true,
     podaci: {
-      ukupnoPrihod: rezultat.ukupno,
-      limit: rezultat.limit,
+      ukupnoPrihod: naGlavnuJedinicu(rezultat.ukupno),
+      limit: naGlavnuJedinicu(rezultat.limit),
       procenat: rezultat.procenat,
-      preostalo: rezultat.preostalo,
+      preostalo: naGlavnuJedinicu(rezultat.preostalo),
       valuta: "RSD",
     },
   };

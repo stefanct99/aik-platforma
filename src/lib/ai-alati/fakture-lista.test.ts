@@ -4,7 +4,7 @@ import { prisma } from "../prisma";
 import { saveOnboardingStep1 } from "../business";
 import { createInvoiceWithHistory } from "../invoices";
 import { izvrsi } from "./fakture-lista";
-import { MAKS_STAVKI_PO_ALATU } from "./tipovi";
+import { MAKS_STAVKI_PO_ALATU, naGlavnuJedinicu } from "./tipovi";
 
 const napravljeniKorisnici: string[] = [];
 
@@ -70,6 +70,18 @@ describe("fakture_lista", () => {
     const podaci = rezultat.podaci as { fakture: { klijent: string; status: string }[] };
     expect(podaci.fakture.map((f) => f.klijent)).toEqual(["Druga", "Prva"]);
     expect(podaci.fakture[0].status).toBe("nacrt");
+  });
+
+  it("vraća iznos u glavnoj jedinici valute (dinari), ne u parama", async () => {
+    const { korisnik, biznis } = await napraviKorisnikaSaFirmom("Fakture Alat Firma Konverzija");
+    await napraviFakturu(biznis.id, { izdata: new Date("2026-01-10"), klijentIme: "Konverzija klijent", iznos: 850_00 });
+
+    const rezultat = await izvrsi({}, { userId: korisnik.id });
+    expect(rezultat.ok).toBe(true);
+    if (!rezultat.ok) return;
+    const podaci = rezultat.podaci as { fakture: { iznos: number }[] };
+    expect(podaci.fakture[0].iznos).toBe(naGlavnuJedinicu(850_00));
+    expect(podaci.fakture[0].iznos).toBe(850);
   });
 
   it("filter status='kasni' pronalazi poslatu fakturu posle roka (izvedeno, ne upisano polje)", async () => {

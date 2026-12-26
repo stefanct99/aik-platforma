@@ -1,11 +1,12 @@
 // AI knjigovođa, Korak 3 od 3 (ekran) - lažan režim (FAKE_AI_KNJIGOVODJA=1, postavljeno u
 // scripts/e2e-server.ts): "limit" u poruci zove PRAVI alat limit_pausalca (prava baza, bez mrežnog poziva
-// ka Anthropic-u), "sporo" veštački kasni 1.5s (vidi ai-knjigovodja.ts) - koristi se SAMO ovde, da se
-// pouzdano uhvati "409 zauzet razgovor" prozor. Serial mode (isti princip kao ostali stateful spec
-// fajlovi) - testovi "slanje poruke" do "brisanje" grade jedan na drugom (nov razgovor -> istorija ->
-// brisanje), poslednji test (429) MORA biti poslednji u fajlu (zasićuje 10-minutni limit za ceo fajl).
-// Čisti SVE razgovore probne firme na kraju (afterAll) i na početku (beforeAll, odbrana ako je prethodno
-// pokretanje prekinuto pre afterAll), kao i posle testa klika na predlog (sredina fajla, ispravka).
+// ka Anthropic-u), "sporo" veštački kasni 1.5s, "formatiranje" vraća fiksan odgovor sa markdownom
+// (**podebljano**, lista - vidi ai-knjigovodja.ts) - koriste se SAMO ovde. Serial mode (isti princip kao
+// ostali stateful spec fajlovi) - testovi "slanje poruke" do "brisanje" grade jedan na drugom (nov
+// razgovor -> istorija -> brisanje), poslednji test (429) MORA biti poslednji u fajlu (zasićuje
+// 10-minutni limit za ceo fajl). Čisti SVE razgovore probne firme na kraju (afterAll) i na početku
+// (beforeAll, odbrana ako je prethodno pokretanje prekinuto pre afterAll), kao i posle testova klika na
+// predlog i markdown formatiranja (sredina fajla, ispravka).
 import { test, expect } from "@playwright/test";
 import { e2eDb } from "./db";
 
@@ -38,6 +39,23 @@ test("prazno stanje - klik na predlog šalje to pitanje", async ({ page }) => {
   await expect(page.getByTestId("ai-poruke").getByText("Šta da uradim sa deviznim prilivom?")).toBeVisible();
   await expect(page.getByTestId("ai-poruke").getByText(/lažnog režima/)).toBeVisible();
   // Vraća stanje na prazno (bez razgovora) za sledeći test, koji gradi SVOJ prvi razgovor.
+  e2eDb("delete-ai-conversations");
+});
+
+test("markdown u odgovoru (**podebljano**, lista) prikazan formatirano, bez sirovih zvezdica", async ({ page }) => {
+  await page.goto("/ai");
+  await page.getByTestId("ai-unos").fill("pitanje za formatiranje odgovora");
+  await page.getByTestId("ai-posalji").click();
+
+  const poruke = page.getByTestId("ai-poruke");
+  await expect(poruke.locator("strong", { hasText: "podebljano" })).toBeVisible();
+  await expect(poruke.locator("li", { hasText: "Prva stavka" })).toBeVisible();
+  await expect(poruke.locator("li", { hasText: "Druga stavka" })).toBeVisible();
+
+  const sadrzaj = await poruke.textContent();
+  expect(sadrzaj).not.toContain("**");
+
+  // Vraća stanje na prazno za sledeći test, koji gradi SVOJ prvi razgovor.
   e2eDb("delete-ai-conversations");
 });
 

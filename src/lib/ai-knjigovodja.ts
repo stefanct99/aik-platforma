@@ -303,6 +303,14 @@ async function lazanOdgovor(poruka: string, kontekst: { userId: string }): Promi
   if (poruka.toLowerCase().includes("sporo")) {
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
+  // e2e/ai-knjigovodja.spec.ts: test da se markdown (**podebljano**, liste) prikazuje formatirano,
+  // ne kao sirove zvezdice/crtice - ključna reč "formatiranje" postoji SAMO u lažnom režimu.
+  if (poruka.toLowerCase().includes("formatiranje")) {
+    return {
+      tekst: "Ovo je **podebljano** i lista:\n- Prva stavka\n- Druga stavka",
+      alati: [],
+    };
+  }
   if (poruka.toLowerCase().includes("limit")) {
     const rezultat = await izvrsiAlat("limit_pausalca", {}, kontekst);
     if (!rezultat.ok) return { tekst: rezultat.poruka, alati: ["limit_pausalca"] };

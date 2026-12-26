@@ -1,0 +1,30 @@
+/* AI knjigovođa - prikaz odgovora asistenta (markdown ispravka). Boja/veličina teksta nasleđuje se od
+   roditelja (.sadrzajAsistent u AiEkran.module.css), ista u obe teme - ovde se ne postavlja boja. */
+.pasus {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+
+.pasus strong {
+  font-weight: 500;
+}
+
+.lista {
+  margin: 0;
+  padding-left: 1.25em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.lista li {
+  overflow-wrap: break-word;
+}
+
+.lista strong {
+  font-weight: 500;
+}

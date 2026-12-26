@@ -23,6 +23,7 @@ import { izvuciTekstIzSadrzaja } from "@/lib/ai-poruka-sadrzaj";
 import { parsirajSseBafer } from "@/lib/ai-sse-klijent";
 import type { AiPoruka, AiRazgovorRed, AiRazgovorSaPorukama } from "@/lib/ai-razgovori-db";
 import { ObrisiRazgovorDijalog } from "./ObrisiRazgovorDijalog";
+import { OdgovorAsistenta } from "./OdgovorAsistenta";
 import { RazgovoriLista } from "./RazgovoriLista";
 import styles from "./AiEkran.module.css";
 
@@ -341,7 +342,7 @@ function PorukaRed({ poruka }: { poruka: PrikaznaPoruka }) {
             ))}
           </div>
         )}
-        {poruka.tekst && <p className={styles.tekstAsistent}>{poruka.tekst}</p>}
+        {poruka.tekst && <OdgovorAsistenta tekst={poruka.tekst} />}
       </div>
     </div>
   );

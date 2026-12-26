@@ -282,12 +282,6 @@
   font-size: 0.75rem;
   white-space: nowrap;
 }
-.tekstAsistent {
-  margin: 0;
-  white-space: pre-wrap;
-  overflow-wrap: break-word;
-}
-
 .greska {
   max-width: 760px;
   margin: 0 auto;

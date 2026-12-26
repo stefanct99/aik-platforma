@@ -21,4 +21,11 @@ describe("sistemskiPromptAiKnjigovodje", () => {
     expect(prompt).toMatch(/glavnoj jedinici valute/i);
     expect(prompt).toMatch(/ne deli ni množi sa 100/i);
   });
+
+  it("propisuje format odgovora: obican tekst, podebljano za iznose, liste sa crticom, bez naslova/tabela/koda/linkova", () => {
+    const prompt = sistemskiPromptAiKnjigovodje("Firma", new Date());
+    expect(prompt).toMatch(/\*\*podebljano\*\*/);
+    expect(prompt).toMatch(/liste sa crticom/i);
+    expect(prompt).toMatch(/bez naslova.*bez tabela.*bez koda.*bez linkova/i);
+  });
 });

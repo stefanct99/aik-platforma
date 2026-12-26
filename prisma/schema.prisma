@@ -29,6 +29,7 @@ model User {
   businesses           Business[]
   notificationSettings NotificationSettings?
   pocetnaRaspored      PocetnaRaspored?
+  aiConversations      AiConversation[]
 
   @@unique([email])
   @@map("user")
@@ -207,6 +208,7 @@ model Business {
   logo               BusinessLogo?
   gmailPotvrdniKod   GmailPotvrdniKod?
   importBatches      ImportBatch[]
+  aiConversations    AiConversation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1197,4 +1199,51 @@ model ImportPaymentRow {
   @@index([importBatchId])
   @@index([sourceFileId])
   @@map("import_payment_row")
+}
+
+// AI knjigovođa, Korak 1 od 3 (baza za razgovore) - zadatak: AI SAMO čita i odgovara (nema polja za
+// "izvršene akcije" - alati Koraka 1 ne menjaju ništa). Razgovor je vezan I za firmu I za korisnika -
+// businessId se koristi za izolaciju (isti princip kao svuda), userId ostaje eksplicitno polje čak iako
+// je u v1 uvek isti kao Business.ownerId (jedan vlasnik po firmi, vidi komentar na Business.ownerId) - da
+// budući višekorisnički pristup istoj firmi ne zahteva migraciju ovog modela.
+// archivedAt (soft delete): "Obriši razgovor" u ovom koraku je HARD delete (ai-razgovori-db.ts,
+// obrisiRazgovor) - polje postoji za buduću "Istorija" (vidi izveštaj), nije korišćeno u Koraku 1.
+model AiConversation {
+  id         String   @id @default(cuid())
+  businessId String
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title String?
+
+  archivedAt DateTime?
+
+  messages AiMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([businessId, userId, updatedAt(sort: Desc)])
+  @@map("ai_conversation")
+}
+
+// Jedna poruka u razgovoru. content je Json U OBLIKU Anthropic Messages content bloka (niz: tekst/
+// tool_use/tool_result) - čuva se SIROV, ne parsiran u posebne kolone, da prati Anthropic SDK format bez
+// migracije pri promeni oblika bloka (Korak 2/3 pune stvarni sadržaj - ovaj korak samo definiše kolonu).
+// toolsUsed je IZVEDENA, kompaktna lista naziva alata (sive oznake u okviru, npr. "Knjiga prihoda") - NE
+// zamenjuje tool_use blokove u content, samo ih sažima za UI bez parsiranja celog content niza.
+model AiMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  role      String // "user" | "assistant"
+  content   Json
+  toolsUsed String[] @default([])
+
+  createdAt DateTime @default(now())
+
+  @@index([conversationId, createdAt])
+  @@map("ai_message")
 }
